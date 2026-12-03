@@ -209,7 +209,7 @@ export function TerminalView(props: TerminalViewProps) {
   useFocusAfterSelect(wt, options.trimCopy);
   useLongPressSelect(wt, setSelectAt);
   useTouchWheel(wt);
-  useWheelScroll(wt, options.scrollMultiplier);
+  useWheelScroll(wt, options.scrollMultiplier, browsing);
   useShiftDragSelect(wt);
   useSelectionCells(wt);
   useBrowseMode(wt, browsing);
