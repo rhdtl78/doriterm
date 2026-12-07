@@ -18,16 +18,20 @@ import {
   isRevokeDeviceAnswer,
   isUpdateReady,
   parsePlatform,
+  RELAY_TRAFFIC_ARG,
   VERSION_ARG,
   type DorifaceBridge,
 } from "../shared/bridge.ts";
 import { isUpdateChannel, isUpdateStatus } from "../shared/update.ts";
-import { isPasteInviteAnswer } from "../shared/paste-invite.ts";
+import { isPasteInviteAnswer, isPasteTextAnswer } from "../shared/paste-invite.ts";
 import { VaultChannel } from "../shared/vault.ts";
 import { browser } from "./browser.ts";
 import { localFiles } from "./local-files.ts";
+import { telemetry } from "./telemetry.ts";
 
 const version = process.argv.find((arg) => arg.startsWith(VERSION_ARG))?.slice(VERSION_ARG.length) ?? "0.0.0";
+const rawRelayTraffic = process.argv.find((arg) => arg.startsWith(RELAY_TRAFFIC_ARG))?.slice(RELAY_TRAFFIC_ARG.length);
+const relayTraffic = rawRelayTraffic === "test" || rawRelayTraffic === "internal" ? rawRelayTraffic : undefined;
 
 /** Dictation through the system recognizer, offered only when the main process loaded it (#726). */
 const dictation: Pick<
@@ -68,9 +72,11 @@ const bridge: DorifaceBridge = {
   ...dictation,
   ...localFiles,
   browser,
+  telemetry,
   vaultKeyholder,
   version,
   platform: parsePlatform(process.platform),
+  ...(relayTraffic === undefined ? {} : { relayTraffic }),
   async openExternal(url) {
     const opened: unknown = await ipcRenderer.invoke(Channel.openExternal, url);
     return opened === true;
@@ -234,6 +240,10 @@ const bridge: DorifaceBridge = {
   async pasteInvite() {
     const answer: unknown = await ipcRenderer.invoke(Channel.pasteInvite);
     return isPasteInviteAnswer(answer) ? answer : { refused: "not-invite" };
+  },
+  async pasteText() {
+    const answer: unknown = await ipcRenderer.invoke(Channel.pasteText);
+    return isPasteTextAnswer(answer) ? answer : { refused: "gesture" };
   },
 };
 

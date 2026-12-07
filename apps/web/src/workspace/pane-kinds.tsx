@@ -164,13 +164,13 @@ const files: PaneKind = {
     const folder = saved?.folder ?? "";
     return (
       <FilesView
-        key={`${saved?.on ?? ""}:${folder}`}
+        key={`${ctx.tab}:${ctx.pane}`}
         connection={ctx.connection}
         folder={folder}
         on={saved?.on ?? null}
         saved={saved}
         // Props merge into the block, so a field the state leaves out is written empty (read as absent), not kept.
-        save={(next) => setProps(ctx)({ expanded: [], selected: [], filter: "", ...next })}
+        save={(next) => setProps(ctx)({ on: "", expanded: [], selected: [], filter: "", ...next })}
         openPanel={ctx.actions.openPanel}
       />
     );
@@ -190,6 +190,7 @@ const browser: PaneKind = {
       zoom={readBrowserZoom(ctx.props?.["zoom"])}
       shown={ctx.shown}
       onNavigated={(url) => setProps(ctx)({ url })}
+      onZoom={(factor) => setProps(ctx)({ zoom: factor })}
       {...(ctx.focus === undefined ? {} : { onFocus: ctx.focus })}
       grant={ctx.grant}
       onGranted={(key, endpoint) => ctx.actions.answerGrant(ctx.tab, ctx.pane, key, endpoint)}

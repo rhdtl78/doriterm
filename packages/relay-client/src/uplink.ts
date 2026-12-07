@@ -1,23 +1,28 @@
 import { redialDelay } from "./backoff.ts";
-import { AckCounter, keepAlive, readDeadline } from "./flow-control.ts";
+import { AckCounter, keepAlive, watchLiveness } from "./flow-control.ts";
+import { FrameBatcher } from "./frame-batcher.ts";
 import { rethrowAfter } from "./inbox.ts";
 import { LinkClosedError } from "./link.ts";
 import { PairSlotMalformedError, type PairSlotResult, PairSlotRequests } from "./pair-requests.ts";
 import type { RelayProofs } from "./pass-book.ts";
 import { UplinkPasses } from "./uplink-passes.ts";
 import { SessionLink } from "./session-link.ts";
+import type { WakeClock } from "./wake-watch.ts";
 import type { HostSigner } from "./signer.ts";
 import { closeSocket, type CreateSocket, defaultCreateSocket, isOpen, relaySocketUrl } from "./socket.ts";
 import {
   authMessage,
+  BATCH_QUERY,
   CHALLENGE_BYTES,
   CloseCode,
   CREDIT_QUERY,
+  decodeBatch,
   decodeMux,
   encodeAuthAnswer,
   encodeClose,
   encodePairSlotClear,
   encodePairSlotRequest,
+  type MuxFrame,
   pairSlotStatement,
   hostIdOf,
   MAX_ACTIVE_SESSIONS,
@@ -27,6 +32,8 @@ import {
   PING_INTERVAL_MS,
   PONG,
   relayOriginOf,
+  TRAFFIC_QUERY,
+  type TrafficClass,
 } from "./wire/index.ts";
 
 export type UplinkState =
@@ -67,10 +74,29 @@ export interface UplinkOptions {
   readonly pingIntervalMs?: number;
   /** How long the uplink may hear nothing, not even a `pong`, before it counts as lost; default {@link UPLINK_SILENCE_MS}. */
   readonly silenceMs?: number;
+  /** The clocks the uplink's wake watch reads (#3485); tests pass fake time. */
+  readonly wakeClock?: WakeClock;
   /** Ask the relay for session credit (contract v1.4); default true. */
   readonly credit?: boolean;
   /** The host's relay passes (contract v1.6): with them the uplink asks for passes and presents proofs. */
   readonly proofs?: RelayProofs | undefined;
+  /** Optional traffic bucket (`?traffic=test` or `?traffic=internal`); omitted for normal end-user uplinks. */
+  readonly traffic?: TrafficClass | undefined;
+  /**
+   * Batch mux frames both ways (contract v1.13, `?batch=1`); default false, since a relay older than v1.13 ignores the
+   * query and refuses the BATCH frames the host would send. Frames sent within one `batchWindowMs` leave as one message; 0 (the default) batches the
+   * frames of one task.
+   */
+  readonly batch?: boolean;
+  readonly batchWindowMs?: number;
+}
+
+/** One socket's way out for mux frames, and its acks for what came in. */
+interface Wire {
+  readonly ws: WebSocket;
+  arrived(bytes: number): void;
+  /** False when the socket can no longer carry the frame. */
+  send(frame: Uint8Array<ArrayBuffer>): boolean;
 }
 
 /**
@@ -103,6 +129,7 @@ export class Uplink {
   readonly #pairSlots = new PairSlotRequests();
   readonly #passes: UplinkPasses | undefined;
   #socket: WebSocket | undefined;
+  #batcher: FrameBatcher | undefined;
   #stopPings: (() => void) | undefined;
   #stopDeadline: (() => void) | undefined;
   #timer: ReturnType<typeof setTimeout> | undefined;
@@ -119,7 +146,11 @@ export class Uplink {
   private constructor(hostId: string, options: UplinkOptions) {
     this.hostId = hostId;
     this.#options = options;
-    const query = options.credit === false ? "" : `?${CREDIT_QUERY.join("=")}`;
+    const params = new URLSearchParams();
+    if (options.credit !== false) params.set(...CREDIT_QUERY);
+    if (options.batch === true) params.set(...BATCH_QUERY);
+    if (options.traffic !== undefined) params.set(TRAFFIC_QUERY, options.traffic);
+    const query = params.size === 0 ? "" : `?${params.toString()}`;
     this.#url = relaySocketUrl(options.relayUrl, `/v1/host/${hostId}${query}`);
     this.#relayOrigin = relayOriginOf(this.#url);
     this.stopped = this.#stop.promise;
@@ -220,25 +251,42 @@ export class Uplink {
     this.#passes?.attempting(ws);
     let challenged = false;
     const acks = new AckCounter();
-    const arrived = (bytes: number): void => {
-      const ack = acks.ackFor(bytes);
-      if (ack !== undefined && isOpen(ws)) ws.send(ack);
+    const batcher =
+      this.#options.batch === true
+        ? new FrameBatcher((message) => {
+            if (isOpen(ws)) ws.send(message);
+          }, this.#options.batchWindowMs)
+        : undefined;
+    this.#batcher = batcher;
+    const wire: Wire = {
+      ws,
+      arrived: (bytes) => {
+        const ack = acks.ackFor(bytes);
+        if (ack !== undefined && isOpen(ws)) ws.send(ack);
+      },
+      send: (frame) => {
+        if (!isOpen(ws)) return false;
+        if (batcher === undefined) ws.send(frame);
+        else batcher.push(frame);
+        return true;
+      },
     };
     this.#stopPings = keepAlive(ws, this.#options.pingIntervalMs ?? PING_INTERVAL_MS);
     const silenceMs = this.#options.silenceMs ?? UPLINK_SILENCE_MS;
-    // A half-open socket never fires close: the uplink drops it and redials as if the relay had closed it (#2378).
-    this.#stopDeadline = readDeadline(ws, silenceMs, () => {
+    // A half-open socket never fires close: the uplink drops it and redials as if the relay had closed it (#2378), within
+    // seconds of waking when the machine slept (#3485).
+    this.#stopDeadline = watchLiveness(ws, silenceMs, this.#options.wakeClock, (reason) => {
       this.#stopPings?.();
       closeSocket(ws, CloseCode.IdleTimeout, "no answer from the relay");
-      this.#lost(ws, CloseCode.IdleTimeout, `no answer from the relay for ${Math.ceil(silenceMs / 1000)} s`);
+      this.#lost(ws, CloseCode.IdleTimeout, reason);
     });
     ws.addEventListener("message", (event: MessageEvent<unknown>) => {
       if (event.data === PONG) return;
       if (!(event.data instanceof ArrayBuffer))
         return closeSocket(ws, CloseCode.UnsupportedData, "binary messages only");
       const bytes = new Uint8Array(event.data);
-      if (challenged) return this.#frame(ws, bytes, arrived);
-      arrived(bytes.byteLength);
+      if (challenged) return this.#message(wire, bytes);
+      wire.arrived(bytes.byteLength);
       challenged = true;
       this.#passes?.challenged();
       this.#answer(ws, bytes).catch(() => closeSocket(ws, CloseCode.InternalError, "signing failed"));
@@ -257,16 +305,33 @@ export class Uplink {
     this.#options.onState?.({ state: "answered" });
   }
 
-  /** Handles one relay frame; every frame is acked on arrival, and each session bounds its own backlog. */
-  #frame(ws: WebSocket, bytes: Uint8Array, arrived: (bytes: number) => void): void {
-    let frame;
+  /**
+   * Handles one relay message; every message is acked on arrival, a BATCH as a whole, and each session bounds its own
+   * backlog. A BATCH is decoded completely before any of its frames is handled, so a malformed one handles none.
+   */
+  #message(wire: Wire, bytes: Uint8Array): void {
+    const { ws } = wire;
+    let frames: MuxFrame[];
     try {
-      frame = decodeMux(bytes);
+      const frame = decodeMux(bytes);
+      if (frame.type !== MuxType.Batch) frames = [frame];
+      else if (this.#options.batch !== true)
+        return closeSocket(ws, CloseCode.RelayProtocolError, "BATCH on an uplink that did not dial ?batch=1");
+      else frames = decodeBatch(frame.payload).map((inner) => decodeMux(inner));
     } catch (error) {
       if (error instanceof MuxError) return closeSocket(ws, CloseCode.ProtocolError, error.message);
       throw error;
     }
-    arrived(bytes.byteLength);
+    wire.arrived(bytes.byteLength);
+    for (const frame of frames) {
+      if (!isOpen(ws)) return;
+      this.#frame(wire, frame);
+    }
+  }
+
+  #frame(wire: Wire, frame: MuxFrame): void {
+    const { ws } = wire;
+    if (frame.type === MuxType.Batch) return closeSocket(ws, CloseCode.ProtocolError, "a BATCH cannot carry a BATCH");
     if (frame.type === MuxType.Pass) {
       if (this.#passes?.frame(frame.payload) !== true) closeSocket(ws, CloseCode.RelayProtocolError, "bad PASS");
       return;
@@ -289,18 +354,14 @@ export class Uplink {
     if (session !== undefined)
       return closeSocket(ws, CloseCode.ProtocolError, `session ${frame.sessionId} is already open`);
     if (this.#sessions.size - this.#active() >= MAX_PENDING_SESSIONS) {
-      ws.send(encodeClose(frame.sessionId, CloseCode.RateLimited));
+      wire.send(encodeClose(frame.sessionId, CloseCode.RateLimited));
       return this.#options.onRefused?.({ sessionId: frame.sessionId, reason: "pending_cap" });
     }
     const link = new SessionLink(
       frame.sessionId,
       frame.pairSlot,
       {
-        sendFrame: (out) => {
-          if (!isOpen(ws)) return false;
-          ws.send(out);
-          return true;
-        },
+        sendFrame: wire.send,
         release: (sessionId) => this.#sessions.delete(sessionId),
         answer: (sessionId) => {
           if (this.#active() < MAX_ACTIVE_SESSIONS) return true;
@@ -324,6 +385,8 @@ export class Uplink {
   #lost(ws: WebSocket, code: number, reason: string): void {
     if (ws !== this.#socket) return;
     this.#socket = undefined;
+    this.#batcher?.drop();
+    this.#batcher = undefined;
     this.#pairSlots.failAll(`the uplink closed with ${code} before the relay answered`);
     if (FINAL_CODES.has(code)) return this.#finish(code, reason);
     // A 4403 refused the answer, so the uplink never authenticated and was never stable, however long ago it answered:
@@ -364,6 +427,9 @@ export class Uplink {
     this.#stopPings?.();
     this.#stopDeadline?.();
     this.#pairSlots.failAll("the uplink stopped");
+    // Frames sessions already sent leave before the close that ends them.
+    this.#batcher?.flush();
+    this.#batcher = undefined;
     // A socket still connecting is closed too; otherwise it could authenticate after the stop.
     if (ws !== undefined && (ws.readyState === CONNECTING || isOpen(ws))) ws.close(CloseCode.Normal, "host stopping");
     this.#options.onState?.({ state: "stopped", code, reason });

@@ -42,9 +42,12 @@ test("a fresh browser pairs with the desktop app through the hosted relay and ty
   hc = scratchHcSession();
   profile = mkdtempSync(join(tmpdir(), "dd-hosted-pair-"));
   const env = Object.fromEntries(
-    Object.entries({ ...process.env, ...hc.env, DORIFACE_E2E_RELAY_GUARD: "off" }).filter(
-      (entry): entry is [string, string] => entry[1] !== undefined,
-    ),
+    Object.entries({
+      ...process.env,
+      ...hc.env,
+      DORIFACE_E2E_RELAY_GUARD: "off",
+      DORIFACE_RELAY_TRAFFIC: "test",
+    }).filter((entry): entry is [string, string] => entry[1] !== undefined),
   );
   app = await electron.launch(await launchOptions([`--user-data-dir=${profile}`], { env }));
   const page = await app.firstWindow();
@@ -81,13 +84,19 @@ test("a fresh browser pairs with the desktop app through the hosted relay and ty
   expect(scanned.slice(scanned.indexOf("#"))).toBe(link.slice(link.indexOf("#")));
   const fingerprint = (await dialog.locator("figure p").innerText()).replace(/\s/g, "");
 
+  const phoneUrl = new URL(scanned);
+  phoneUrl.searchParams.set("traffic", "test");
   phoneProfile = mkdtempSync(join(tmpdir(), "dd-hosted-phone-"));
-  phone = await electron.launch({ args: [BROWSER_APP, scanned, `--user-data-dir=${phoneProfile}`], env });
+  phone = await electron.launch({ args: [BROWSER_APP, phoneUrl.toString(), `--user-data-dir=${phoneProfile}`], env });
   const browser = await phone.firstWindow();
   await expect(browser.getByRole("heading", { name: "Check the host's key" })).toBeVisible({ timeout: 120_000 });
   await expect(browser.locator("body")).toContainText(fingerprint.slice(0, 4));
   await browser.getByRole("button", { name: "They match", exact: true }).click();
-  await expect(browser.getByText("Paired", { exact: true })).toBeVisible({ timeout: 120_000 });
+  // The pair page answers within seconds either way; a refusal is reported as itself, not as a 120 s timeout (#3520).
+  const paired = browser.getByText("Paired", { exact: true });
+  await expect(paired.or(browser.getByRole("alert"))).toBeVisible({ timeout: 120_000 });
+  expect(await browser.getByRole("alert").allInnerTexts()).toEqual([]);
+  await expect(paired).toBeVisible();
   await expect(dialog.getByText(/^Paired with .+/)).toBeVisible({ timeout: 60_000 });
 
   await browser.getByRole("link", { name: "Open terminals" }).click();
