@@ -15,15 +15,35 @@ const LIVE_END_TOLERANCE = 5;
  * Scales the wheel reports a program that tracks the mouse receives (#3607). WTerm reports each wheel event once,
  * whatever its size, so a quick spin scrolled a program no further than a slow notch and Scroll sensitivity never
  * reached it. Each event is worth at least one report, or its accelerated line count when larger, times the sensitivity;
- * fractions carry over to the next event in the same direction. The event itself is the first report, and extra ones
- * go to the renderer as copies of it, as touch-wheel.ts sends a swipe's notches. Wheels into history, Shift+wheel,
- * horizontal wheels, read-only browsing and the notches this page sends itself are left alone.
+ * fractions carry over to the next event in the same direction, and one event sends at most a screenful. The event
+ * itself is the first report, and extra ones go to the renderer as copies of it, as touch-wheel.ts sends a swipe's
+ * notches. Wheels WTerm does not report (into history, Shift+wheel over history, past the grid, horizontal), read-only
+ * browsing and the notches this page sends itself are left alone.
  */
 export function useProgramWheel(wt: WTerm | null, multiplier: number, browsing: boolean): void {
   useEffect(
     () => (wt === null || browsing ? undefined : attachProgramWheel(wt, multiplier)),
     [wt, multiplier, browsing],
   );
+}
+
+/** Whether WTerm reports this wheel to the program, by the checks its `handleMouse` makes before it encodes one. */
+function reportedToProgram(event: WheelEvent, element: HTMLElement, bridge: NonNullable<WTerm["bridge"]>): boolean {
+  const max = element.scrollHeight - element.clientHeight;
+  const row = element.querySelector(".term-row:not(.term-scrollback-row)")?.getBoundingClientRect();
+  const cellWidth = Number.parseFloat(element.style.getPropertyValue("--term-cell-width"));
+  if (
+    (bridge.mouseTracking?.() ?? 0) === 0 ||
+    event.deltaY === 0 ||
+    Math.abs(event.deltaX) > Math.abs(event.deltaY) ||
+    (max > 0 && (event.shiftKey || max - element.scrollTop > LIVE_END_TOLERANCE)) ||
+    row === undefined ||
+    !(cellWidth > 0)
+  )
+    return false;
+  const x = event.clientX - row.left;
+  const y = event.clientY - row.top;
+  return x >= 0 && x < cellWidth * bridge.getCols() && y >= 0 && y < row.height * bridge.getRows();
 }
 
 /** Wires one terminal for the scaling the hook above describes and returns what unwires it. */
@@ -39,25 +59,22 @@ export function attachProgramWheel(
     if (!event.isTrusted) return;
     // Read deltaMode first: some browsers expose deltas in different units when it goes unread.
     const mode = event.deltaMode;
-    const { deltaX, deltaY } = event;
-    const tracking = wt.bridge?.mouseTracking?.() ?? 0;
-    const max = element.scrollHeight - element.clientHeight;
-    if (
-      tracking === 0 ||
-      event.shiftKey ||
-      deltaY === 0 ||
-      Math.abs(deltaX) > Math.abs(deltaY) ||
-      (max > 0 && max - element.scrollTop > LIVE_END_TOLERANCE)
-    )
+    const { deltaY } = event;
+    const bridge = wt.bridge;
+    if (bridge === null || !reportedToProgram(event, element, bridge)) {
+      owed = 0;
+      direction = 0;
       return;
+    }
     if (Math.sign(deltaY) !== direction) {
       direction = Math.sign(deltaY);
       owed = 0;
     }
     const lines = mode === WheelEvent.DOM_DELTA_PIXEL ? Math.max(1, Math.abs(deltaY) / pixelsPerLine) : 1;
     owed += lines * multiplier;
-    const reports = Math.floor(owed);
-    owed -= reports;
+    const whole = Math.floor(owed);
+    owed -= whole;
+    const reports = Math.min(whole, bridge.getRows());
     if (reports === 0) {
       event.stopImmediatePropagation();
       event.preventDefault();
@@ -68,6 +85,7 @@ export function attachProgramWheel(
       deltaMode: mode,
       clientX: event.clientX,
       clientY: event.clientY,
+      shiftKey: event.shiftKey,
       altKey: event.altKey,
       ctrlKey: event.ctrlKey,
       metaKey: event.metaKey,

@@ -47,9 +47,17 @@ interface Wheel {
 }
 
 interface ProgramTerminal {
-  /** The device turns the wheel once, at (40, 60): the browser hands the hook's capture listener a trusted event. */
+  /** The device turns the wheel once, at (40, 160) unless `init` says: the hook's capture listener gets a trusted event. */
   turn(init: WheelEventInit, trusted?: boolean): Wheel;
 }
+
+/** The grid the fake terminal shows: 24 rows of 30 cells, its first row's top-left corner at (5, 100). */
+const LEFT = 5;
+const TOP = 100;
+const CELL_W = 10;
+const ROW_H = 20;
+const ROWS = 24;
+const COLS = 30;
 
 /**
  * A terminal wired as the terminal view wires it. Bun cannot make an event trusted, so the hook's listener is called
@@ -57,15 +65,22 @@ interface ProgramTerminal {
  */
 function wiredTerminal(
   multiplier: number,
-  { tracking = 1000, scrolledUp = 0 }: { tracking?: 0 | 1000; scrolledUp?: number } = {},
+  {
+    tracking = 1000,
+    scrolledUp = 0,
+    scrollback = true,
+  }: { tracking?: 0 | 1000; scrolledUp?: number; scrollback?: boolean } = {},
 ): ProgramTerminal {
   Object.assign(globalThis, { WheelEvent: FakeWheelEvent });
   let listener: ((event: WheelEvent) => void) | undefined;
   const copies: FakeWheelEvent[] = [];
+  const row = { getBoundingClientRect: () => ({ left: LEFT, top: TOP, height: ROW_H, width: COLS * CELL_W }) };
   const element = {
-    scrollHeight: 2000,
+    scrollHeight: scrollback ? 2000 : 400,
     clientHeight: 400,
-    scrollTop: 1600 - scrolledUp,
+    scrollTop: scrollback ? 1600 - scrolledUp : 0,
+    querySelector: (selector: string) => (selector === ".term-row:not(.term-scrollback-row)" ? row : null),
+    style: { getPropertyValue: (name: string) => (name === "--term-cell-width" ? `${CELL_W}px` : "") },
     addEventListener: (_type: string, added: (event: WheelEvent) => void) => {
       listener = added;
     },
@@ -74,13 +89,13 @@ function wiredTerminal(
     },
     dispatchEvent: (event: FakeWheelEvent) => copies.push(event),
   };
-  const bridge = { mouseTracking: () => tracking };
+  const bridge = { mouseTracking: () => tracking, getRows: () => ROWS, getCols: () => COLS };
   const wt = { element, bridge } as unknown as Pick<WTerm, "element" | "bridge">;
   unmounts.push(attachProgramWheel(wt, multiplier, MAC_PIXELS_PER_LINE));
   return {
     turn(init, isTrusted = true) {
       copies.length = 0;
-      const wheel = { deltaX: 0, deltaY: 0, deltaMode: 0, clientX: 40, clientY: 60, isTrusted, ...init };
+      const wheel = { deltaX: 0, deltaY: 0, deltaMode: 0, clientX: 40, clientY: 160, isTrusted, ...init };
       let stopped = false;
       let prevented = false;
       listener?.({
@@ -108,7 +123,7 @@ test("a quick spin is reported as many times as the lines its accelerated delta 
   const wheel = wiredTerminal(1).turn({ deltaY: -760, altKey: true });
   expect(wheel.reports).toHaveLength(19);
   expect(
-    wheel.reports.every((report) => report.deltaY === -760 && report.clientX === 40 && report.clientY === 60),
+    wheel.reports.every((report) => report.deltaY === -760 && report.clientX === 40 && report.clientY === 160),
   ).toBe(true);
   expect(wheel.reports.every((report) => report.altKey)).toBe(true);
 });
@@ -129,6 +144,23 @@ test("a fraction is dropped when the wheel turns the other way", () => {
   expect(half.turn({ deltaY: 4 }).reports).toHaveLength(1);
 });
 
+test("one event sends at most a screenful of reports", () => {
+  expect(wiredTerminal(5).turn({ deltaY: -4000 }).reports).toHaveLength(ROWS);
+});
+
+test("Shift+wheel on a screen with no history is reported, so it is scaled and keeps Shift", () => {
+  const wheel = wiredTerminal(3, { scrollback: false }).turn({ deltaY: -4, shiftKey: true });
+  expect(wheel.reports).toHaveLength(3);
+  expect(wheel.reports.every((report) => report.shiftKey)).toBe(true);
+});
+
+test("a wheel WTerm does not report drops the fraction carried so far", () => {
+  const half = wiredTerminal(0.5);
+  expect(half.turn({ deltaY: 4 }).reports).toHaveLength(0);
+  expect(half.turn({ deltaY: 4, shiftKey: true }).reports).toHaveLength(1);
+  expect(half.turn({ deltaY: 4 }).reports).toHaveLength(0);
+});
+
 test("a line or page delta counts as one line", () => {
   expect(wiredTerminal(1).turn({ deltaY: 3, deltaMode: FakeWheelEvent.DOM_DELTA_LINE }).reports).toHaveLength(1);
 });
@@ -145,4 +177,7 @@ test("wheels WTerm does not report, and the page's own notches, are left alone",
   untouched(wiredTerminal(3).turn({ deltaY: -760, shiftKey: true }));
   untouched(wiredTerminal(3).turn({ deltaX: -760, deltaY: -4 }));
   untouched(wiredTerminal(3).turn({ deltaY: -760 }, false));
+  // The terminal's padding, past the grid's last column and last row: WTerm reports nothing there.
+  untouched(wiredTerminal(3).turn({ deltaY: -760, clientX: LEFT + COLS * CELL_W + 2 }));
+  untouched(wiredTerminal(3).turn({ deltaY: -760, clientY: TOP + ROWS * ROW_H + 2 }));
 });
