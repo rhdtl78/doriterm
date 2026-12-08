@@ -69,12 +69,20 @@ function wiredTerminal(
     tracking = 1000,
     scrolledUp = 0,
     scrollback = true,
-  }: { tracking?: 0 | 1000; scrolledUp?: number; scrollback?: boolean } = {},
+    encoding = "sgr",
+    cols = COLS,
+  }: {
+    tracking?: 0 | 1000;
+    scrolledUp?: number;
+    scrollback?: boolean;
+    encoding?: "sgr" | "x10" | null;
+    cols?: number;
+  } = {},
 ): ProgramTerminal {
   Object.assign(globalThis, { WheelEvent: FakeWheelEvent });
   let listener: ((event: WheelEvent) => void) | undefined;
   const copies: FakeWheelEvent[] = [];
-  const row = { getBoundingClientRect: () => ({ left: LEFT, top: TOP, height: ROW_H, width: COLS * CELL_W }) };
+  const row = { getBoundingClientRect: () => ({ left: LEFT, top: TOP, height: ROW_H, width: cols * CELL_W }) };
   const element = {
     scrollHeight: scrollback ? 2000 : 400,
     clientHeight: 400,
@@ -89,8 +97,13 @@ function wiredTerminal(
     },
     dispatchEvent: (event: FakeWheelEvent) => copies.push(event),
   };
-  const bridge = { mouseTracking: () => tracking, getRows: () => ROWS, getCols: () => COLS };
-  const wt = { element, bridge } as unknown as Pick<WTerm, "element" | "bridge">;
+  const bridge = {
+    mouseTracking: () => tracking,
+    mouseEncoding: () => encoding,
+    getRows: () => ROWS,
+    getCols: () => cols,
+  };
+  const wt = { element, bridge, onBinary: null } as unknown as Pick<WTerm, "element" | "bridge" | "onBinary">;
   unmounts.push(attachProgramWheel(wt, multiplier, MAC_PIXELS_PER_LINE));
   return {
     turn(init, isTrusted = true) {
@@ -159,6 +172,14 @@ test("a wheel WTerm does not report drops the fraction carried so far", () => {
   expect(half.turn({ deltaY: 4 }).reports).toHaveLength(0);
   expect(half.turn({ deltaY: 4, shiftKey: true }).reports).toHaveLength(1);
   expect(half.turn({ deltaY: 4 }).reports).toHaveLength(0);
+});
+
+test("a cell x10 cannot name, which WTerm drops, is left alone, while SGR there is scaled", () => {
+  const past95 = { deltaY: -4, clientX: LEFT + 100 * CELL_W + 2 };
+  untouched(wiredTerminal(3, { encoding: "x10", cols: 120 }).turn(past95));
+  expect(wiredTerminal(3, { encoding: "x10", cols: 120 }).turn({ deltaY: -4 }).reports).toHaveLength(3);
+  expect(wiredTerminal(3, { encoding: "sgr", cols: 120 }).turn(past95).reports).toHaveLength(3);
+  untouched(wiredTerminal(3, { encoding: null }).turn({ deltaY: -4 }));
 });
 
 test("a line or page delta counts as one line", () => {

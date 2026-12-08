@@ -11,14 +11,26 @@ const PIXELS_PER_LINE = typeof navigator !== "undefined" && navigator.platform.s
 /** How far above the end of history WTerm still counts as the live end, where it reports a wheel (`input.js`). */
 const LIVE_END_TOLERANCE = 5;
 
+/** The mouse encodings WTerm writes a report in; under any other it reports nothing. */
+const REPORTED_ENCODINGS = new Set(["sgr", "sgr-pixels", "x10", "utf8", "urxvt"]);
+
+/**
+ * The last 1-based cell an encoding can name, as WTerm drops a report past it: x10 writes a cell as one byte + 32,
+ * which past 95 is not ASCII and needs `onBinary` to be sent, and stops at 223; utf8 stops at 2015.
+ */
+function lastCell(encoding: string, binary: boolean): number {
+  if (encoding === "x10") return binary ? 223 : 95;
+  return encoding === "utf8" ? 2015 : Number.POSITIVE_INFINITY;
+}
+
 /**
  * Scales the wheel reports a program that tracks the mouse receives (#3607). WTerm reports each wheel event once,
  * whatever its size, so a quick spin scrolled a program no further than a slow notch and Scroll sensitivity never
  * reached it. Each event is worth at least one report, or its accelerated line count when larger, times the sensitivity;
  * fractions carry over to the next event in the same direction, and one event sends at most a screenful. The event
  * itself is the first report, and extra ones go to the renderer as copies of it, as touch-wheel.ts sends a swipe's
- * notches. Wheels WTerm does not report (into history, Shift+wheel over history, past the grid, horizontal), read-only
- * browsing and the notches this page sends itself are left alone.
+ * notches. Wheels WTerm does not report (into history, Shift+wheel over history, past the grid or the cells its mouse
+ * encoding can name, horizontal), read-only browsing and the notches this page sends itself are left alone.
  */
 export function useProgramWheel(wt: WTerm | null, multiplier: number, browsing: boolean): void {
   useEffect(
@@ -28,12 +40,19 @@ export function useProgramWheel(wt: WTerm | null, multiplier: number, browsing: 
 }
 
 /** Whether WTerm reports this wheel to the program, by the checks its `handleMouse` makes before it encodes one. */
-function reportedToProgram(event: WheelEvent, element: HTMLElement, bridge: NonNullable<WTerm["bridge"]>): boolean {
+function reportedToProgram(
+  event: WheelEvent,
+  { element, onBinary }: Pick<WTerm, "element" | "onBinary">,
+  bridge: NonNullable<WTerm["bridge"]>,
+): boolean {
+  const encoding = bridge.mouseEncoding?.() ?? (bridge.mouseSgr?.() ? "sgr" : null);
   const max = element.scrollHeight - element.clientHeight;
   const row = element.querySelector(".term-row:not(.term-scrollback-row)")?.getBoundingClientRect();
   const cellWidth = Number.parseFloat(element.style.getPropertyValue("--term-cell-width"));
   if (
     (bridge.mouseTracking?.() ?? 0) === 0 ||
+    encoding === null ||
+    !REPORTED_ENCODINGS.has(encoding) ||
     event.deltaY === 0 ||
     Math.abs(event.deltaX) > Math.abs(event.deltaY) ||
     (max > 0 && (event.shiftKey || max - element.scrollTop > LIVE_END_TOLERANCE)) ||
@@ -43,12 +62,15 @@ function reportedToProgram(event: WheelEvent, element: HTMLElement, bridge: NonN
     return false;
   const x = event.clientX - row.left;
   const y = event.clientY - row.top;
-  return x >= 0 && x < cellWidth * bridge.getCols() && y >= 0 && y < row.height * bridge.getRows();
+  if (x < 0 || x >= cellWidth * bridge.getCols() || y < 0 || y >= row.height * bridge.getRows()) return false;
+  if (encoding === "sgr-pixels") return true;
+  const last = lastCell(encoding, onBinary !== null);
+  return Math.floor(x / cellWidth) + 1 <= last && Math.floor(y / row.height) + 1 <= last;
 }
 
 /** Wires one terminal for the scaling the hook above describes and returns what unwires it. */
 export function attachProgramWheel(
-  wt: Pick<WTerm, "element" | "bridge">,
+  wt: Pick<WTerm, "element" | "bridge" | "onBinary">,
   multiplier: number,
   pixelsPerLine = PIXELS_PER_LINE,
 ): () => void {
@@ -61,7 +83,7 @@ export function attachProgramWheel(
     const mode = event.deltaMode;
     const { deltaY } = event;
     const bridge = wt.bridge;
-    if (bridge === null || !reportedToProgram(event, element, bridge)) {
+    if (bridge === null || !reportedToProgram(event, wt, bridge)) {
       owed = 0;
       direction = 0;
       return;
