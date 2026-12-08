@@ -1,0 +1,81 @@
+import type { WTerm } from "@wterm/react";
+import { useEffect } from "react";
+
+/**
+ * Chromium's pixels for one line of a notched wheel. On macOS it multiplies the system's accelerated line count by 40
+ * (`components/input/web_input_event_builders_mac.mm`), so a slow notch arrives as about 4 px and a quick spin as
+ * hundreds; elsewhere a notch is about 100-120 px with no acceleration.
+ */
+const PIXELS_PER_LINE = typeof navigator !== "undefined" && navigator.platform.startsWith("Mac") ? 40 : 120;
+
+/** How far above the end of history WTerm still counts as the live end, where it reports a wheel (`input.js`). */
+const LIVE_END_TOLERANCE = 5;
+
+/**
+ * Scales the wheel reports a program that tracks the mouse receives (#3607). WTerm reports each wheel event once,
+ * whatever its size, so a quick spin scrolled a program no further than a slow notch and Scroll sensitivity never
+ * reached it. Each event is worth at least one report, or its accelerated line count when larger, times the sensitivity;
+ * fractions carry over to the next event in the same direction. The event itself is the first report, and extra ones
+ * go to the renderer as copies of it, as touch-wheel.ts sends a swipe's notches. Wheels into history, Shift+wheel,
+ * horizontal wheels, read-only browsing and the notches this page sends itself are left alone.
+ */
+export function useProgramWheel(wt: WTerm | null, multiplier: number, browsing: boolean): void {
+  useEffect(
+    () => (wt === null || browsing ? undefined : attachProgramWheel(wt, multiplier)),
+    [wt, multiplier, browsing],
+  );
+}
+
+/** Wires one terminal for the scaling the hook above describes and returns what unwires it. */
+export function attachProgramWheel(
+  wt: Pick<WTerm, "element" | "bridge">,
+  multiplier: number,
+  pixelsPerLine = PIXELS_PER_LINE,
+): () => void {
+  const { element } = wt;
+  let owed = 0;
+  let direction = 0;
+  const wheel = (event: WheelEvent): void => {
+    if (!event.isTrusted) return;
+    // Read deltaMode first: some browsers expose deltas in different units when it goes unread.
+    const mode = event.deltaMode;
+    const { deltaX, deltaY } = event;
+    const tracking = wt.bridge?.mouseTracking?.() ?? 0;
+    const max = element.scrollHeight - element.clientHeight;
+    if (
+      tracking === 0 ||
+      event.shiftKey ||
+      deltaY === 0 ||
+      Math.abs(deltaX) > Math.abs(deltaY) ||
+      (max > 0 && max - element.scrollTop > LIVE_END_TOLERANCE)
+    )
+      return;
+    if (Math.sign(deltaY) !== direction) {
+      direction = Math.sign(deltaY);
+      owed = 0;
+    }
+    const lines = mode === WheelEvent.DOM_DELTA_PIXEL ? Math.max(1, Math.abs(deltaY) / pixelsPerLine) : 1;
+    owed += lines * multiplier;
+    const reports = Math.floor(owed);
+    owed -= reports;
+    if (reports === 0) {
+      event.stopImmediatePropagation();
+      event.preventDefault();
+      return;
+    }
+    const copy: WheelEventInit = {
+      deltaY,
+      deltaMode: mode,
+      clientX: event.clientX,
+      clientY: event.clientY,
+      altKey: event.altKey,
+      ctrlKey: event.ctrlKey,
+      metaKey: event.metaKey,
+      bubbles: true,
+      cancelable: true,
+    };
+    for (let report = 1; report < reports; report++) element.dispatchEvent(new WheelEvent("wheel", copy));
+  };
+  element.addEventListener("wheel", wheel, { capture: true, passive: false });
+  return () => element.removeEventListener("wheel", wheel, true);
+}

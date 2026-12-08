@@ -1,0 +1,4 @@
+### Terminal
+
+- In a program that reads the mouse, a quick spin of the wheel scrolls as far as macOS's wheel acceleration says, and
+  Scroll sensitivity scales it as it scales history. (#3607)
