@@ -34,10 +34,13 @@ class FakeWheelEvent extends Event {
 
 const unmounts: (() => void)[] = [];
 const previousWheel = globalThis.WheelEvent;
+const previousRatio = globalThis.devicePixelRatio;
 afterEach(() => {
   for (const unmount of unmounts.splice(0)) unmount();
   if (previousWheel === undefined) Reflect.deleteProperty(globalThis, "WheelEvent");
   else Object.assign(globalThis, { WheelEvent: previousWheel });
+  if (previousRatio === undefined) Reflect.deleteProperty(globalThis, "devicePixelRatio");
+  else Object.assign(globalThis, { devicePixelRatio: previousRatio });
 });
 
 /** A wheel as the device delivers it, with the legacy `wheelDeltaY` Chromium derives from it. */
@@ -74,15 +77,17 @@ function wiredTerminal(
     scrollback = true,
     encoding = "sgr",
     cols = COLS,
+    ratio = 1,
   }: {
     tracking?: 0 | 1000;
     scrolledUp?: number;
     scrollback?: boolean;
     encoding?: "sgr" | "x10" | null;
     cols?: number;
+    ratio?: number;
   } = {},
 ): ProgramTerminal {
-  Object.assign(globalThis, { WheelEvent: FakeWheelEvent });
+  Object.assign(globalThis, { WheelEvent: FakeWheelEvent, devicePixelRatio: ratio });
   let listener: ((event: WheelEvent) => void) | undefined;
   const copies: FakeWheelEvent[] = [];
   const row = { getBoundingClientRect: () => ({ left: LEFT, top: TOP, height: ROW_H, width: cols * CELL_W }) };
@@ -191,6 +196,21 @@ test("a trackpad's momentum is reported a row of pixels at a time, so it slows a
     (pixels) => trackpad.turn({ deltaY: pixels, wheelDeltaY: -3 * pixels }).reports.length,
   );
   expect(momentum).toEqual([17, 6, 2, 1, 0, 1, 0]);
+});
+
+test("on a 2x display a trackpad's odd point delta, which the legacy delta truncates, still counts its pixels", () => {
+  // 301 points: deltaY 150.5 CSS px, wheelDeltaY trunc(301 / 40 × 120 / 2) = 451.
+  expect(wiredTerminal(1, { ratio: 2 }).turn({ deltaY: 150.5, wheelDeltaY: -451 }).reports).toHaveLength(7);
+});
+
+test("a trackpad's legacy delta truncated a whole unit short still counts its pixels", () => {
+  // 163 px: 163 / 40 × 120 is 488.99… in floating point, truncated to 488.
+  expect(wiredTerminal(1).turn({ deltaY: 163, wheelDeltaY: -488 }).reports).toHaveLength(8);
+});
+
+test("a quick notched spin whose delta lands near -3x its whole notches stays a notched wheel", () => {
+  // 19 notches (2280) accelerated to 760.05 px: within one of -3 × deltaY, but not whole points.
+  expect(wiredTerminal(1).turn({ deltaY: -760.05, wheelDeltaY: 2280 }).reports).toHaveLength(19);
 });
 
 test("a line or page delta counts as one line", () => {

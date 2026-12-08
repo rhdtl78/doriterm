@@ -9,12 +9,20 @@ import { useEffect } from "react";
 const PIXELS_PER_LINE = typeof navigator !== "undefined" && navigator.platform.startsWith("Mac") ? 40 : 120;
 
 /**
- * Whether a wheel comes from a device that scrolls by pixels, a trackpad or a Magic Mouse, with its momentum. Chromium
- * and WebKit derive the legacy `wheelDeltaY` of such a wheel from its pixels as -3 × `deltaY` (ticks of 40 px × 120),
- * while a notched wheel's counts its notches (120 each) apart from its accelerated `deltaY`.
+ * Whether a wheel comes from a device that scrolls by pixels, a trackpad or a Magic Mouse, with its momentum. On macOS,
+ * Chromium derives the legacy `wheelDeltaY` of such a wheel from its pixels: ticks of 40 px × 120 / devicePixelRatio,
+ * truncated, so -3 × `deltaY` to within one, and its `deltaY` is whole points. A notched wheel's counts its notches
+ * apart from its accelerated `deltaY`, which a quick spin can bring within one of that too, but its `deltaY` is the
+ * system's fractional line count × 40 and not whole points. Other platforms' Chromium and Firefox give no such sign,
+ * and their trackpads count as notched.
  */
-const scrollsByPixels = (event: WheelEvent): boolean =>
-  (event as WheelEvent & { readonly wheelDeltaY?: number }).wheelDeltaY === -3 * event.deltaY;
+function scrollsByPixels(event: WheelEvent): boolean {
+  const legacy = (event as WheelEvent & { readonly wheelDeltaY?: number }).wheelDeltaY;
+  const points = event.deltaY * devicePixelRatio;
+  return (
+    legacy !== undefined && Math.abs(legacy + 3 * event.deltaY) <= 1 && Math.abs(points - Math.round(points)) < 0.001
+  );
+}
 
 /** How far above the end of history WTerm still counts as the live end, where it reports a wheel (`input.js`). */
 const LIVE_END_TOLERANCE = 5;
