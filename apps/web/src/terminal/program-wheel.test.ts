@@ -40,6 +40,9 @@ afterEach(() => {
   else Object.assign(globalThis, { WheelEvent: previousWheel });
 });
 
+/** A wheel as the device delivers it, with the legacy `wheelDeltaY` Chromium derives from it. */
+type DeviceWheel = WheelEventInit & { readonly wheelDeltaY?: number };
+
 interface Wheel {
   /** The wheel events the renderer receives from this one: the event itself first unless it was stopped, then copies. */
   readonly reports: WheelEventInit[];
@@ -48,7 +51,7 @@ interface Wheel {
 
 interface ProgramTerminal {
   /** The device turns the wheel once, at (40, 160) unless `init` says: the hook's capture listener gets a trusted event. */
-  turn(init: WheelEventInit, trusted?: boolean): Wheel;
+  turn(init: DeviceWheel, trusted?: boolean): Wheel;
 }
 
 /** The grid the fake terminal shows: 24 rows of 30 cells, its first row's top-left corner at (5, 100). */
@@ -180,6 +183,14 @@ test("a cell x10 cannot name, which WTerm drops, is left alone, while SGR there 
   expect(wiredTerminal(3, { encoding: "x10", cols: 120 }).turn({ deltaY: -4 }).reports).toHaveLength(3);
   expect(wiredTerminal(3, { encoding: "sgr", cols: 120 }).turn(past95).reports).toHaveLength(3);
   untouched(wiredTerminal(3, { encoding: null }).turn({ deltaY: -4 }));
+});
+
+test("a trackpad's momentum is reported a row of pixels at a time, so it slows as the system slows it", () => {
+  const trackpad = wiredTerminal(1);
+  const momentum = [350, 120, 40, 17, 8, 8, 1].map(
+    (pixels) => trackpad.turn({ deltaY: pixels, wheelDeltaY: -3 * pixels }).reports.length,
+  );
+  expect(momentum).toEqual([17, 6, 2, 1, 0, 1, 0]);
 });
 
 test("a line or page delta counts as one line", () => {

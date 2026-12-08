@@ -8,6 +8,14 @@ import { useEffect } from "react";
  */
 const PIXELS_PER_LINE = typeof navigator !== "undefined" && navigator.platform.startsWith("Mac") ? 40 : 120;
 
+/**
+ * Whether a wheel comes from a device that scrolls by pixels, a trackpad or a Magic Mouse, with its momentum. Chromium
+ * and WebKit derive the legacy `wheelDeltaY` of such a wheel from its pixels as -3 × `deltaY` (ticks of 40 px × 120),
+ * while a notched wheel's counts its notches (120 each) apart from its accelerated `deltaY`.
+ */
+const scrollsByPixels = (event: WheelEvent): boolean =>
+  (event as WheelEvent & { readonly wheelDeltaY?: number }).wheelDeltaY === -3 * event.deltaY;
+
 /** How far above the end of history WTerm still counts as the live end, where it reports a wheel (`input.js`). */
 const LIVE_END_TOLERANCE = 5;
 
@@ -25,9 +33,11 @@ function lastCell(encoding: string, binary: boolean): number {
 
 /**
  * Scales the wheel reports a program that tracks the mouse receives (#3607). WTerm reports each wheel event once,
- * whatever its size, so a quick spin scrolled a program no further than a slow notch and Scroll sensitivity never
- * reached it. Each event is worth at least one report, or its accelerated line count when larger, times the sensitivity;
- * fractions carry over to the next event in the same direction, and one event sends at most a screenful. The event
+ * whatever its size, so a quick spin scrolled a program no further than a slow notch, a trackpad's momentum scrolled it
+ * at one steady pace until it stopped, and Scroll sensitivity never reached it. A notched wheel's event is worth at
+ * least one report, or its accelerated line count when larger; a trackpad's is worth the rows its pixels cover, so its
+ * momentum slows as the system slows it. Either is times the sensitivity; fractions carry over to the next event in the
+ * same direction, and one event sends at most a screenful. The event
  * itself is the first report, and extra ones go to the renderer as copies of it, as touch-wheel.ts sends a swipe's
  * notches. Wheels WTerm does not report (into history, Shift+wheel over history, past the grid or the cells its mouse
  * encoding can name, horizontal), read-only browsing and the notches this page sends itself are left alone.
@@ -39,12 +49,15 @@ export function useProgramWheel(wt: WTerm | null, multiplier: number, browsing: 
   );
 }
 
-/** Whether WTerm reports this wheel to the program, by the checks its `handleMouse` makes before it encodes one. */
-function reportedToProgram(
+/**
+ * The grid's first row when WTerm reports this wheel to the program, by the checks its `handleMouse` makes before it
+ * encodes one; null when it reports nothing.
+ */
+function reportedRow(
   event: WheelEvent,
   { element, onBinary }: Pick<WTerm, "element" | "onBinary">,
   bridge: NonNullable<WTerm["bridge"]>,
-): boolean {
+): DOMRect | null {
   const encoding = bridge.mouseEncoding?.() ?? (bridge.mouseSgr?.() ? "sgr" : null);
   const max = element.scrollHeight - element.clientHeight;
   const row = element.querySelector(".term-row:not(.term-scrollback-row)")?.getBoundingClientRect();
@@ -59,13 +72,12 @@ function reportedToProgram(
     row === undefined ||
     !(cellWidth > 0)
   )
-    return false;
+    return null;
   const x = event.clientX - row.left;
   const y = event.clientY - row.top;
-  if (x < 0 || x >= cellWidth * bridge.getCols() || y < 0 || y >= row.height * bridge.getRows()) return false;
-  if (encoding === "sgr-pixels") return true;
-  const last = lastCell(encoding, onBinary !== null);
-  return Math.floor(x / cellWidth) + 1 <= last && Math.floor(y / row.height) + 1 <= last;
+  if (x < 0 || x >= cellWidth * bridge.getCols() || y < 0 || y >= row.height * bridge.getRows()) return null;
+  const last = encoding === "sgr-pixels" ? Number.POSITIVE_INFINITY : lastCell(encoding, onBinary !== null);
+  return Math.floor(x / cellWidth) + 1 <= last && Math.floor(y / row.height) + 1 <= last ? row : null;
 }
 
 /** Wires one terminal for the scaling the hook above describes and returns what unwires it. */
@@ -83,7 +95,8 @@ export function attachProgramWheel(
     const mode = event.deltaMode;
     const { deltaY } = event;
     const bridge = wt.bridge;
-    if (bridge === null || !reportedToProgram(event, wt, bridge)) {
+    const row = bridge === null ? null : reportedRow(event, wt, bridge);
+    if (bridge === null || row === null) {
       owed = 0;
       direction = 0;
       return;
@@ -92,7 +105,13 @@ export function attachProgramWheel(
       direction = Math.sign(deltaY);
       owed = 0;
     }
-    const lines = mode === WheelEvent.DOM_DELTA_PIXEL ? Math.max(1, Math.abs(deltaY) / pixelsPerLine) : 1;
+    const pixels = Math.abs(deltaY);
+    const lines =
+      mode !== WheelEvent.DOM_DELTA_PIXEL
+        ? 1
+        : scrollsByPixels(event)
+          ? pixels / row.height
+          : Math.max(1, pixels / pixelsPerLine);
     owed += lines * multiplier;
     const whole = Math.floor(owed);
     owed -= whole;
