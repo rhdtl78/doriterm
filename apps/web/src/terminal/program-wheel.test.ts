@@ -55,6 +55,8 @@ interface Wheel {
 interface ProgramTerminal {
   /** The device turns the wheel once, at (40, 160) unless `init` says: the hook's capture listener gets a trusted event. */
   turn(init: DeviceWheel, trusted?: boolean): Wheel;
+  /** How many times the hook has read the terminal's layout: its scroll geometry or its grid row. */
+  layoutReads(): number;
 }
 
 /** The grid the fake terminal shows: 24 rows of 30 cells, its first row's top-left corner at (5, 100). */
@@ -91,11 +93,22 @@ function wiredTerminal(
   let listener: ((event: WheelEvent) => void) | undefined;
   const copies: FakeWheelEvent[] = [];
   const row = { getBoundingClientRect: () => ({ left: LEFT, top: TOP, height: ROW_H, width: cols * CELL_W }) };
+  let layoutReads = 0;
+  const read = <T>(value: T): T => {
+    layoutReads++;
+    return value;
+  };
   const element = {
-    scrollHeight: scrollback ? 2000 : 400,
-    clientHeight: 400,
-    scrollTop: scrollback ? 1600 - scrolledUp : 0,
-    querySelector: (selector: string) => (selector === ".term-row:not(.term-scrollback-row)" ? row : null),
+    get scrollHeight() {
+      return read(scrollback ? 2000 : 400);
+    },
+    get clientHeight() {
+      return read(400);
+    },
+    get scrollTop() {
+      return read(scrollback ? 1600 - scrolledUp : 0);
+    },
+    querySelector: (selector: string) => read(selector === ".term-row:not(.term-scrollback-row)" ? row : null),
     style: { getPropertyValue: (name: string) => (name === "--term-cell-width" ? `${CELL_W}px` : "") },
     addEventListener: (_type: string, added: (event: WheelEvent) => void) => {
       listener = added;
@@ -114,6 +127,7 @@ function wiredTerminal(
   const wt = { element, bridge, onBinary: null } as unknown as Pick<WTerm, "element" | "bridge" | "onBinary">;
   unmounts.push(attachProgramWheel(wt, multiplier, MAC_PIXELS_PER_LINE));
   return {
+    layoutReads: () => layoutReads,
     turn(init, isTrusted = true) {
       copies.length = 0;
       const wheel = { deltaX: 0, deltaY: 0, deltaMode: 0, clientX: 40, clientY: 160, isTrusted, ...init };
@@ -232,4 +246,19 @@ test("wheels WTerm does not report, and the page's own notches, are left alone",
   // The terminal's padding, past the grid's last column and last row: WTerm reports nothing there.
   untouched(wiredTerminal(3).turn({ deltaY: -760, clientX: LEFT + COLS * CELL_W + 2 }));
   untouched(wiredTerminal(3).turn({ deltaY: -760, clientY: TOP + ROWS * ROW_H + 2 }));
+});
+
+/** The layout reads one wheel cost a terminal, after checking the wheel went on to the renderer as it came. */
+const layoutReadsFor = (terminal: ProgramTerminal, init: DeviceWheel): number => {
+  untouched(terminal.turn(init));
+  return terminal.layoutReads();
+};
+
+test("a wheel WTerm cannot report for its mouse mode or direction is left alone without reading layout", () => {
+  expect(layoutReadsFor(wiredTerminal(3, { tracking: 0 }), { deltaY: -760 })).toBe(0);
+  expect(layoutReadsFor(wiredTerminal(3, { encoding: null }), { deltaY: -760 })).toBe(0);
+  expect(layoutReadsFor(wiredTerminal(3), { deltaX: -760, deltaY: -4 })).toBe(0);
+  const reported = wiredTerminal(3);
+  reported.turn({ deltaY: -4 });
+  expect(reported.layoutReads()).toBeGreaterThan(0);
 });

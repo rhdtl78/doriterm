@@ -67,20 +67,19 @@ function reportedRow(
   bridge: NonNullable<WTerm["bridge"]>,
 ): DOMRect | null {
   const encoding = bridge.mouseEncoding?.() ?? (bridge.mouseSgr?.() ? "sgr" : null);
-  const max = element.scrollHeight - element.clientHeight;
-  const row = element.querySelector(".term-row:not(.term-scrollback-row)")?.getBoundingClientRect();
-  const cellWidth = Number.parseFloat(element.style.getPropertyValue("--term-cell-width"));
   if (
     (bridge.mouseTracking?.() ?? 0) === 0 ||
     encoding === null ||
     !REPORTED_ENCODINGS.has(encoding) ||
     event.deltaY === 0 ||
-    Math.abs(event.deltaX) > Math.abs(event.deltaY) ||
-    (max > 0 && (event.shiftKey || max - element.scrollTop > LIVE_END_TOLERANCE)) ||
-    row === undefined ||
-    !(cellWidth > 0)
+    Math.abs(event.deltaX) > Math.abs(event.deltaY)
   )
     return null;
+  const max = element.scrollHeight - element.clientHeight;
+  if (max > 0 && (event.shiftKey || max - element.scrollTop > LIVE_END_TOLERANCE)) return null;
+  const row = element.querySelector(".term-row:not(.term-scrollback-row)")?.getBoundingClientRect();
+  const cellWidth = Number.parseFloat(element.style.getPropertyValue("--term-cell-width"));
+  if (row === undefined || !(cellWidth > 0)) return null;
   const x = event.clientX - row.left;
   const y = event.clientY - row.top;
   if (x < 0 || x >= cellWidth * bridge.getCols() || y < 0 || y >= row.height * bridge.getRows()) return null;
