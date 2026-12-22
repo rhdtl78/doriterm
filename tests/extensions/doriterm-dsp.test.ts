@@ -141,6 +141,11 @@ function findOneByKind(node: DspNode, kind: string): DspNode | undefined {
   return undefined;
 }
 
+async function openMenu(harness: Harness, token: string): Promise<DspNode> {
+  for (const char of token) harness.sendKey(char, () => harness.editor.insert(char));
+  return harness.waitFor((node) => findOneByKind(node, "slashMenu") !== undefined, `the menu opens on ${token}`);
+}
+
 const cleanups: Array<() => Promise<void>> = [];
 
 afterEach(async () => {
@@ -150,6 +155,7 @@ afterEach(async () => {
 async function createHarness(options: {
   readonly exposeFocusedEditor: boolean;
   readonly goalStoreFile?: string;
+  readonly commands?: readonly { name: string; description: string }[];
 }): Promise<Harness> {
   const editor = new FakeTuiEditor();
   const encoder = new TextEncoder();
@@ -180,6 +186,7 @@ async function createHarness(options: {
     exec: async () => ({ code: 1, stdout: "", stderr: "" }),
     setModel: async () => true,
     setThinkingLevel: () => undefined,
+    getCommands: () => options.commands ?? [],
   });
 
   const ctx = {
@@ -463,5 +470,75 @@ describe("doriterm-dsp pending questions", () => {
       (node) => findOneByKind(node, "questions") === undefined,
       "the question card is removed once the request closes",
     );
+  });
+});
+
+describe("doriterm-dsp composer slash commands", () => {
+  // None of these five contain "zzz"; omo's own fork of the project does not ship a command by that name either, so
+  // it is a clean marker for "this one only comes from the session's own registered commands".
+  const SESSION_COMMAND = { name: "zzz-deploy", description: "run the deploy pipeline" };
+
+  test("typing /set narrows to omo's own built-in command, even with no session commands registered", async () => {
+    const harness = await createHarness({ exposeFocusedEditor: true, commands: [] });
+
+    const withSet = await openMenu(harness, "/set");
+    expect(findOneByKind(withSet, "slashMenu")?.p["items"]).toEqual([
+      { name: "settings", description: "Open settings menu" },
+    ]);
+  });
+
+  test("a session's own registered command appears in the menu too, and a space ends the token", async () => {
+    const harness = await createHarness({ exposeFocusedEditor: true, commands: [SESSION_COMMAND] });
+
+    const withZzz = await openMenu(harness, "/zzz");
+    expect(findOneByKind(withZzz, "slashMenu")?.p["items"]).toEqual([SESSION_COMMAND]);
+
+    harness.sendKey(" ", () => harness.editor.insert(" "));
+    await harness.waitFor((node) => findOneByKind(node, "slashMenu") === undefined, "a space ends the command token");
+  });
+
+  test("Down and Enter move the highlight and pick without reaching the composer text", async () => {
+    const harness = await createHarness({ exposeFocusedEditor: true, commands: [] });
+
+    const withRe = await openMenu(harness, "/re");
+    const names = (findOneByKind(withRe, "slashMenu")?.p["items"] as { name: string }[] | undefined)?.map(
+      (item) => item.name,
+    );
+    expect(names).toEqual(["reload", "rename", "resume", "share", "tree"]);
+
+    harness.sendKey("\u001b[B");
+    await harness.waitFor((node) => findOneByKind(node, "slashMenu")?.p["index"] === 1, "Down moves to the 2nd item");
+
+    harness.sendKey("\r");
+    await harness.waitFor((node) => findOneByKind(node, "slashMenu") === undefined, "Enter picks it and closes");
+    expect(harness.setEditorTextCalls()).toEqual(["/rename "]);
+    expect(harness.editor.getText()).toBe("/re");
+  });
+
+  test("Escape dismisses the menu for the current token, and it reopens once that token changes", async () => {
+    const harness = await createHarness({ exposeFocusedEditor: true, commands: [] });
+
+    await openMenu(harness, "/com");
+
+    harness.sendKey("\u001b");
+    await harness.waitFor((node) => findOneByKind(node, "slashMenu") === undefined, "Escape dismisses it");
+
+    harness.sendKey("p", () => harness.editor.insert("p"));
+    await harness.waitFor(
+      (node) => findOneByKind(node, "slashMenu") !== undefined,
+      "editing /com into /comp reopens it",
+    );
+  });
+
+  test("clicking a suggestion sends the same pick event a keyboard Enter would, by its own index", async () => {
+    const harness = await createHarness({ exposeFocusedEditor: true, commands: [] });
+
+    const withRe = await openMenu(harness, "/re");
+    const menuId = findOneByKind(withRe, "slashMenu")?.id;
+    if (menuId === undefined) throw new Error("slashMenu node was not found");
+
+    harness.sendEvent({ ev: "pick", id: menuId, index: 3 });
+    await harness.waitFor((node) => findOneByKind(node, "slashMenu") === undefined, "the click picks and closes it");
+    expect(harness.setEditorTextCalls()).toEqual(["/share "]);
   });
 });

@@ -25,6 +25,7 @@ import { Elapsed, Meter, Shimmer, Skeleton } from "./kinds-motion.tsx";
 import { Breadcrumb, Menu, Nav, Pager } from "./kinds-nav.tsx";
 import { Table } from "./kinds-table.tsx";
 import { Checklist, Rows, Stacktrace, Suggestions } from "./kinds-work.tsx";
+import { SlashMenu } from "./kinds-slash-menu.tsx";
 import type { DspBlob } from "./session.ts";
 import { Spans, TONES } from "./spans.tsx";
 import { isDisabled, nonEmpty, num, object, str, strings } from "./props.ts";
@@ -687,6 +688,7 @@ const RENDERERS = {
   questions: ({ node }) => <Questions node={node} renderChild={(child) => <NodeView key={child.id} node={child} />} />,
   goal: GoalBadge,
   subagents: SubagentsBadge,
+  slashMenu: SlashMenu,
   turn: Turn,
   spinner: Spinner,
   tool: Tool,

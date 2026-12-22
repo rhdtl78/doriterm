@@ -82,6 +82,42 @@ const keep = (node: Node): Held => ({ id: node.id, k: node.k, p: { ...node.p }, 
 
 const MODEL_ID = "dock/bar/model";
 const THINK_ID = "dock/bar/think";
+const SLASH_MENU_ID = "dock/slashmenu";
+const SLASH_MENU_MAX = 8;
+/**
+ * omo's own built-in slash commands - `pi.getCommands()` covers only extension-registered commands, prompt
+ * templates and skills, not these, and there is no extension-facing accessor for them either. Hand-copied from
+ * the shipped build's own list (issue DSP backlog 2026-12-22); keep in sync by hand if omo adds or renames one.
+ */
+const BUILTIN_SLASH_COMMANDS: readonly { name: string; description: string }[] = [
+  { name: "settings", description: "Open settings menu" },
+  { name: "model", description: "Select model (opens selector UI)" },
+  { name: "tree", description: "Navigate session tree (switch branches)" },
+  { name: "thinking", description: "Set thinking level" },
+  { name: "scoped-models", description: "Enable/disable models for Ctrl+P cycling" },
+  { name: "favorite-models", description: "Manage favorite models for Ctrl+P cycling" },
+  { name: "export", description: "Export session (HTML default, or specify path: .html/.jsonl)" },
+  { name: "import", description: "Import and resume a session from a JSONL file" },
+  { name: "share", description: "Share session as a secret GitHub gist" },
+  { name: "copy", description: "Copy last agent message to clipboard" },
+  { name: "rename", description: "Rename the current session" },
+  { name: "name", description: "Alias of /rename (set session display name)" },
+  { name: "session", description: "Show session info and stats" },
+  { name: "changelog", description: "Show changelog entries" },
+  { name: "hotkeys", description: "Show all keyboard shortcuts" },
+  { name: "fork", description: "Create a new fork from a previous user message" },
+  { name: "clone", description: "Duplicate the current session at the current position" },
+  { name: "trust", description: "Save project trust decision for future sessions" },
+  { name: "login", description: "Configure provider authentication" },
+  { name: "logout", description: "Remove provider authentication" },
+  { name: "new", description: "Start a new session" },
+  { name: "compact", description: "Manually compact the session context" },
+  { name: "resume", description: "Resume a different session" },
+  { name: "sessions", description: "Alias of /resume (browse and resume past sessions)" },
+  { name: "reload", description: "Reload keybindings, extensions, skills, prompts, themes, and context files" },
+  { name: "quit", description: "Quit omo" },
+  { name: "exit", description: "Quit omo (alias of /quit)" },
+];
 
 type ThinkingLevel = Parameters<ExtensionAPI["setThinkingLevel"]>[0];
 
@@ -244,6 +280,17 @@ export default function (pi: ExtensionAPI) {
   let streamStart = 0;
   let ticks = 0;
   const picker = { open: false, query: "", cursor: 0, active: "" };
+  const slashMenu: {
+    open: boolean;
+    items: readonly { name: string; description: string }[];
+    index: number;
+    dismissedFor: string | null;
+  } = {
+    open: false,
+    items: [],
+    index: 0,
+    dismissedFor: null,
+  };
   const subagents = new Map<string, { label: string; status: string }>();
   /**
    * Whether a tool call is one of the session's own subagent spawns. omo's extension API exposes no dedicated event
@@ -475,6 +522,82 @@ export default function (pi: ExtensionAPI) {
     });
   };
 
+  /**
+   * The command token being typed, while the composer holds nothing but a `/` and a run of non-space characters -
+   * the same phase the ANSI TUI's own slash-command autocomplete covers; once a space starts the arguments this
+   * returns null and the menu closes, matching that phase boundary.
+   */
+  const slashToken = (text: string): string | null => {
+    const match = /^\/(\S*)$/.exec(text);
+    return match === null ? null : (match[1] ?? "");
+  };
+
+  /**
+   * Candidates for a typed `/` token. omo exposes only extension-registered commands, prompt templates and skills
+   * through `pi.getCommands()` - its own built-in commands (`/model`, `/settings`, ...) have no accessor an
+   * extension can read, so those are not covered here.
+   */
+  const slashSuggestions = (query: string): { name: string; description: string }[] => {
+    const needle = query.toLowerCase();
+    const seen = new Set<string>();
+    const candidates = [
+      ...BUILTIN_SLASH_COMMANDS,
+      ...pi.getCommands().map((command) => ({ name: command.name, description: command.description ?? "" })),
+    ].filter((command) => (seen.has(command.name) ? false : (seen.add(command.name), true)));
+    return candidates
+      .filter((command) => command.name.toLowerCase().includes(needle))
+      .sort((left, right) => {
+        const leftPrefix = left.name.toLowerCase().startsWith(needle) ? 0 : 1;
+        const rightPrefix = right.name.toLowerCase().startsWith(needle) ? 0 : 1;
+        return leftPrefix !== rightPrefix ? leftPrefix - rightPrefix : left.name.localeCompare(right.name);
+      })
+      .slice(0, SLASH_MENU_MAX);
+  };
+
+  const closeSlashMenu = (): void => {
+    if (!slashMenu.open) return;
+    slashMenu.open = false;
+    slashMenu.items = [];
+    remove(SLASH_MENU_ID);
+  };
+
+  /** Recomputes the slash menu from the composer's current text; called every time that text actually changes. */
+  const updateSlashMenu = (text: string): void => {
+    const token = slashToken(text);
+    if (token === null) {
+      slashMenu.dismissedFor = null;
+      closeSlashMenu();
+      return;
+    }
+    if (slashMenu.dismissedFor === text) return;
+    const items = slashSuggestions(token);
+    if (items.length === 0) {
+      closeSlashMenu();
+      return;
+    }
+    slashMenu.items = items;
+    slashMenu.index = Math.min(slashMenu.index, items.length - 1);
+    present(
+      SLASH_MENU_ID,
+      true,
+      "dock",
+      () => ({ id: SLASH_MENU_ID, k: "slashMenu", p: { items, index: slashMenu.index } }),
+      "dock/editor",
+    );
+    put(SLASH_MENU_ID, { items, index: slashMenu.index });
+    slashMenu.open = true;
+  };
+
+  /** Applies the highlighted (or clicked) command: prefills the composer the same way an ask-user pick does. */
+  const pickSlashCommand = (index: number): void => {
+    const item = slashMenu.items[index];
+    if (item === undefined) return;
+    slashMenu.dismissedFor = null;
+    closeSlashMenu();
+    uiContext?.ui.setEditorText?.(`/${item.name} `);
+    syncEditor();
+  };
+
   const syncEditor = (): void => {
     if (!opened || uiContext === null) return;
     const text = uiContext.ui.getEditorText?.() ?? "";
@@ -491,6 +614,7 @@ export default function (pi: ExtensionAPI) {
     lastEditor = text;
     lastCursor = cursor;
     setProps("dock/editor", { text, cursor });
+    updateSlashMenu(text);
   };
 
   const scheduleEditorSync = (): void => {
@@ -847,12 +971,44 @@ export default function (pi: ExtensionAPI) {
     refreshChrome();
   };
 
+  /**
+   * While the slash menu is open, Up/Down move its highlight, Enter/Tab accept it and Escape dismisses it, all
+   * without reaching the composer; any other key (typing, backspace, arrows inside the text) passes through so
+   * the message keeps editing normally and the menu's own contents stay driven by syncEditor's text diff.
+   */
+  const slashMenuKey = (input: string): boolean => {
+    const data = keyOf(input);
+    if (data === null) return true;
+    switch (data) {
+      case `${ESC}[A`:
+        slashMenu.index = (slashMenu.index - 1 + slashMenu.items.length) % slashMenu.items.length;
+        put(SLASH_MENU_ID, { index: slashMenu.index });
+        return true;
+      case `${ESC}[B`:
+        slashMenu.index = (slashMenu.index + 1) % slashMenu.items.length;
+        put(SLASH_MENU_ID, { index: slashMenu.index });
+        return true;
+      case "\r":
+      case "\n":
+      case "\t":
+        pickSlashCommand(slashMenu.index);
+        return true;
+      case "\u001b":
+        slashMenu.dismissedFor = lastEditor;
+        closeSlashMenu();
+        return true;
+      default:
+        return false;
+    }
+  };
+
   const onInput = (data: string): { consume: true } | undefined => {
     if (!data.startsWith(INTRODUCER) || !data.endsWith(ST)) {
       if (picker.open) {
         pickerKey(data);
         return { consume: true };
       }
+      if (opened && slashMenu.open && slashMenuKey(data)) return { consume: true };
       if (opened) {
         if (pendingCursorKeys.length >= 64) pendingCursorKeys.shift();
         pendingCursorKeys.push(data);
@@ -877,6 +1033,13 @@ export default function (pi: ExtensionAPI) {
       const [provider, ...rest] = json["value"].split("/");
       const model = sessionCtx?.modelRegistry.find(provider ?? "", rest.join("/"));
       void (model === undefined ? Promise.resolve(false) : pi.setModel(model)).then(refreshChrome);
+    } else if (
+      verb === "e" &&
+      json["ev"] === "pick" &&
+      json["id"] === SLASH_MENU_ID &&
+      typeof json["index"] === "number"
+    ) {
+      pickSlashCommand(json["index"]);
     } else if (verb === "e" && json["ev"] === "toggle" && json["id"] === MODEL_ID) {
       picker.open = json["open"] === true;
       picker.query = "";
