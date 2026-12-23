@@ -2,6 +2,8 @@ import { cn } from "@doriface/ui";
 import {
   memo,
   useEffect,
+  useLayoutEffect,
+  useRef,
   useState,
   type MouseEvent,
   type ReactElement,
@@ -439,6 +441,39 @@ function StepGlyph({ status }: { readonly status: string | undefined }): ReactNo
   return status === "error" ? <span className="text-destructive">✕</span> : <span className="text-affirmative">✓</span>;
 }
 
+/** A tool call's target, giving way to its `short` form while the row is too narrow for all of it. */
+function ToolTarget({ text, short }: { readonly text: string; readonly short: string | undefined }): ReactNode {
+  const box = useRef<HTMLSpanElement | null>(null);
+  const whole = useRef<HTMLSpanElement | null>(null);
+  const [fits, setFits] = useState(true);
+  useLayoutEffect(() => {
+    const row = box.current;
+    const probe = whole.current;
+    if (row === null || probe === null) return undefined;
+    const measure = (): void => setFits(probe.getBoundingClientRect().width <= row.getBoundingClientRect().width);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(row);
+    observer.observe(probe);
+    return () => observer.disconnect();
+  }, [short]);
+  const shortened = short !== undefined && !fits;
+  return (
+    <span
+      ref={box}
+      title={shortened ? text : undefined}
+      className="relative min-w-0 flex-1 truncate text-muted-foreground"
+    >
+      {short === undefined ? null : (
+        <span ref={whole} aria-hidden className="invisible absolute left-0 top-0 whitespace-nowrap">
+          {text}
+        </span>
+      )}
+      {shortened ? short : text}
+    </span>
+  );
+}
+
 function Tool({ node }: { readonly node: DspNode }): ReactNode {
   const { p, c } = node;
   const open = p["collapsed"] !== true;
@@ -449,10 +484,8 @@ function Tool({ node }: { readonly node: DspNode }): ReactNode {
           <StepGlyph status={str(p["status"])} />
         </span>
         <span className="font-medium">{str(p["title"]) ?? str(p["name"])}</span>
-        <span className="min-w-0 truncate text-muted-foreground">{str(p["target"])}</span>
-        <span className="ml-auto">
-          <Chevron />
-        </span>
+        <ToolTarget text={str(p["target"]) ?? ""} short={str(p["targetShort"])} />
+        <Chevron />
       </summary>
       <div className="mb-2 mt-1 flex flex-col gap-2 pl-6">
         <Children nodes={c} />
