@@ -114,7 +114,14 @@ const FAILED_STATUS = /fail|error|time.?out|killed|crash/i;
 const toneOfStatus = (status: string): OutcomeTone =>
   status === "completed" ? "ok" : FAILED_STATUS.test(status) ? "failed" : "neutral";
 
-const TERMINAL_FINISHED = /Background terminal session (\S+) finished: ([^\s(]+)(?: \(exit code (-?\d+)\))?/;
+/**
+ * omo's notice for a background bash that is over: `finished: <status>`, or `was stopped ... (<status>)` when an
+ * interrupted turn or a background stop took it down. Either names the exit code after the status when there is one.
+ */
+const TERMINAL_OVER =
+  /Background terminal session (\S+) (?:finished: |(was stopped) [^(\n]*\()(\w+)(?: \(exit code (-?\d+)\))?/;
+/** The statuses of a program that exited by itself; a killed or timed out one can carry an exit code too, even 0. */
+const EXITED_STATUS = /^(?:completed|exited_\d+)$/;
 
 const textOf = (content: unknown): string => {
   if (typeof content === "string") return content;
@@ -151,20 +158,12 @@ const wakeOutcomes = (details: unknown): Outcome[] => {
 };
 
 const terminalOutcomes = (content: unknown): Outcome[] => {
-  const match = TERMINAL_FINISHED.exec(textOf(content));
-  const id = match?.[1];
-  const status = match?.[2];
+  const [, id, stopped, status, code] = TERMINAL_OVER.exec(textOf(content)) ?? [];
   if (id === undefined || status === undefined) return [];
-  const code = match?.[3] === undefined ? undefined : Number(match[3]);
-  return [
-    {
-      kind: "bash",
-      id,
-      label: undefined,
-      text: code === undefined ? status : `exit ${code}`,
-      tone: code === undefined ? toneOfStatus(status) : code === 0 ? "ok" : "failed",
-    },
-  ];
+  const work = { kind: "bash", id, label: undefined } as const;
+  if (stopped !== undefined) return [{ ...work, text: "stopped", tone: "neutral" }];
+  if (code === undefined || !EXITED_STATUS.test(status)) return [{ ...work, text: status, tone: toneOfStatus(status) }];
+  return [{ ...work, text: `exit ${code}`, tone: code === "0" ? "ok" : "failed" }];
 };
 
 const monitorOutcomes = (details: unknown): Outcome[] => {

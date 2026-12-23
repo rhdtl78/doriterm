@@ -188,15 +188,43 @@ describe("parseOutcomes", () => {
       { kind: "bash", id: "bash_3", label: undefined, text: "exit 3", tone: "failed" },
     ]);
     const bare = custom("senpi-terminal:notification", {
-      content: "Background terminal session bash_4 finished: killed",
+      content: "<system-reminder>Background terminal session bash_4 finished: killed.</system-reminder>",
     });
     expect(parseOutcomes(bare)).toEqual([
       { kind: "bash", id: "bash_4", label: undefined, text: "killed", tone: "failed" },
     ]);
     const odd = custom("senpi-terminal:notification", {
-      content: "Background terminal session bash_5 finished: reaped",
+      content: "<system-reminder>Background terminal session bash_5 finished: exited.</system-reminder>",
     });
-    expect(parseOutcomes(odd)[0]).toMatchObject({ text: "reaped", tone: "neutral" });
+    expect(parseOutcomes(odd)[0]).toMatchObject({ text: "exited", tone: "neutral" });
+  });
+
+  test("a killed terminal is no success, even when it exited with 0", () => {
+    const killed = custom("senpi-terminal:notification", {
+      content: "<system-reminder>Background terminal session bash_6 finished: killed (exit code 0).</system-reminder>",
+    });
+    expect(parseOutcomes(killed)[0]).toMatchObject({ id: "bash_6", text: "killed", tone: "failed" });
+  });
+
+  test.each([
+    "was stopped when turn 3 was interrupted (killed (exit code 143)).",
+    "was stopped when turn 3 was interrupted (killed).",
+    "was stopped by a background stop (completed (exit code 0)).",
+  ])("a terminal that %s is shown as stopped", (notice) => {
+    const message = custom("senpi-terminal:notification", {
+      content: `<system-reminder>Background terminal session bash_7 ${notice}\nFinal output:\nok</system-reminder>`,
+    });
+    expect(parseOutcomes(message)).toEqual([
+      { kind: "bash", id: "bash_7", label: undefined, text: "stopped", tone: "neutral" },
+    ]);
+  });
+
+  test("a terminal still running announces nothing", () => {
+    const age = custom("senpi-terminal:notification", {
+      content:
+        "<system-reminder>Background terminal session bash_8 (npm run dev) has been running for 10 minutes.</system-reminder>",
+    });
+    expect(parseOutcomes(age)).toEqual([]);
   });
 
   test("a line of a monitor's output is no outcome; its summary is", () => {
