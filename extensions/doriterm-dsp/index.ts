@@ -1395,11 +1395,12 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.on("agent_end", async () => {
+    // A turn that ends without every tool call's own tool_execution_end firing (aborted mid-tool) would otherwise
+    // leave that foreground subagent running forever, also when the dock opens only later; work the bus reports is not
+    // the turn's to clear.
+    activity.dropForeground();
     if (!active) return;
     remove("dock/work");
-    // A turn that ends without every tool call's own tool_execution_end firing (aborted mid-tool) would otherwise
-    // leave that foreground subagent running forever; work the bus reports is not the turn's to clear.
-    activity.dropForeground();
     refreshChrome();
     void refreshBranch();
   });

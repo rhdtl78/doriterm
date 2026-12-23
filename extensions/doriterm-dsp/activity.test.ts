@@ -50,6 +50,18 @@ describe("ActivityLedger", () => {
     expect(jest.getTimerCount()).toBe(0);
   });
 
+  test("work that ends after dispose arms no timer", () => {
+    jest.useFakeTimers();
+    const ledger = new ActivityLedger(() => undefined);
+    ledger.replace("bash", snapshot([bash("bash_1")]));
+    ledger.startForeground("c1", "foreground");
+
+    ledger.dispose();
+    ledger.replace("bash", snapshot([]));
+    ledger.endForeground("c1");
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
   test("a snapshot that lists fewer items than its count does not end the items it left out", () => {
     jest.useFakeTimers();
     const ledger = new ActivityLedger(() => undefined);

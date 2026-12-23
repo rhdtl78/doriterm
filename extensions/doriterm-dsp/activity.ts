@@ -274,12 +274,14 @@ export class ActivityLedger {
   >();
   /** Label and start of work not yet settled by an outcome message, which can come long after the work left the bus. */
   readonly #known = new Map<string, { readonly work: Work; endedAt?: number }>();
+  #disposed = false;
 
   constructor(changed: () => void) {
     this.#changed = changed;
   }
 
   replace(kind: WorkKind, snapshot: Snapshot): void {
+    if (this.#disposed) return;
     const before = this.#snapshots.get(kind);
     this.#snapshots.set(kind, snapshot);
     for (const work of snapshot.items) {
@@ -295,6 +297,7 @@ export class ActivityLedger {
   }
 
   startForeground(callId: string, label: string): void {
+    if (this.#disposed) return;
     const work: Work = { kind: "task", id: callId, label, startedAtMs: Date.now() };
     this.#foreground.set(callId, work);
     this.#remember(work);
@@ -351,9 +354,12 @@ export class ActivityLedger {
     };
   }
 
+  /** The session is over: omo can still report its work being torn down, and that must not arm a timer again. */
   dispose(): void {
+    this.#disposed = true;
     for (const { timer } of this.#ended.values()) clearTimeout(timer);
     this.#ended.clear();
+    this.#foreground.clear();
   }
 
   #remember(work: Work): void {

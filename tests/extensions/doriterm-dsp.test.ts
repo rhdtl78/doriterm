@@ -176,8 +176,11 @@ async function createHarness(options: {
   readonly exposeFocusedEditor: boolean;
   readonly goalStoreFile?: string;
   readonly commands?: readonly { name: string; description: string }[];
-  /** Runs after the extension registers and before its session starts, with the bus a session's own events come on. */
-  readonly beforeStart?: (fireBusEvent: (name: string, payload: unknown) => void) => void;
+  /** Runs after the extension registers and before its dock opens, with the bus and the session's own events. */
+  readonly beforeStart?: (
+    fireBusEvent: (name: string, payload: unknown) => void,
+    fire: (event: string, payload: Record<string, unknown>) => Promise<void>,
+  ) => void | Promise<void>;
 }): Promise<Harness> {
   const editor = new FakeTuiEditor();
   const encoder = new TextEncoder();
@@ -286,7 +289,10 @@ async function createHarness(options: {
     });
   };
 
-  options.beforeStart?.((name, payload) => busHandlers.get(name)?.(payload));
+  await options.beforeStart?.(
+    (name, payload) => busHandlers.get(name)?.(payload),
+    async (event, payload) => handlers.get(event)?.(payload, ctx),
+  );
   const onStart = handlers.get("session_start");
   if (onStart === undefined) throw new Error("session_start handler was not registered");
   await onStart({}, ctx);
@@ -670,6 +676,28 @@ describe("doriterm-dsp activity badge", () => {
     });
 
     await waitForActivity(harness, (props) => props.count === 1, "the early snapshot is shown");
+  });
+
+  test("a foreground task aborted before the dock opened is not on the badge once it opens", async () => {
+    const harness = await createHarness({
+      exposeFocusedEditor: true,
+      beforeStart: async (fireBusEvent, fire) => {
+        await fire("tool_execution_start", {
+          toolCallId: "c1",
+          toolName: "task",
+          args: { description: "abandoned" },
+        });
+        await fire("agent_end", {});
+        fireBusEvent(
+          "wake_source_state",
+          wake("senpi-task", [{ id: "st_1", description: "background child", startedAtMs: 1_798_005_435_104 }]),
+        );
+      },
+    });
+
+    const props = await waitForActivity(harness, (candidate) => candidate.count > 0, "the badge is shown");
+    expect(props.count).toBe(1);
+    expect(props.items.map((item) => item.id)).toEqual(["task:st_1"]);
   });
 
   test("session_shutdown clears a lingering item's timer", async () => {
