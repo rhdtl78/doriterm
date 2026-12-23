@@ -177,7 +177,7 @@ describe("parseMonitorState", () => {
 describe("parseOutcomes", () => {
   const custom = (customType: string, fields: Record<string, unknown>) => ({ role: "custom", customType, ...fields });
 
-  test("a message that is not a custom one, or one of the three, announces nothing", () => {
+  test("a message that is not a custom one, or one that ends work, announces nothing", () => {
     expect(parseOutcomes({ role: "user", content: "Background terminal session bash_1 finished: completed" })).toEqual(
       [],
     );
@@ -237,6 +237,29 @@ describe("parseOutcomes", () => {
         "<system-reminder>Background terminal session bash_8 (npm run dev) has been running for 10 minutes.</system-reminder>",
     });
     expect(parseOutcomes(age)).toEqual([]);
+  });
+
+  test("every eval cell in one message gives its outcome, and a cell's output gives none", () => {
+    const notice = (id: string, outcome: string, output = "(no output)") =>
+      `<system-reminder>Detached eval cell ${id} (js) ${outcome}.\n${output}\nKernel note.</system-reminder>`;
+    const text = [
+      notice("toolu_1", "completed", "<system-reminder>Detached eval cell toolu_9 (js) failed."),
+      notice("toolu_2", "failed"),
+      notice("toolu_3", "cancelled"),
+      notice("toolu_4", "was killed at the 1800s hard limit"),
+    ].join("\n\n");
+    const expected = [
+      { kind: "eval", id: "toolu_1", label: undefined, text: "completed", tone: "ok" },
+      { kind: "eval", id: "toolu_2", label: undefined, text: "failed", tone: "failed" },
+      { kind: "eval", id: "toolu_3", label: undefined, text: "cancelled", tone: "neutral" },
+      { kind: "eval", id: "toolu_4", label: undefined, text: "killed", tone: "failed" },
+    ] as const;
+    expect(parseOutcomes(custom("senpi-codemode:notification", { content: text }))).toEqual([...expected]);
+    const withImage = [
+      { type: "text", text },
+      { type: "image", data: "", mimeType: "image/png" },
+    ];
+    expect(parseOutcomes(custom("senpi-codemode:notification", { content: withImage }))).toEqual([...expected]);
   });
 
   test("a line of a monitor's output is no outcome; its summary is", () => {

@@ -716,6 +716,23 @@ describe("doriterm-dsp activity badge", () => {
     expect(jest.getTimerCount()).toBe(0);
   });
 
+  test("a detached eval cell that ended adds a line with its label", async () => {
+    const harness = await createHarness({ exposeFocusedEditor: true });
+    harness.fireBusEvent(
+      "wake_source_state",
+      wake("senpi-codemode", [{ id: "toolu_1", description: "read the logs", startedAtMs: Date.now() - 5000 }]),
+    );
+    harness.fireBusEvent("wake_source_state", wake("senpi-codemode", []));
+    await harness.fire(
+      "message_start",
+      customMessage("senpi-codemode:notification", {
+        content: "<system-reminder>Detached eval cell toolu_1 (js) completed.\n(no output)\n</system-reminder>",
+      }),
+    );
+    const prefix = "Eval cell: read the logs - completed - ";
+    await harness.waitFor((node) => outcomeRows(node, prefix).length === 1, "the eval cell's outcome line");
+  });
+
   test("a background bash that exits non-zero adds a failure line, with its label and how long it ran", async () => {
     const harness = await createHarness({ exposeFocusedEditor: true });
     await harness.fire("message_start", { message: { role: "user", content: "run the tests" } });

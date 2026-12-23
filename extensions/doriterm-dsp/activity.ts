@@ -100,7 +100,7 @@ export function parseMonitorState(event: unknown): Snapshot | null {
 export type OutcomeTone = "ok" | "failed" | "neutral";
 
 export interface Outcome {
-  readonly kind: "task" | "bash" | "monitor";
+  readonly kind: WorkKind;
   readonly id: string;
   readonly label: string | undefined;
   /** What the notification says happened, as it says it: never softened into a success it did not name. */
@@ -117,6 +117,7 @@ const toneOfStatus = (status: string): OutcomeTone =>
 /**
  * omo's notice for a background bash that is over: `finished: <status>`, or `was stopped ... (<status>)` when an
  * interrupted turn or a background stop took it down. Either names the exit code after the status when there is one.
+ * omo sends one message per session, so the first match is the only one; what follows it is the program's own output.
  */
 const TERMINAL_OVER =
   /Background terminal session (\S+) (?:finished: |(was stopped) [^(\n]*\()(\w+)(?: \(exit code (-?\d+)\))?/;
@@ -166,6 +167,20 @@ const terminalOutcomes = (content: unknown): Outcome[] => {
   return [{ ...work, text: `exit ${code}`, tone: code === "0" ? "ok" : "failed" }];
 };
 
+/**
+ * omo's notice for a detached eval cell that is over. Cells that end together share one message, a blank line between
+ * their notices; only a notice's own start counts, as the cell's output after it can hold any text.
+ */
+const EVAL_OVER =
+  /(?:^|<\/system-reminder>\n\n)<system-reminder>Detached eval cell (\S+) \(\w+\) (?:was )?(completed|cancelled|failed|killed)\b/g;
+
+const evalOutcomes = (content: unknown): Outcome[] =>
+  [...textOf(content).matchAll(EVAL_OVER)].flatMap(([, id, status]) =>
+    id === undefined || status === undefined
+      ? []
+      : [{ kind: "eval", id, label: undefined, text: status, tone: toneOfStatus(status) }],
+  );
+
 const monitorOutcomes = (details: unknown): Outcome[] => {
   const monitors = record(details)?.["monitors"];
   const outcomes: Outcome[] = [];
@@ -187,7 +202,7 @@ const monitorOutcomes = (details: unknown): Outcome[] => {
   return outcomes;
 };
 
-/** The outcomes a custom conversation message announces: a subagent finishing, a background bash exiting, a monitor ending. */
+/** The outcomes a custom conversation message announces: a subagent, background bash, eval cell or monitor that ended. */
 export function parseOutcomes(message: unknown): Outcome[] {
   const custom = record(message);
   if (custom?.["role"] !== "custom") return [];
@@ -196,6 +211,8 @@ export function parseOutcomes(message: unknown): Outcome[] {
       return wakeOutcomes(custom["details"]);
     case "senpi-terminal:notification":
       return terminalOutcomes(custom["content"]);
+    case "senpi-codemode:notification":
+      return evalOutcomes(custom["content"]);
     case "senpi-monitor:notification":
       return monitorOutcomes(custom["details"]);
     default:
@@ -206,6 +223,7 @@ export function parseOutcomes(message: unknown): Outcome[] {
 const OUTCOME_KIND_NAME: Readonly<Record<Outcome["kind"], string>> = {
   task: "Subagent",
   bash: "Background bash",
+  eval: "Eval cell",
   monitor: "Monitor",
 };
 
