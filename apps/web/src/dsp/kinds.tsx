@@ -115,17 +115,49 @@ export function groupTurnChildren(children: readonly DspNode[]): readonly TurnSe
   return sections;
 }
 
+function isThought(node: DspNode | undefined): boolean {
+  return node?.k === "col" && node.p["chatPart"] === "thought";
+}
+
+/** A reply's children that draw something: a message that only thought or called tools still carries an empty `md`. */
+function replyParts(reply: DspNode): readonly DspNode[] {
+  return reply.c.filter((child) => child.k !== "md" || (str(child.p["text"]) ?? "").trim() !== "");
+}
+
+function isReply(node: DspNode): boolean {
+  return node.k === "col" && node.p["chatPart"] === "reply";
+}
+
+type SpacedSection = { readonly section: TurnSection; readonly tight: boolean };
+
+/**
+ * A turn's sections that draw something. `tight` marks one whose first row is a tool-call or thought line directly
+ * below another such line: those read as consecutive lines of text, while everything else keeps the paragraph gap.
+ */
+export function spaceTurnSections(sections: readonly TurnSection[]): readonly SpacedSection[] {
+  const spaced: SpacedSection[] = [];
+  let afterStep = false;
+  for (const section of sections) {
+    const reply = section.kind === "message" && isReply(section.node) ? replyParts(section.node) : undefined;
+    if (reply?.length === 0) continue;
+    const aside = section.kind === "aside";
+    spaced.push({ section, tight: afterStep && (aside || isThought(reply?.[0])) });
+    afterStep = aside || isThought(reply?.at(-1));
+  }
+  return spaced;
+}
+
 function TurnAside({ nodes, finished }: { readonly nodes: readonly DspNode[]; readonly finished: boolean }): ReactNode {
   const [asked, ask] = useAsked<boolean>(finished);
   const open = asked ?? !finished;
   const label = nodes.length === 1 ? "1 tool call" : `${nodes.length} tool calls`;
   return (
     <details open={open} onToggle={(event) => ask(event.currentTarget.open)} className="group min-w-0">
-      <summary className="flex min-w-0 cursor-default items-center gap-2 py-1 text-muted-foreground hover:text-foreground">
+      <summary className="flex min-w-0 cursor-default items-center gap-2 text-sm leading-[1.2] text-muted-foreground hover:text-foreground">
         <Chevron />
-        <span className="min-w-0 truncate text-sm group-open:hidden">{label}</span>
+        <span className="min-w-0 truncate">{label}</span>
       </summary>
-      <div className="flex min-w-0 flex-col gap-5">
+      <div className="flex min-w-0 flex-col">
         <Children nodes={nodes} />
       </div>
     </details>
@@ -135,16 +167,21 @@ function TurnAside({ nodes, finished }: { readonly nodes: readonly DspNode[]; re
 /** One user prompt and every one of the assistant's replies to it, always visible; only the tool calls between them fold. */
 function Turn({ node }: { readonly node: DspNode }): ReactNode {
   const finished = node.p["collapsed"] === true;
-  const sections = groupTurnChildren(node.c);
+  const sections = spaceTurnSections(groupTurnChildren(node.c));
   return (
-    <div className="flex min-w-0 flex-col gap-5">
-      {sections.map((section, index) =>
-        section.kind === "message" ? (
-          <NodeView key={section.node.id} node={section.node} />
-        ) : (
-          <TurnAside key={`${node.id}/aside${index}`} nodes={section.nodes} finished={finished} />
-        ),
-      )}
+    <div className="flex min-w-0 flex-col">
+      {sections.map(({ section, tight }, index) => (
+        <div
+          key={section.kind === "message" ? section.node.id : `${node.id}/aside${index}`}
+          className={cn("min-w-0 empty:hidden", index > 0 && !tight && "mt-5")}
+        >
+          {section.kind === "message" ? (
+            <NodeView node={section.node} />
+          ) : (
+            <TurnAside nodes={section.nodes} finished={finished} />
+          )}
+        </div>
+      ))}
     </div>
   );
 }
@@ -157,11 +194,11 @@ function Thought({ node }: { readonly node: DspNode }): ReactNode {
       onToggle={useFold(node, open)}
       className="group min-w-0 text-[13px] italic text-muted-foreground"
     >
-      <summary className="flex cursor-default items-center gap-1 py-0.5 hover:text-foreground">
+      <summary className="flex cursor-default items-center gap-1 leading-[1.2] hover:text-foreground">
         <Chevron />
         {node.p["live"] === true ? "Thinking…" : "Thought"}
       </summary>
-      <div className="mt-1 pl-5">
+      <div className="mb-2 mt-1 pl-5">
         <Children nodes={node.c} />
       </div>
     </details>
@@ -174,7 +211,7 @@ function Col({ node }: { readonly node: DspNode }): ReactNode {
   if (part === "thought") return <Thought node={node} />;
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      <Children nodes={node.c} />
+      <Children nodes={part === "reply" ? replyParts(node) : node.c} />
     </div>
   );
 }
@@ -407,7 +444,7 @@ function Tool({ node }: { readonly node: DspNode }): ReactNode {
   const open = p["collapsed"] !== true;
   return (
     <details open={open} onToggle={useFold(node, open)} className="group min-w-0 text-[13px]">
-      <summary className="flex cursor-default items-center gap-2 py-0.5">
+      <summary className="flex cursor-default items-center gap-2 leading-[1.2]">
         <span className="inline-flex w-3.5 justify-center">
           <StepGlyph status={str(p["status"])} />
         </span>
@@ -417,7 +454,7 @@ function Tool({ node }: { readonly node: DspNode }): ReactNode {
           <Chevron />
         </span>
       </summary>
-      <div className="mt-1 flex flex-col gap-2 pl-6">
+      <div className="mb-2 mt-1 flex flex-col gap-2 pl-6">
         <Children nodes={c} />
       </div>
     </details>
