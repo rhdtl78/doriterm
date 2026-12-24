@@ -447,7 +447,9 @@ export default function (pi: ExtensionAPI) {
     idle = null;
   };
 
-  const acked = (): void => {
+  /** Answers come in order, so the newest frame's own answer is the last one owed; an older one arrived past its wait. */
+  const acked = (s: unknown): void => {
+    if (s !== seq) return;
     releaseFrame();
     schedule();
   };
@@ -1128,7 +1130,7 @@ export default function (pi: ExtensionAPI) {
       helloRetryTimer = null;
       active = true;
       void open();
-    } else if (verb === "e" && json["ev"] === "ack") acked();
+    } else if (verb === "e" && json["ev"] === "ack") acked(json["s"]);
     else if (verb === "e" && json["ev"] === "gone" && opened) publish();
     else if (verb === "e" && json["ev"] === "change" && json["id"] === MODEL_ID && typeof json["value"] === "string") {
       const [provider, ...rest] = json["value"].split("/");
