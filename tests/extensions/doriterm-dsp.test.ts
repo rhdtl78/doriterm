@@ -658,9 +658,17 @@ async function openLink(): Promise<Link> {
   };
 }
 
+const drawn = (link: Link): string => JSON.stringify(link.session.getSnapshot().surface?.root);
+const say = (link: Link, content: string): Promise<void> =>
+  link.fire("message_update", { message: { role: "assistant", content } });
+
 describe("doriterm-dsp frame flow", () => {
   const FRAME_MS = 24;
   const ACK_TIMEOUT_MS = 1500;
+  const answerFrames = (link: Link): void => {
+    jest.advanceTimersByTime(FRAME_MS);
+    link.deliver();
+  };
 
   beforeEach(() => jest.useFakeTimers());
   afterEach(() => jest.useRealTimers());
@@ -681,6 +689,47 @@ describe("doriterm-dsp frame flow", () => {
     link.deliver();
     await shutdown;
     expect(link.closed()).toBe(true);
+  });
+
+  test("streamed text sends only what was added, and rewritten text is sent whole", async () => {
+    const link = await openLink();
+    await link.fire("message_start", { message: { role: "assistant", content: "" } });
+    answerFrames(link);
+    await say(link, "Hello");
+    answerFrames(link);
+    await say(link, "Hello, wo");
+    await say(link, "Hello, world");
+    answerFrames(link);
+    await say(link, "Hello, world");
+    answerFrames(link);
+    await say(link, "Bye");
+    await say(link, "Bye now");
+    answerFrames(link);
+
+    const id = expect.any(String);
+    expect(link.textOps()).toEqual([
+      ["text", id, "append", "Hello"],
+      ["text", id, "append", ", world"],
+      ["text", id, "replace", "Bye now"],
+    ]);
+    expect(drawn(link)).toContain('"text":"Bye now"');
+    await link.fire("session_shutdown");
+  });
+
+  test("a terminal that lost the surface gets the whole text again before anything is appended to it", async () => {
+    const link = await openLink();
+    await link.fire("message_start", { message: { role: "assistant", content: "" } });
+    await say(link, "one");
+    answerFrames(link);
+    link.session.reset();
+    await say(link, "one two");
+    jest.advanceTimersByTime(ACK_TIMEOUT_MS + FRAME_MS);
+    link.deliver();
+    await say(link, "one two three");
+    answerFrames(link);
+    answerFrames(link);
+    expect(drawn(link)).toContain('"text":"one two three"');
+    await link.fire("session_shutdown");
   });
 });
 

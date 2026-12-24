@@ -280,7 +280,7 @@ export default function (pi: ExtensionAPI) {
   let currentTurn: string | null = null;
   const structural: Op[] = [];
   const propUpdates = new Map<string, Record<string, unknown>>();
-  const textUpdates = new Map<string, string>();
+  const textUpdates = new Map<string, { mode: "append" | "replace"; text: string }>();
   const toolIds = new Map<string, string>();
   const thoughts = new Set<string>();
   const surface: Held = { id: SURFACE, k: "col", p: {}, c: [] };
@@ -426,7 +426,7 @@ export default function (pi: ExtensionAPI) {
     const ops: Op[] = structural.splice(0);
     for (const [id, props] of propUpdates) ops.push(["set", id, props]);
     propUpdates.clear();
-    for (const [id, text] of textUpdates) ops.push(["text", id, "replace", text]);
+    for (const [id, { mode, text }] of textUpdates) ops.push(["text", id, mode, text]);
     textUpdates.clear();
     if (ops.length === 0) return;
     inflight = true;
@@ -480,8 +480,17 @@ export default function (pi: ExtensionAPI) {
 
   const setText = (id: string, text: string): void => {
     const node = find(id);
-    if (node !== undefined) node.p["text"] = text;
-    textUpdates.set(id, text);
+    if (node === undefined) return;
+    const held = typeof node.p["text"] === "string" ? node.p["text"] : "";
+    if (text === held) return;
+    node.p["text"] = text;
+    const unsent = textUpdates.get(id);
+    textUpdates.set(
+      id,
+      text.startsWith(held)
+        ? { mode: unsent?.mode ?? "append", text: (unsent?.text ?? "") + text.slice(held.length) }
+        : { mode: "replace", text },
+    );
     schedule();
   };
 
