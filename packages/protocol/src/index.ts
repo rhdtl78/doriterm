@@ -2,6 +2,7 @@ export * from "./__generated__/hc-api.ts";
 export * from "./__generated__/mcp-tools.ts";
 export * from "./address.ts";
 export * from "./frame.ts";
+export * from "./input-mark.ts";
 export * from "./json.ts";
 export * from "./jsonrpc.ts";
 export * from "./lines.ts";
@@ -67,7 +68,7 @@ export {
   type ApprovalCheck,
   type ApprovalMark,
 } from "./approval-prompt.ts";
-export { livePrompt, promptStillThere, readApproval, type ApprovalCore } from "./approval-live.ts";
+export { livePrompt, readApproval, type ApprovalCore } from "./approval-live.ts";
 export { readTodoProgress, readsTodos, type TodoProgress } from "./todo-screen.ts";
 export {
   answerApproval,

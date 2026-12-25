@@ -18,6 +18,7 @@ import { awaitingReplacementStatus, useMeshRecovery } from "./mesh-recovery.ts";
 import { useFocusedPanel } from "./focused-panel.ts";
 import { useMachinesContext } from "../roster/use-machines.ts";
 import { reachableMachines } from "../devices/devices-model.ts";
+import { useCutOff } from "../roster/line-wait.ts";
 
 import {
   ConnectedStatus,
@@ -28,6 +29,7 @@ import {
   useConnectionNotice,
   useMachineAway,
 } from "./reconnect-status.tsx";
+import { useMachineLine } from "../terminal/use-machine-line.ts";
 
 /** The desktop shell's restart of this computer's host, read once: absent in a browser and in an older shell. */
 const restartThisHost = desktopBridge()?.restartLocalHost;
@@ -116,7 +118,8 @@ export function DesktopStatusBar(props: DesktopStatusBarProps) {
 function WorkspacePlace({ focusedAddress, focusedTerminal, focusedMachine, tablet }: DesktopStatusBarProps) {
   const { entries } = useMachinesContext();
   // With the Devices panel focused the place item says how many machines answer, as mockup 04's bar does (#3195).
-  const reachable = useFocusedPanel() === DEVICES_MOD ? reachableMachines(entries).spoken : null;
+  const cutOff = useCutOff();
+  const reachable = useFocusedPanel() === DEVICES_MOD ? reachableMachines(entries, cutOff).spoken : null;
   const remoteAddress = focusedAddress !== null && machineOf(focusedAddress) !== undefined ? focusedAddress : null;
   return (
     <>
@@ -190,6 +193,8 @@ function ConnectionItems({ connection, focusedTerminal, focusedAddress }: Deskto
   const offline = focusedTerminal?.offline === true && focusedAddress !== null ? machineOf(focusedAddress) : undefined;
   const away = useMachineAway(connection, watched ?? "", watched !== null);
   const awayWhy = useMachineDownWhy(connection, away?.machine ?? "");
+  // Said as Reconnecting only once it has lasted; until then the bar says nothing, never that it is connected (#5314).
+  const lineDown = useMachineLine(connection, watched ?? "", watched !== null) !== null;
   const recovery = useStatusRecovery(connection, reconnecting);
   return (
     <>
@@ -201,7 +206,9 @@ function ConnectionItems({ connection, focusedTerminal, focusedAddress }: Deskto
       {/* One connection item at a time: the focused terminal's machine, when it is down, takes Connected's place, */}
       {/* and so does this machine's own host while the mesh cannot reach it (#2378). */}
       {away !== null || offline !== undefined ? null : recovery.outage === null ? (
-        <ConnectedStatus />
+        lineDown ? null : (
+          <ConnectedStatus />
+        )
       ) : (
         <MeshOfflineStatus uplink={recovery.outage} recovery={recovery} />
       )}

@@ -78,6 +78,8 @@ async function readMarker(skillDir: string): Promise<Marker | undefined> {
 interface Found {
   readonly state: SkillState;
   readonly version?: string;
+  /** What a host wrote there, by its marker. */
+  readonly digest?: string;
   /** Why a host leaves it alone: the person changed a copy a host wrote, or no host wrote it. */
   readonly kept?: SkillKept;
 }
@@ -108,11 +110,13 @@ async function find(bundle: SkillBundle, target: SkillTarget): Promise<Found> {
   if (marker === undefined) return { state: "foreign", kept: "unmanaged" };
   // A copy the person changed is theirs now: never overwritten, whatever version wrote it.
   if ((await onDiskDigest(skillDir)) !== marker.digest)
-    return { state: "foreign", kept: "edited", version: marker.version };
-  const order = compareVersions(marker.version, bundle.version);
+    return { state: "foreign", kept: "edited", version: marker.version, digest: marker.digest };
+  // The same files are current whatever version wrote them: writing them again would make running agents reload (#5249).
   // A newer host's copy is left as it is: a host never takes the skill back to an older version.
   const current =
-    order > 0 || bundle.files.length === 0 || (order === 0 && marker.digest === bundleDigest(bundle.files));
+    bundle.files.length === 0 ||
+    marker.digest === bundleDigest(bundle.files) ||
+    compareVersions(marker.version, bundle.version) > 0;
   return { state: current ? "installed" : "outdated", version: marker.version };
 }
 
@@ -161,10 +165,12 @@ async function installOne(
   now: () => Date,
   outdatedOnly: boolean,
 ): Promise<DirResult<InstallAction>> {
-  const { state, kept, version } = await find(bundle, target);
-  // An edited copy counts as an update left undone only when this host carries a newer version than wrote it.
-  if (state === "foreign" && kept === "edited")
-    return { dir: target.shown, action: compareVersions(version ?? "0", bundle.version) < 0 ? "edited" : "unchanged" };
+  const { state, kept, version, digest } = await find(bundle, target);
+  // An edited copy counts as an update left undone only when this host carries newer, other files than were written.
+  if (state === "foreign" && kept === "edited") {
+    const newer = compareVersions(version ?? "0", bundle.version) < 0 && digest !== bundleDigest(bundle.files);
+    return { dir: target.shown, action: newer ? "edited" : "unchanged" };
+  }
   if (state === "foreign") return { dir: target.shown, action: "foreign" };
   const write = state === "outdated" || (state === "missing" && !outdatedOnly);
   if (!write) return { dir: target.shown, action: "unchanged" };

@@ -3,7 +3,7 @@ import { memoryLinkPair } from "@doriface/crypto/testing";
 import { afterEach, describe, expect, test } from "bun:test";
 import type { E2eeTransport } from "./accept.ts";
 import {
-  bytes,
+  typed,
   cleanupResumeHosts,
   dropped,
   flush,
@@ -23,7 +23,7 @@ describe("an hc session whose link drops", () => {
     async (transport) => {
       const h = host();
       const { client, clientEnd, hostEnd, received } = await h.connect(transport);
-      client.send(bytes("one\n"));
+      client.send(typed("one\n"));
       await flush();
       expect(texts(received)).toEqual(["one\n"]);
       clientEnd.end(dropped());
@@ -32,11 +32,11 @@ describe("an hc session whose link drops", () => {
       expect(h.children.length).toBe(1);
       expect(h.children[0]?.state.closed).toBe(false);
       expect(client.detached).toBe(true);
-      client.send(bytes("two\n"));
+      client.send(typed("two\n"));
       const again = h.redial(transport);
       await client.resume(again.clientEnd);
       await again.served;
-      client.send(bytes("three\n"));
+      client.send(typed("three\n"));
       await flush();
       expect(texts(received)).toEqual(["one\n", "two\n", "three\n"]);
       expect(h.children.length).toBe(1);
@@ -55,20 +55,20 @@ describe("an hc session whose link drops", () => {
       return Promise.reject(new Error("the uplink is closed"));
     });
     const { client, clientEnd, hostEnd, received } = session;
-    client.send(bytes("one\n"));
+    client.send(typed("one\n"));
     await flush();
     drop = () => {
       clientEnd.end(dropped());
       hostEnd.end(dropped());
     };
-    client.send(bytes("two\n"));
+    client.send(typed("two\n"));
     await flush();
     expect(drop).toBeUndefined();
     expect(h.children[0]?.state.closed).toBe(false);
     const again = h.redial();
     await client.resume(again.clientEnd);
     await again.served;
-    client.send(bytes("three\n"));
+    client.send(typed("three\n"));
     await flush();
     expect(texts(received).join("")).toBe("one\ntwo\nthree\n");
     expect(h.children.length).toBe(1);
@@ -110,7 +110,7 @@ describe("an hc session whose link drops", () => {
     await again.served;
     await flush();
     expect(hostEnd.closeCode).toBe(1000);
-    client.send(bytes("after\n"));
+    client.send(typed("after\n"));
     await flush();
     expect(texts(received)).toEqual(["after\n"]);
     expect(h.children.length).toBe(2);
