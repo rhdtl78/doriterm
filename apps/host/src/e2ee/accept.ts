@@ -26,9 +26,9 @@ import type { HostEvents } from "../telemetry/host-events.ts";
 import { type Admission, type AgentApprovals, admitPairing, approveAgent } from "./admit.ts";
 import { authorizationOf, handshakeRefusalLine, sessionPeer } from "./authorize.ts";
 import { logRetired, reportPairing } from "./pairing-report.ts";
+import type { PreparedHello } from "./prepared-hello.ts";
 import { rememberClass, sessionClassOf } from "./session-class.ts";
 import { rememberSuite, suiteRefusal, type SuitePolicy } from "./suite-policy.ts";
-import type { SpeculativeHello } from "./speculative-hello.ts";
 
 /**
  * Where a session arrived: the direct listener, or a relay session (`openSlot` is the slot a `?pair` session named).
@@ -62,8 +62,8 @@ export interface E2eeDeps {
   /** How many sessions this host serves now, for a plan's concurrent-session limit. */
   /** Sessions served now for a plan's limit; `replacing` is a workspace session's key, whose waiting sessions it may replace. */
   readonly live: { readonly count: (replacing?: string) => number };
-  /** Answers an early hello before key confirmation, within its own budget (#1271); absent, every hello waits. */
-  readonly speculative?: Pick<SpeculativeHello, "answer"> | undefined;
+  /** Answers an early hello before key confirmation (#1271); absent, every hello waits. */
+  readonly preparedHello?: Pick<PreparedHello, "answer"> | undefined;
   /** Where an agent offer's pairing waits for an owner's approval (#2939); absent, such a pairing is refused. */
   readonly approvals?: AgentApprovals | undefined;
   /**
@@ -245,7 +245,7 @@ export async function acceptE2ee(
       recordBatching: true,
       suite: deps.suite?.hostSuite(),
       answerEarly: (early, session) => {
-        if (isHelloLine(early)) deps.speculative?.answer(early, session);
+        if (isHelloLine(early)) deps.preparedHello?.answer(session);
       },
     });
   } catch (error) {

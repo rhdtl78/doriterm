@@ -21,6 +21,8 @@ const NORMAL_CLOSE = 1000;
 /** WebSocket 1001: the peer said it is going away (a host shutting down), so its close is meant, not a drop. */
 const GOING_AWAY = 1001;
 const goingAway = (error: Error): boolean => closeCodeOf(error) === GOING_AWAY;
+/** The host ended this session before anything of it reached the core: only a new one helps. */
+const staleHello = (error: Error): boolean => closeCodeOf(error) === CloseCode.StaleHello;
 
 /** A ByteLink whose bytes travel as Noise transport records over another ByteLink. */
 export interface SecureLink extends ByteLink, SessionInfo {
@@ -28,6 +30,14 @@ export interface SecureLink extends ByteLink, SessionInfo {
   sendImmediate?(bytes: Uint8Array): void;
   /** Flushes any buffered Noise records to the current link immediately. */
   flush?(): void;
+}
+
+export interface ResumeOptions {
+  /**
+   * Asked as the peer has said that it opened the records before `received`: the number of the first one from there on
+   * that must not be sent any more, such as a key typed too long ago, or null. With a number the session is not carried on.
+   */
+  readonly endsAt?: (received: number) => number | null;
 }
 
 /**
@@ -40,6 +50,8 @@ export interface SecureSession extends SecureLink {
   sendImmediate(bytes: Uint8Array): void;
   flush(): void;
   readonly closed: boolean;
+  /** When the peer last showed that it is there, by what the links under the session said (ByteLink.heardAt). */
+  heardAt(): number | undefined;
   /** The link the records travel over now; undefined while detached. */
   readonly link: ByteLink | undefined;
   readonly detached: boolean;
@@ -47,7 +59,7 @@ export interface SecureSession extends SecureLink {
   readonly counters: RecordCounters;
   readonly resumeKeys: ResumeKeys;
   /** From now on a link that drops detaches the session for a resume; without this call it closes it, as before. */
-  allowResume(): void;
+  allowResume(options?: ResumeOptions): void;
   onDetached(listener: (reason: Error) => void): Unsubscribe;
   /** Runs `listener` with each new link the session is carried on over, right after it is bound. */
   onLink(listener: (link: ByteLink) => void): Unsubscribe;
@@ -76,7 +88,10 @@ export interface SecureSession extends SecureLink {
  */
 export interface SecuredLinkBatchOptions {
   readonly windowMs?: number;
+  /** The largest batch this side takes. */
   readonly maxBatchBytes?: number;
+  /** The largest batch this side sends (default: `maxBatchBytes`). */
+  readonly maxSendBatchBytes?: number;
   readonly clock?: RecordBatcherClock;
 }
 
@@ -93,6 +108,7 @@ export class SecuredLink implements SecureSession, ResumableSession {
   readonly resumeKeys: ResumeKeys;
   readonly #transport: Transport;
   readonly #maxBatchBytes: number;
+  readonly #maxSendBatchBytes: number;
   readonly #batcher: RecordBatcher | undefined;
   readonly #data = new Listeners<Uint8Array>();
   readonly #close = new Listeners<Error | undefined>();
@@ -105,6 +121,7 @@ export class SecuredLink implements SecureSession, ResumableSession {
   #bound: readonly Unsubscribe[] = [];
   #attached: PromiseWithResolvers<void> | undefined;
   #resumable = false;
+  #resumeOptions: ResumeOptions = {};
   #sent = 0;
   /** `#sent` when the session last detached: records numbered from here on were never on a link the peer read. */
   #detachedAt = 0;
@@ -112,6 +129,7 @@ export class SecuredLink implements SecureSession, ResumableSession {
   #received = 0;
   #heldBytes = 0;
   #draining = false;
+  #heardAt: number | undefined;
   #closed = false;
   #closeError: Error | undefined;
 
@@ -133,14 +151,15 @@ export class SecuredLink implements SecureSession, ResumableSession {
     this.suite = info.suite;
     this.suiteRecord = info.suiteRecord;
     this.#maxBatchBytes = batchOptions.maxBatchBytes ?? MAX_BATCH_BYTES;
+    this.#maxSendBatchBytes = batchOptions.maxSendBatchBytes ?? this.#maxBatchBytes;
     this.#batcher = this.recordBatching
       ? new RecordBatcher(
           (batch) => {
-            if (!this.#closed && this.#link !== undefined) this.#link.send(batch);
+            if (!this.#closed) this.#write(batch);
           },
           {
             windowMs: batchOptions.windowMs ?? 0,
-            maxBatchBytes: this.#maxBatchBytes,
+            maxBatchBytes: this.#maxSendBatchBytes,
             availableBytes: () => this.#link?.availableWindow?.(),
             ...batchOptions.clock,
           },
@@ -161,6 +180,13 @@ export class SecuredLink implements SecureSession, ResumableSession {
     return !this.#closed && this.#link === undefined;
   }
 
+  /** The latest its links have said; a new link never sets it back. */
+  heardAt(): number | undefined {
+    const at = this.#link?.heardAt?.();
+    if (at !== undefined && at > (this.#heardAt ?? Number.NEGATIVE_INFINITY)) this.#heardAt = at;
+    return this.#heardAt;
+  }
+
   get counters(): RecordCounters {
     return { sent: this.#sent, received: this.#received };
   }
@@ -173,8 +199,13 @@ export class SecuredLink implements SecureSession, ResumableSession {
     this.#resumeGeneration = Math.max(this.#resumeGeneration, generation);
   }
 
-  allowResume(): void {
+  allowResume(options: ResumeOptions = {}): void {
     this.#resumable = true;
+    this.#resumeOptions = options;
+  }
+
+  endsAt(sequence: number): number | null {
+    return this.#resumeOptions.endsAt?.(sequence) ?? null;
   }
 
   onDetached(listener: (reason: Error) => void): Unsubscribe {
@@ -217,7 +248,7 @@ export class SecuredLink implements SecureSession, ResumableSession {
         if (this.#link === undefined && this.#ring.first > this.#detachedAt) {
           return this.fail(new SecureLinkError(CloseCode.IdleTimeout, "too much data while detached"));
         }
-        this.#link?.send(record);
+        this.#write(record);
       }
       return;
     }
@@ -229,6 +260,19 @@ export class SecuredLink implements SecureSession, ResumableSession {
       }
     }
     if (this.#link !== undefined) this.#batcher.push(records, immediate);
+  }
+
+  /**
+   * A closing link refuses a write shortly before it reports its close. The ring holds the record for a resume, and that
+   * close decides whether there is one (linkClosed). Without a resume the refusal is the caller's to handle, and so is a
+   * message too large for the link (RangeError), which stays open: skipping its record would leave a gap for the peer.
+   */
+  #write(message: Uint8Array): void {
+    try {
+      this.#link?.send(message);
+    } catch (error) {
+      if (!this.#resumable || error instanceof RangeError) throw error;
+    }
   }
 
   onData(listener: (bytes: Uint8Array) => void): Unsubscribe {
@@ -311,7 +355,7 @@ export class SecuredLink implements SecureSession, ResumableSession {
   linkClosed(error: Error | undefined, link?: ByteLink): void {
     if (this.#closed) return;
     if (link !== undefined && link !== this.#link) return;
-    if (error !== undefined && !goingAway(error) && this.#resumable && this.#link !== undefined) {
+    if (error !== undefined && !goingAway(error) && !staleHello(error) && this.#resumable && this.#link !== undefined) {
       return this.#detachFor(error);
     }
     this.#end(error);
@@ -367,7 +411,7 @@ export class SecuredLink implements SecureSession, ResumableSession {
       for (const record of records) link.send(record);
       return;
     }
-    for (const batch of packRecordBatches(records, this.#maxBatchBytes)) link.send(batch);
+    for (const batch of packRecordBatches(records, this.#maxSendBatchBytes)) link.send(batch);
   }
 
   /**
@@ -391,6 +435,7 @@ export class SecuredLink implements SecureSession, ResumableSession {
   }
 
   #detachFor(reason: Error): void {
+    this.heardAt();
     this.#batcher?.clear();
     this.#unbind();
     this.#link = undefined;

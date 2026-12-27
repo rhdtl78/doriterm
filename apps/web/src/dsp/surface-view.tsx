@@ -3,7 +3,7 @@ import { useScrollState, type TerminalScroll } from "../terminal/terminal-scroll
 import type { LivePreedit } from "../terminal/use-preedit.ts";
 import type { ScrollBox } from "../terminal/scrollbar.ts";
 import { useNativeSurfaces } from "./native-surfaces.ts";
-import { useCallback, useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { type MouseEvent, type PointerEvent, useCallback, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import type { DspNode } from "./document.ts";
 import { SurfaceProvider } from "./interaction.tsx";
 import { Children } from "./kinds.tsx";
@@ -13,6 +13,26 @@ const STICKY_PX = 24;
 
 function region(root: DspNode, id: string): DspNode | undefined {
   return root.c.find((child) => child.id === id);
+}
+
+/** In a text that is being edited (kinds-doc.tsx) a press places the caret, and the focus stays there. */
+const inField = ({ target }: MouseEvent): boolean => target instanceof Element && target.closest("textarea") !== null;
+
+/**
+ * A tap on what a program draws leaves the focus in the terminal (#5307). It would move otherwise: the phone's keyboard
+ * closes, the rows move, and the click lands beside what was tapped. Touch only, since a tap selects no text and a mouse
+ * does.
+ */
+function useTapsKeepKeyboard() {
+  const touched = useRef(false);
+  return {
+    onPointerDownCapture: (event: PointerEvent): void => {
+      touched.current = event.pointerType === "touch";
+    },
+    onMouseDown: (event: MouseEvent): void => {
+      if (touched.current && !inField(event)) event.preventDefault();
+    },
+  };
 }
 
 function Transcript({ main }: { readonly main: DspNode | undefined }) {
@@ -42,25 +62,35 @@ function SurfaceFrame({
   surface,
   blobs,
   preedit,
+  paneFocused,
   send,
   onPointerEnd,
 }: {
   readonly surface: DspSurface;
   readonly blobs: ReadonlyMap<string, DspBlob>;
   readonly preedit: LivePreedit | undefined;
+  readonly paneFocused: boolean | undefined;
   readonly send: (event: Record<string, unknown>) => void;
   readonly onPointerEnd: () => void;
 }) {
   const dock = region(surface.root, "dock");
+  const taps = useTapsKeepKeyboard();
   return (
-    <SurfaceProvider root={surface.root} blobs={blobs} {...(preedit === undefined ? {} : { preedit })} send={send}>
+    <SurfaceProvider
+      root={surface.root}
+      blobs={blobs}
+      {...(preedit === undefined ? {} : { preedit })}
+      {...(paneFocused === undefined ? {} : { paneFocused })}
+      send={send}
+    >
       <div
         className="absolute inset-0 z-[5] flex min-h-0 flex-col bg-term-bg text-prose text-term-fg"
         data-dsp-surface={surface.id}
         data-dsp-role={surface.role}
         aria-label={surface.title}
-        onMouseUp={() => {
-          if (window.getSelection()?.isCollapsed !== false) onPointerEnd();
+        {...taps}
+        onMouseUp={(event) => {
+          if (!inField(event) && window.getSelection()?.isCollapsed !== false) onPointerEnd();
         }}
       >
         <Transcript main={region(surface.root, "main")} />
@@ -78,10 +108,12 @@ function SurfaceFrame({
 export function DspSurfaceView({
   session,
   preedit,
+  paneFocused,
   onPointerEnd,
 }: {
   readonly session: DspSession;
   readonly preedit?: LivePreedit;
+  readonly paneFocused?: boolean;
   readonly onPointerEnd: () => void;
 }) {
   const { surface, blobs } = useSyncExternalStore(session.subscribe, session.getSnapshot);
@@ -93,7 +125,14 @@ export function DspSurfaceView({
     [session, id],
   );
   return surface === null ? null : (
-    <SurfaceFrame surface={surface} blobs={blobs} preedit={preedit} send={send} onPointerEnd={onPointerEnd} />
+    <SurfaceFrame
+      surface={surface}
+      blobs={blobs}
+      preedit={preedit}
+      paneFocused={paneFocused}
+      send={send}
+      onPointerEnd={onPointerEnd}
+    />
   );
 }
 
@@ -113,6 +152,7 @@ function FlowSurface({
   readonly session: DspSession;
 }) {
   const send = useCallback((event: Record<string, unknown>) => session.event(flow.id, event), [session, flow.id]);
+  const taps = useTapsKeepKeyboard();
   const top = flow.anchor * box.rowHeight - box.scrollTop;
   const height = flow.rows * box.rowHeight;
   if (top + height < 0 || top > box.clientHeight) return null;
@@ -121,6 +161,7 @@ function FlowSurface({
       data-dsp-flow={flow.id}
       className="pointer-events-auto absolute inset-x-3 overflow-auto rounded-lg border border-border bg-term-bg text-prose text-term-fg"
       style={{ top, height }}
+      {...taps}
     >
       <SurfaceProvider root={flow.root} blobs={blobs} send={send}>
         <div className="flex flex-col gap-2 p-3">

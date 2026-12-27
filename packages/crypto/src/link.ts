@@ -11,6 +11,8 @@ export interface ByteLink {
   close(code?: number, reason?: string): void;
   /** Optional hint of bytes the transport can send now without waiting on flow-control credit. */
   availableWindow?(): number | undefined;
+  /** When (`performance.now()`) the peer last showed that it is there; undefined on a link that cannot tell. */
+  heardAt?(): number | undefined;
 }
 
 export const CloseCode = {
@@ -25,6 +27,8 @@ export const CloseCode = {
   ResumeRefused: 4413,
   /** A session-pq first message whose kemId names no static ML-KEM key the host holds (contract v1.14). */
   StaleSuiteRecord: 4414,
+  /** The hello answer sent before the client confirmed its keys was out of date (contract v1.16): dial again at once. */
+  StaleHello: 4415,
   RateLimited: 4429,
 } as const;
 

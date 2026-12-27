@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { deviceOfferOpen, stopWriter } from "./host-writers.ts";
+import { coreWriters, deviceOfferOpen, stopWriter } from "./host-writers.ts";
 import { PairingStore } from "./state/pairing.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -75,6 +75,23 @@ describe("stopWriter (#441)", () => {
     );
     expect([killed, clock.pending()]).toEqual([false, 0]);
   });
+});
+
+test("a client that arrives once the host is stopping starts no writer", async () => {
+  const logs: string[] = [];
+  const writers = coreWriters({
+    core: { hc: "hc-that-is-never-run" },
+    options: { listen: { hostname: "127.0.0.1", port: 0 }, token: "", hc: "", log: (line) => logs.push(line) },
+    e2ee: undefined,
+    meshStatus: undefined,
+    refreshMeshLines: () => Promise.resolve(),
+    uplinkStatus: () => undefined,
+    started: () => undefined,
+  });
+  await writers.stopMeshDoc();
+  writers.start();
+  await writers.hostInfoSettled();
+  expect(logs).toEqual([]);
 });
 
 /** A pending offer as the host's pairing store writes it. */

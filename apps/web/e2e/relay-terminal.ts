@@ -5,7 +5,7 @@ import { expect, type Locator, type Page, type WebSocketRoute } from "@playwrigh
 import { FAKE_RELAY } from "./capture-relay.ts";
 import { pressNewTab } from "./fixtures.ts";
 import { fakeSoftKeyboard, key } from "./phone-key-bar.ts";
-import { routeRelaySockets } from "./relay-route.ts";
+import { dialAsPage, routeRelaySockets } from "./relay-route.ts";
 
 /** A real doriface-host and hc core behind the private relay under wrangler dev (web-relay-host.ts). */
 export interface RelayHost {
@@ -145,8 +145,7 @@ export async function delayRelaySockets(
       return;
     }
     const target = new URL(socket.url());
-    const relay = new WebSocket(`${base}${target.pathname}${target.search}`);
-    relay.binaryType = "arraybuffer";
+    const relay = dialAsPage(socket, `${base}${target.pathname}${target.search}`);
     link?.carry(socket, relay);
     const toRelay = oneWay();
     const toPage = oneWay();

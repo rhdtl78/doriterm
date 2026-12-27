@@ -1,9 +1,6 @@
-import { HELLO_REQUEST_LINE } from "@doriface/client";
 import {
-  type ByteLink,
   CloseCode,
   generateX25519,
-  HANDSHAKE_TIMEOUT_MS,
   type KeyPair,
   formatPairingCode,
   normalizePairingCode,
@@ -12,22 +9,19 @@ import {
   pairingSlotOf,
   parsePairingUrl,
   SecureLinkError,
-  secureLink,
   SessionKind,
 } from "@doriface/crypto";
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { generateToken } from "./auth.ts";
 import { type Host, startHost } from "./host.ts";
 import { DeviceStore } from "./state/devices.ts";
-import { openE2eeClient, SocketClosedError, type E2eeClient } from "./testing/e2ee-client.ts";
+import { openE2eeClient, type E2eeClient } from "./testing/e2ee-client.ts";
 import { createHcSession, HELLO, type HcSession, rpcFrame } from "./testing/hc-session.ts";
 
 const CLI = join(import.meta.dir, "cli.ts");
-// The longest scenario warms a connection, holds one batch of unconfirmed handshakes, then dials again.
-setDefaultTimeout(3 * HANDSHAKE_TIMEOUT_MS);
 const device = generateX25519();
 let stateDir: string;
 let session: HcSession;
@@ -121,65 +115,6 @@ const dial = (staticKey: KeyPair, pairingWith?: PairingSecret) =>
 function pairDevice(): void {
   new DeviceStore(stateDir).add(device.publicKey, "test phone");
 }
-
-/** An admitted hc session starts the host writers that make speculative answers possible. */
-async function warmHost(): Promise<void> {
-  const client = await dial(device);
-  try {
-    client.link.send(HELLO);
-    await client.reader.line();
-  } finally {
-    client.link.close();
-    await client.closed;
-  }
-}
-
-/**
- * A session whose client never confirms the keys, as a replayed message 1 would be: every send after message 1 is
- * dropped. Returns when message 2 arrives, with any subsequent answers collected until the socket closes.
- */
-async function unconfirmed(
-  early: Uint8Array,
-): Promise<{ readonly answer: Uint8Array[]; readonly closed: Promise<number> }> {
-  const socket = new WebSocket(endpoint().url);
-  socket.binaryType = "arraybuffer";
-  const closed = new Promise<number>((resolve) => socket.addEventListener("close", (event) => resolve(event.code)));
-  await new Promise<void>((resolve) => socket.addEventListener("open", () => resolve(), { once: true }));
-  let sent = 0;
-  const answer: Uint8Array[] = [];
-  const link: ByteLink = {
-    send: (bytes) => {
-      sent += 1;
-      if (sent === 1) socket.send(bytes);
-    },
-    onData(listener) {
-      const handle = (event: MessageEvent<unknown>): void => {
-        if (event.data instanceof ArrayBuffer) listener(new Uint8Array(event.data));
-      };
-      socket.addEventListener("message", handle);
-      return () => socket.removeEventListener("message", handle);
-    },
-    onClose(listener) {
-      const handle = (event: CloseEvent): void => listener(new SocketClosedError(event.code, event.reason));
-      socket.addEventListener("close", handle);
-      return () => socket.removeEventListener("close", handle);
-    },
-    close: (code, reason) => socket.close(code, reason),
-  };
-  const secure = await secureLink(link, {
-    role: "initiator",
-    hostId: pairing.hostId,
-    staticKey: rawStaticKey(device),
-    remoteStatic: pairing.noiseStaticPub,
-    early,
-  });
-  secure.onData((bytes) => answer.push(bytes));
-  return { answer, closed };
-}
-
-/** A plain-mode JSON-RPC line that is not a hello. */
-const rpcFrameLine = (method: string): Uint8Array =>
-  new TextEncoder().encode(`${JSON.stringify({ jsonrpc: "2.0", id: 7, method })}\n`);
 
 async function refusal(attempt: Promise<E2eeClient>): Promise<number | undefined> {
   const error = await attempt.then(
@@ -327,53 +262,6 @@ describe("/v1/e2ee against a real hc", () => {
     client.link.send(HELLO);
     expect(JSON.parse(new TextDecoder().decode(await client.reader.line())).result.framed).toBe(true);
     client.link.close();
-  });
-
-  test("hc's hello in message 1 is answered with message 2, before the keys are confirmed (#1271)", async () => {
-    pairDevice();
-    await warmHost();
-    const { answer, closed } = await unconfirmed(new TextEncoder().encode(HELLO_REQUEST_LINE));
-    const code = await closed;
-    const reply = JSON.parse(new TextDecoder().decode(Buffer.concat(answer)).split("\n")[0] ?? "");
-    expect(reply.result.framed).toBe(true);
-    expect(code).toBe(CloseCode.IdleTimeout);
-  });
-
-  test("early bytes other than the hello line still wait for the confirmation, so an unconfirmed session gets nothing", async () => {
-    pairDevice();
-    await warmHost();
-    const { answer, closed } = await unconfirmed(rpcFrameLine("terminal.list"));
-    const code = await closed;
-    expect(answer).toEqual([]);
-    expect(code).toBe(CloseCode.IdleTimeout);
-  });
-
-  test("with every speculative slot held by unconfirmed hellos, a fifth client is not kept waiting: its hello is answered once and its RPC carried", async () => {
-    pairDevice();
-    await warmHost();
-    const hello = new TextEncoder().encode(HELLO_REQUEST_LINE);
-    // Message 2 means the responder has reached the speculative-hello path for each unconfirmed client.
-    const held = await Promise.all([0, 1, 2, 3].map(() => unconfirmed(hello)));
-    // A reply after the first slot expires would hide a client queued behind the held handshakes.
-    const firstExpiry = Promise.race(held.map(({ closed }) => closed));
-    const client = await openE2eeClient(endpoint().url, {
-      hostId: pairing.hostId,
-      staticKey: rawStaticKey(device),
-      remoteStatic: pairing.noiseStaticPub,
-      early: hello,
-    });
-    try {
-      const line = await Promise.race([firstExpiry, client.reader.line()]);
-      if (typeof line === "number") throw new Error("a speculative slot expired before the fifth hello");
-      expect(JSON.parse(new TextDecoder().decode(line)).result.framed).toBe(true);
-      client.link.send(rpcFrame(1, "terminal.list"));
-      expect(new TextDecoder().decode(await client.reader.frame())).toContain('"id":1');
-    } finally {
-      client.link.close();
-    }
-    const codes = await Promise.all(held.map(({ closed }) => closed));
-    expect(codes.every((code) => code === CloseCode.IdleTimeout)).toBe(true);
-    expect(held.filter(({ answer }) => answer.length > 0).length).toBeLessThanOrEqual(4);
   });
 
   test("devices revoke closes the live session with 4401 and refuses the next one", async () => {
