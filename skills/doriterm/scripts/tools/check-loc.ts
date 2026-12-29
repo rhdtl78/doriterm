@@ -1,6 +1,6 @@
 // `bun tools/check-loc.ts [folder]` (default: this folder). Fails when a hand-written source
 // file holds more than 250 code lines: lines with at least one character of code. Blank lines and
-// comments do not count; generated code under __generated__ is exempt.
+// comments do not count; generated code under __generated__ and the built src/vendor/person-asked are exempt.
 import { Glob } from "bun";
 import { join } from "node:path";
 import { parseSync } from "oxc-parser";
@@ -41,7 +41,9 @@ if (import.meta.main) {
     await Promise.all(PATTERNS.map((pattern) => Array.fromAsync(new Glob(pattern).scan(root))))
   )
     .flat()
-    .filter((file) => !file.includes("__generated__"));
+    .filter(
+      (file) => !file.includes("__generated__") && !file.startsWith("src/vendor/person-asked/"),
+    );
   const over = (
     await Promise.all(
       files.map(async (file) => ({

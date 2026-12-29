@@ -38,6 +38,38 @@ test("picking a different session in Switch session never focuses the terminal i
   expect(seen).not.toContain(opened);
 });
 
+for (const width of [320, 390] as const) {
+  test(`Escape pressed as Switch session is still opening closes it, on a ${width} px phone (#3946)`, async ({
+    page,
+  }) => {
+    const terminal = await openPhoneTerminal(page, width);
+    opened = await terminal.getAttribute("data-terminal");
+    // The key goes where the keyboard is on the first frame after the menu is drawn, before any later step of its opening.
+    await page.evaluate(() => {
+      const pressed = new Promise<boolean>((resolve) => {
+        const watch = new MutationObserver(() => {
+          const menu = document.querySelector('[role="menu"]');
+          if (menu === null) return;
+          watch.disconnect();
+          requestAnimationFrame(() => {
+            const opening = menu.matches("[data-open][data-starting-style]");
+            const escape = { key: "Escape", code: "Escape", bubbles: true, cancelable: true };
+            document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", escape));
+            resolve(opening);
+          });
+        });
+        watch.observe(document.body, { childList: true, subtree: true });
+      });
+      Object.assign(window, { escapeWhileOpening: pressed });
+    });
+    await key(page, "Switch session").click();
+    const opening = await page.evaluate(() => Reflect.get(window, "escapeWhileOpening") as Promise<boolean>);
+    expect(opening, "the menu was still opening when Escape was pressed").toBe(true);
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(terminal.locator("textarea")).toBeFocused();
+  });
+}
+
 test.describe("with a mouse, where the keys bar stays open as the menu closes", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: false, isMobile: false });
 

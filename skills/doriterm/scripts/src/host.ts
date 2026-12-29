@@ -5,6 +5,7 @@ import type { Machine } from "./machine.ts";
 import { setting } from "./hc-socket.ts";
 import { isRaw, parseJson, text, type Raw } from "./json.ts";
 import { textOfFile } from "./local-file.ts";
+import { throughRestart, type Restart } from "./hc-retry.ts";
 import { exchange } from "./lines.ts";
 
 export type HostEnv = {
@@ -39,41 +40,62 @@ export const locateStateDir = (where: HostEnv, stateDir?: string): string => {
   );
 };
 
+const hostUnreachable = (error: DoritermError): DoritermError =>
+  error.code === "socket_denied"
+    ? new DoritermError(
+        "host_denied",
+        `doriface-host not reached: ${error.message}`,
+        "nothing was sent, and the host may well be running: allow this process to open that " +
+          "socket (its owner and mode, or the sandbox's rules), then call again",
+      )
+    : new DoritermError(
+        "host_unreachable",
+        `doriface-host unreachable: ${error.message}`,
+        `nothing was sent; install or start it: curl -fsSL ${INSTALLER_URL} | sh`,
+      );
+
+/** The requests the host only plans when they say `preview`. It carries out any other, whatever that field says. */
+const PREVIEWED: ReadonlySet<unknown> = new Set(["mesh-revoke", "mesh-leave"]);
+
+// Every other request may change the mesh or void an open offer.
+const onlyReads = ({ op, preview }: Raw): boolean =>
+  op === "mesh-status" || (preview === true && PREVIEWED.has(op));
+
+/** With `restart`, a request that only reads outlives a restart of the host (hc-retry.ts). */
 export const hostControl =
-  (stateDir: () => string): Control =>
-  (request, timeoutMs = CONTROL_TIMEOUT_MS) => {
+  (stateDir: () => string, restart?: Restart): Control =>
+  async (request, timeoutMs = CONTROL_TIMEOUT_MS) => {
     const op = String(request["op"]);
-    return exchange({
-      unix: join(stateDir(), "host.sock"),
-      request,
-      budgetMs: timeoutMs,
-      settle: (reply) =>
-        reply["ok"] === true
-          ? { value: reply["result"] }
-          : new DoritermError(
-              "host_refused",
-              `the host refused ${op}: ${text(reply, "error") ?? "?"}`,
-              "the host's reason is in the message; fix that and retry",
-            ),
-      unreachable: (error) =>
-        new DoritermError(
-          "host_unreachable",
-          `doriface-host unreachable: ${error.message}`,
-          `install or start it: curl -fsSL ${INSTALLER_URL} | sh`,
-        ),
-      closed: (detail) =>
-        new DoritermError(
-          "host_failed",
-          `the host closed the control socket${detail}`,
-          "the request may have taken effect: read dt.host.status() or dt.mesh.status() before you repeat it",
-        ),
-      timedOut: (ms) =>
-        new DoritermError(
-          "host_timeout",
-          `the host gave no answer to ${op} in ${ms} ms`,
-          "check the host is not stuck (dt.host.status()); the request may still finish",
-        ),
-    });
+    const unix = join(stateDir(), "host.sock");
+    const once = (): Promise<unknown> =>
+      exchange({
+        unix,
+        request,
+        budgetMs: timeoutMs,
+        settle: (reply) =>
+          reply["ok"] === true
+            ? { value: reply["result"] }
+            : new DoritermError(
+                "host_refused",
+                `the host refused ${op}: ${text(reply, "error") ?? "?"}`,
+                "the host's reason is in the message; fix that and retry",
+              ),
+        unreachable: hostUnreachable,
+        closed: (detail) =>
+          new DoritermError(
+            "host_failed",
+            `the host closed the control socket${detail}`,
+            "the request may have taken effect: read dt.host.status() or dt.mesh.status() before you repeat it",
+          ),
+        timedOut: (ms) =>
+          new DoritermError(
+            "host_timeout",
+            `the host gave no answer to ${op} in ${ms} ms`,
+            "check the host is not stuck (dt.host.status()); the request may still finish",
+          ),
+      });
+    if (restart === undefined || !onlyReads(request)) return once();
+    return throughRestart({ repeat: "read", signal: undefined, send: once }, restart);
   };
 
 export const relayStateIn = (log: string): RelayState | undefined =>

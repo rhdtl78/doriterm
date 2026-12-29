@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, jest, test } from "bun:test";
 import type { TerminalStream } from "@doriface/client";
 import { UnprovenLinks } from "../connection/wake.ts";
 import { type Dropped, HeldInput, HOLD_MS, type InputSink, streamSink } from "./held-input.ts";
-import { sessionLink } from "./session-link.test-support.ts";
+import { answering, answersHeard, sessionLink } from "./session-link.test-support.ts";
 import { MachineLines } from "./machine-lines.ts";
 import type { TerminalInput } from "./terminal-view-props.ts";
 import { typingOf, typingStates } from "./typing-state.ts";
@@ -13,7 +13,7 @@ import { typingOf, typingStates } from "./typing-state.ts";
 beforeEach(() => void jest.useFakeTimers());
 afterEach(() => jest.useRealTimers());
 
-const link = sessionLink();
+const link = sessionLink(answering);
 let terminals = 0;
 afterEach(() => typingStates.keepOf(new Set()));
 
@@ -231,19 +231,21 @@ test("Ctrl+C pressed while the connection is away is not kept for a held termina
   expect([it.took, it.held.held]).toEqual([[], true]);
 });
 
-test("a command and the Ctrl+C that cancels it, typed while nothing is held yet, stay together and in order", () => {
+test("a command and the Ctrl+C that cancels it, typed while nothing is held yet, stay in order", async () => {
   const it = terminal();
   it.away();
   it.type("make\r\u0003");
   jest.advanceTimersByTime(3_000);
   it.back();
+  await answersHeard();
   expect(it.took.join("")).toBe("make\r\u0003");
 });
 
-test("Send Ctrl+C, then type on: Ctrl+C goes first, then what is typed", () => {
+test("Send Ctrl+C, then type on: Ctrl+C goes first, then what is typed", async () => {
   const { took, type, held } = stopped("printf %s ");
   held.interruptAndTypeOn();
   type("ls\r");
+  await answersHeard();
   expect(took.join("")).toBe("\u0003ls\r");
 });
 
@@ -352,4 +354,21 @@ test("a program that restarted while something waited: held for the new one, whi
   it.type("ls");
   it.held.lost([], "restarted");
   expect([it.held.held, it.held.lineBegun]).toEqual([false, true]);
+});
+
+test("the Ctrl+C itself gets too old behind which something was not sent: neither went, and that is what is told", () => {
+  const it = terminal("t-both-late");
+  it.type("printf %s ");
+  it.away();
+  it.type("\u0003");
+  it.type("l");
+  expect(holdOf("t-both-late")?.why).toBe("behind signal");
+  jest.advanceTimersByTime(HOLD_MS);
+  it.back();
+  expect(it.took.join("")).toBe("printf %s ");
+  expect([holdOf("t-both-late")?.why, holdOf("t-both-late")?.longer, it.held.lineBegun]).toEqual([
+    "not sent",
+    true,
+    true,
+  ]);
 });

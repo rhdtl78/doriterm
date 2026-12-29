@@ -22,6 +22,7 @@ export type SessionRead = {
   readonly cwd: string | undefined;
   readonly holds: readonly string[];
   readonly open: readonly OpenQuestion[];
+  readonly blocked: boolean;
 };
 
 const READER = `const { statSync } = await import("node:fs");
@@ -74,6 +75,8 @@ const readOf = (raw: Raw): SessionRead => ({
   cwd: text(raw, "cwd"),
   holds: list(raw, "holds").flatMap((each) => (typeof each === "string" ? [each] : [])),
   open: list(raw, "open").flatMap((each) => openOf(rawOf(each))),
+  // What the reader did not say counts as blocked: an answer could land in the wrong question.
+  blocked: raw["blocked"] !== false,
 });
 
 /** The open questions in `machine`'s records written in the last `days`, or in one `record`. */

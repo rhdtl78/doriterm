@@ -38,10 +38,8 @@ function allow(workflow: string, label: string, jobs: string): void {
 allow(
   "ci",
   "ubuntu-latest",
-  "check skill-doriterm install-linux macos-scope shard-plan relay-e2e-part relay-e2e web-e2e-shard web-e2e-size-control web-e2e android desktop desktop-macos",
+  "check skill-doriterm install-linux macos-scope shard-plan relay-e2e-part relay-e2e web-e2e-shard web-e2e-size-control web-e2e android desktop",
 );
-// Out-of-scope Mac jobs skip their steps on Linux.
-allow("ci", "ubuntu-latest", "install-macos ios");
 // Native installer, iOS SDK and both Windows architectures are separate targets from Desktop (macOS).
 allow("ci", "macos-latest", "install-macos");
 // Fork PRs and non-team authors must run desktop tests on a GitHub-hosted Mac.
@@ -101,8 +99,10 @@ allow("changelog", "ubuntu-latest", "changelog");
 allow("review-evidence", "ubuntu-24.04", "review-evidence");
 allow("react-doctor", "ubuntu-24.04", "react-doctor");
 allow("from-zero", "ubuntu-latest", "contributor user-guide");
+allow("from-zero-superseded", "ubuntu-latest", "superseded");
 allow("web-e2e-engines", "ubuntu-latest", "engines");
 allow("deploy-web", "ubuntu-latest", "gate check build sentry staging staging-report production cleanup-artifact");
+allow("input-comparison", "ubuntu-latest", "compare");
 allow("deploy-web-pr", "ubuntu-latest", "build staging staging-report cleanup-artifact");
 // Jobs that hold a signing, publish or deploy key run on GitHub's runners and nothing else (#3832; the test below).
 allow("release-mirror", "ubuntu-latest", "mirror");

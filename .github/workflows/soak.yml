@@ -126,6 +126,20 @@ jobs:
             echo "== host for the $client client"
             cat "$RUNNER_TEMP/host-$client.log"
           done
+      # Only these lines: the credit stalls each host's sessions saw, numbers only.
+      - name: The credit stalls the hosts saw
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/stalls"
+          for client in windows macos; do
+            grep "credit stalls" "$RUNNER_TEMP/host-$client.log" > "$RUNNER_TEMP/stalls/$client.txt" || true
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: soak-host-stalls
+          path: ${{ runner.temp }}/stalls/
+          retention-days: 1
       # Only these lines: what each connection was for that the host refused as no member.
       - name: The questions about the mesh the hosts refused
         if: always()
@@ -252,13 +266,17 @@ jobs:
         with:
           name: soak-host-refusals
           path: refusals
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: soak-host-stalls
+          path: stalls
       - name: Summary
         run: |
           {
             echo "## Relay soak ($SOAK_MINUTES min, host on macOS, relay $RELAY_URL)"
             echo
-            bun apps/web/soak/report.ts results
+            bun apps/web/soak/report.ts results stalls
           } >> "$GITHUB_STEP_SUMMARY"
-          bun apps/web/soak/report.ts results
+          bun apps/web/soak/report.ts results stalls
       - name: Every refused connection was a question about the mesh
         run: bun apps/web/soak/refusals.ts results refusals

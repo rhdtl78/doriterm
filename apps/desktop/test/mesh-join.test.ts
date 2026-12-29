@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { base64urlEncode, buildPairingDeepLink, buildPairingUrl, hostIdOf } from "@doriface/crypto";
 import { machineInvite, meshJoinHandler, requestMeshJoin } from "../src/main/mesh-join.ts";
-import { isMeshJoinAnswer, type MeshJoinAnswer } from "../src/shared/mesh-join.ts";
+import { isMeshJoinAnswer, type MeshJoinAnswer, MeshJoinChannel } from "../src/shared/mesh-join.ts";
 
 const ORIGIN = "app://doriface";
 const app = { senderFrame: { url: `${ORIGIN}/` }, sender: { id: 7 } };
@@ -95,6 +95,20 @@ describe("Join this computer (#3416)", () => {
   });
 });
 
+test("the digits go to the page that asked to join, and to no other", async () => {
+  const sent: unknown[] = [];
+  const handler = meshJoinHandler({
+    origin: ORIGIN,
+    takeGesture: () => true,
+    join: async (_link, _name, show) => {
+      show("123 456");
+      return { joined: { meshId: "mesh-1", hostId: "self" } };
+    },
+  });
+  await handler({ ...app, sender: { id: 7, send: (...said: unknown[]) => void sent.push(said) } }, MACHINE, undefined);
+  expect(sent).toEqual([[MeshJoinChannel.digits, "123 456"]]);
+});
+
 describe("requestMeshJoin", () => {
   const servers: ReturnType<typeof Bun.serve>[] = [];
   afterEach(() => {
@@ -120,6 +134,25 @@ describe("requestMeshJoin", () => {
       joined: { meshId: "mesh-1", hostId: "self" },
     });
     expect(seen).toEqual([{ path: "/v1/mesh/join", auth: "Bearer t0k", body: { link: MACHINE, name: "win-laptop" } }]);
+  });
+
+  test("the digits the host's join waits with are shown once, and an app that shows none asks for none", async () => {
+    const typed = Promise.withResolvers<void>();
+    const asked: unknown[] = [];
+    const endpoint = serve(async (request) => {
+      if (request.method === "GET") return Response.json({ digits: "123 456" });
+      asked.push(await request.json());
+      await typed.promise;
+      return Response.json({ meshId: "mesh-1", hostId: "self" });
+    });
+    const shown: string[] = [];
+    const answer = requestMeshJoin(endpoint, MACHINE, undefined, undefined, (digits) => {
+      shown.push(digits);
+      typed.resolve();
+    });
+    expect(await answer).toEqual({ joined: { meshId: "mesh-1", hostId: "self" } });
+    await requestMeshJoin(endpoint, MACHINE, undefined);
+    expect([shown, asked]).toEqual([["123 456"], [{ link: MACHINE, digits: true }, { link: MACHINE }]]);
   });
 
   test("an already-member answer carries its already flag and leave command, which an older host omits", async () => {

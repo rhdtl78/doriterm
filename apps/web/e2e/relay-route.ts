@@ -17,8 +17,11 @@ export interface FakeRelayHost {
   readonly pairingLink: () => Promise<string>;
   /** The same offer's typed code, from the same round trip, so a spec can prove the code path without a second offer. */
   readonly pairingOffer: () => Promise<{ readonly link: string; readonly code: string }>;
-  /** Starts a second machine and runs `doriface-host mesh join` there with `link`; resolves with its mesh name. */
-  readonly join: (link: string) => Promise<string>;
+  /**
+   * Starts a second machine and runs `doriface-host mesh join` there with `link`; resolves with its mesh name. `typeDigits` hears
+   * the digits it shows, when the inviting host asks for them.
+   */
+  readonly join: (link: string, typeDigits?: (digits: string) => Promise<void>) => Promise<string>;
   readonly meshOffer: (auto?: boolean) => Promise<{ readonly link: string; readonly code: string }>;
   readonly memberIds: () => Promise<readonly string[]>;
   /** Renames this host's own mesh member, as `doriface-host mesh rename` does; its hc core keeps the name it had. */
@@ -32,6 +35,9 @@ export interface FakeRelayHost {
   readonly ptySize: (address: string) => Promise<string>;
   /** The permanent id of this host's own core, as the app lists the computer. */
   readonly coreId: () => Promise<string>;
+  /** An invite whose host asks before it lets the device in, as `doriface-host pair` opens one in a terminal. */
+  readonly askingLink: () => Promise<string>;
+  /** The request that waits there; `code` is empty when the host keeps the digits to itself. */
   readonly pendingJoin: () => Promise<{ readonly nonce: string; readonly code: string; readonly name: string }>;
   readonly answerJoin: (nonce: string, code: string, approve: boolean) => Promise<void>;
   /** The host's LAN listener, the address a person sets as the Direct address (#446); empty unless `direct` was asked. */
@@ -421,6 +427,7 @@ async function startDriver(options: Startup): Promise<FakeRelayHost> {
         ),
       pairingOffer: readOffer,
       pairingLink: async () => (await readOffer()).link,
+      askingLink: async () => (await readOffer("asking-link")).link,
       meshOffer: (auto = false) => readOffer(auto ? "mesh-link-auto" : "mesh-link"),
       async renameSelf(name: string) {
         input.write(`rename-self ${name}\n`);
@@ -458,25 +465,26 @@ async function startDriver(options: Startup): Promise<FakeRelayHost> {
       async pendingJoin() {
         input.write("pending\n");
         const { pending } = await protocol.next("a pending browser join", 30_000);
-        if (
-          !isLine(pending) ||
-          typeof pending["nonce"] !== "string" ||
-          typeof pending["code"] !== "string" ||
-          typeof pending["name"] !== "string"
-        ) {
+        if (!isLine(pending) || typeof pending["nonce"] !== "string" || typeof pending["name"] !== "string") {
           throw new Error("the host did not publish a committed pending join");
         }
-        return { nonce: pending["nonce"], code: pending["code"], name: pending["name"] };
+        return {
+          nonce: pending["nonce"],
+          code: typeof pending["code"] === "string" ? pending["code"] : "",
+          name: pending["name"],
+        };
       },
       async answerJoin(nonce, code, approve) {
         input.write(`answer ${JSON.stringify({ nonce, code, approve })}\n`);
         const { answered } = await protocol.next("a browser join decision");
         if (!isLine(answered) || answered["decided"] !== true) throw new Error("the host refused the compared code");
       },
-      async join(link) {
+      async join(link, typeDigits) {
         input.write(`join ${link}\n`);
         // A second core, a second host and a join through the relay: more than one startup stage's worth.
-        const { joined } = await protocol.next("a joined machine", 60_000);
+        const said = await protocol.next("a joined machine", 60_000);
+        if (typeof said["digits"] === "string") await typeDigits?.(said["digits"]);
+        const { joined } = said["digits"] === undefined ? said : await protocol.next("a joined machine", 60_000);
         if (typeof joined !== "string") throw new Error("the fake relay host printed no joined machine");
         return joined;
       },

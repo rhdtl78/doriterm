@@ -1,4 +1,4 @@
-import { type ByteLink, CloseCode, SecureLinkError, type Unsubscribe } from "./link.ts";
+import { type ByteLink, CloseCode, LAST_WORD_MS, SecureLinkError, type Unsubscribe } from "./link.ts";
 import {
   decodeResumeAnswer,
   decodeResumeRequest,
@@ -64,7 +64,7 @@ function open(link: ByteLink, request: Uint8Array, timeoutMs: number): Promise<O
       link.close(CloseCode.IdleTimeout, error.message);
       reject(error);
     };
-    const timer = setTimeout(
+    let timer = setTimeout(
       () => fail(new SecureLinkError(CloseCode.IdleTimeout, "no resume answer in time")),
       timeoutMs,
     );
@@ -82,8 +82,13 @@ function open(link: ByteLink, request: Uint8Array, timeoutMs: number): Promise<O
     );
     try {
       link.send(request);
-    } catch (error) {
-      fail(error instanceof Error ? error : new Error(String(error)));
+    } catch (cause) {
+      if (done) return;
+      clearTimeout(timer);
+      timer = setTimeout(
+        () => fail(new SecureLinkError(undefined, "the link ended before the resume", { cause })),
+        LAST_WORD_MS,
+      );
     }
   });
 }

@@ -1,5 +1,6 @@
 import type { WTerm } from "@wterm/react";
 import { useEffect } from "react";
+import { ptyFitScaleOf } from "./pty-fit-scale.ts";
 
 /**
  * Attaches native vertical scrollback scaling without taking wheel events consumed by a terminal program.
@@ -13,7 +14,7 @@ export function attachWheelScroll(wt: WTerm, multiplier: number, browsing: boole
   let cachedStyleKey = "";
   const styleKey = (): string => {
     const s = element.style;
-    return `${s?.getPropertyValue?.("--term-cell-height") ?? ""}|${s?.fontSize ?? ""}|${s?.lineHeight ?? ""}|${wt.rows}`;
+    return `${s?.getPropertyValue?.("--term-cell-height") ?? ""}|${s?.fontSize ?? ""}|${s?.lineHeight ?? ""}|${wt.rows}|${ptyFitScaleOf(element)}`;
   };
   const invalidate = (): void => {
     cachedRowHeight = 0;

@@ -50,7 +50,7 @@ const execSeconds = (request: EndpointRequest): number =>
 
 // hc's errors for an exec the machine never started. `unavailable` also names a line lost during the
 // call, when the command may have run; only the message tells the two apart.
-const NEVER_STARTED = ["exec_slots_full", "hc_unreachable", "machine_unknown"];
+const NEVER_STARTED = ["exec_slots_full", "hc_unreachable", "hc_denied", "machine_unknown"];
 const NOT_CONNECTED = /: \S+ is unreachable: /;
 
 const neverStarted = (error: DoritermError): boolean =>

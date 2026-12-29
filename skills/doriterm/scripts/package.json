@@ -12,10 +12,11 @@
     "format": "bun fmt --no-script",
     "format:check": "bun fmt --no-script --check",
     "test": "bun tools/test-clean.ts",
-    "verify": "bun tools/gen-hc-api.ts --check && bun tools/check-vendor.ts && bun check --no-script && bun lint --no-script --type-aware --deny-warnings && bun fmt --no-script --check && bun tools/check-loc.ts && bun tools/check-docs.ts && bun tools/test-clean.ts",
+    "verify": "bun tools/gen-hc-api.ts --check && bun tools/check-vendor.ts && bun tools/vendor-readers.ts --check && bun check --no-script && bun lint --no-script --type-aware --deny-warnings && bun fmt --no-script --check && bun tools/check-loc.ts && bun tools/check-docs.ts && bun tools/test-clean.ts",
     "check:loc": "bun tools/check-loc.ts",
     "check:docs": "bun tools/check-docs.ts",
     "check:vendor": "bun tools/check-vendor.ts",
+    "vendor:readers": "bun tools/vendor-readers.ts",
     "mcp": "bun cli.ts mcp"
   },
   "devDependencies": {

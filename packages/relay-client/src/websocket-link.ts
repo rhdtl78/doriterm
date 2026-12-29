@@ -9,7 +9,7 @@ import {
   type Unsubscribe,
 } from "./link.ts";
 import { MAX_SESSION_SEND_BYTES } from "./limits.ts";
-import { SendWindow } from "./send-window.ts";
+import { SendWindow, type SendWindowStalls } from "./send-window.ts";
 import { type WakeClock, watchWake } from "./wake-watch.ts";
 import { FIRST_ANNOUNCED, FIRST_INCLUDED } from "./first-message.ts";
 import { closeSocket, isOpen } from "./socket.ts";
@@ -86,6 +86,11 @@ export class WebSocketLink implements ByteLink {
   /** The close code once closed, e.g. 4404 when the host is offline. */
   get closeCode(): number | undefined {
     return this.#closeCode;
+  }
+
+  /** Credit stalls of this link's send window: time the page waited for credit. */
+  get stalls(): SendWindowStalls {
+    return this.#window.stalls;
   }
 
   send(bytes: Uint8Array): void {

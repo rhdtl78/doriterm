@@ -1,6 +1,7 @@
 import type { WTerm } from "@wterm/react";
 import type { CursorKind } from "./cursor-blink.ts";
 import { wideGlyphScaler } from "./face-scales.ts";
+import { ptyFitScaleOf, shownCellWidth } from "./pty-fit-scale.ts";
 
 /** Where the blinking cursor sits and what it draws, in the terminal element's own scrolled box. */
 export interface CursorSpot {
@@ -33,16 +34,12 @@ interface Origin {
   readonly top: number;
 }
 
-/** The cell width wterm writes on the terminal's own style (`--term-cell-width`), read without a style flush. */
-const cellWidth = (element: HTMLElement): number =>
-  Number.parseFloat(element.style.getPropertyValue("--term-cell-width"));
-
 const SCREEN_ROW = ".term-row:not(.term-scrollback-row)";
 
 /** The origin for the terminal as it is, reusing `known` when nothing it was measured from changed. */
 function originOf(element: HTMLElement, history: number, known: Origin | null): Origin | null {
   const row = element.querySelector(SCREEN_ROW);
-  const cell = cellWidth(element);
+  const cell = shownCellWidth(element);
   if (row === null || !(cell > 0)) return null;
   if (known?.row === row && known.history === history && known.cell === cell) return known;
   const host = element.getBoundingClientRect();
@@ -190,7 +187,7 @@ export class CursorOverlay {
     style.width = `${spot.width}px`;
     style.height = `${spot.height}px`;
     style.lineHeight = `${spot.height}px`;
-    const factor = spot.wide ? (wideGlyphScaler(element)?.(spot.text) ?? 1) : 1;
+    const factor = (spot.wide ? (wideGlyphScaler(element)?.(spot.text) ?? 1) : 1) * ptyFitScaleOf(element);
     style.fontSize = factor === 1 ? "" : `${factor}em`;
     this.#layer.dataset["shape"] = shape;
     this.#layer.textContent = spot.text;

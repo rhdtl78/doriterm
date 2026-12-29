@@ -51,7 +51,8 @@ function endpoint(): ByteLink & {
   };
 }
 
-function served() {
+function served(asks: readonly string[] = []) {
+  const looked: string[] = [];
   const secure = endpoint();
   const reach = endpoint();
   const spawned: (readonly string[])[] = [];
@@ -59,12 +60,74 @@ function served() {
     list: () => Promise.resolve(list),
     shareable: (entry) => shareable(entry, view, forms),
     spawn: (argv) => (spawned.push(argv), reach),
+    look: {
+      asksPerson: async (terminal) => (looked.push(terminal), asks.includes(terminal)),
+      press: async (params) => void looked.push(JSON.stringify(params)),
+    },
+    refusal: (coreId) => (coreId === undefined || coreId === "core-b" ? undefined : "core id does not match"),
     log: () => undefined,
   });
-  return { secure, reach, spawned };
+  return { secure, reach, spawned, looked };
 }
 
+const keys = (id: number, terminal: string, ...pressed: readonly string[]) => {
+  const call = { jsonrpc: "2.0", id, method: "terminal.keys", params: { terminal, keys: pressed } };
+  return encodeFrame(0, FrameKind.Data, new TextEncoder().encode(JSON.stringify(call)));
+};
+
 describe("a member's line to a machine attached here (#2997)", () => {
+  test.each([
+    [
+      "names a generation the core does not have",
+      '{"jsonrpc":"2.0","id":0,"method":"hello","params":{"framed":true,"generation":2}}\n',
+      4400,
+    ],
+    ["is not the first line", '{"jsonrpc":"2.0","id":1,"method":"machine.list"}\n', 4400],
+    [
+      "names another core than the member's",
+      '{"jsonrpc":"2.0","id":0,"method":"hello","params":{"framed":true,"core":{"id":"x","name":"x"}}}\n',
+      4401,
+    ],
+  ])("a hello that %s ends it: the machine gets nothing", async (_, line, code) => {
+    const press = { jsonrpc: "2.0", id: 2, method: "terminal.keys", params: { terminal: "t3", keys: ["enter"] } };
+    for (const pieces of [
+      [
+        `{"v":1,"name":"box1"}
+${line}${JSON.stringify(press)}
+`,
+      ],
+      ['{"v":1,"name":"box1"}\n', line, JSON.stringify(press) + "\n"],
+    ]) {
+      const { secure, reach } = served();
+      for (const piece of pieces) {
+        secure.deliver(piece);
+        // oxlint-disable-next-line no-await-in-loop -- one piece after the other
+        await settle();
+      }
+      expect(reach.sent).toEqual([]);
+      expect(secure.closes).toEqual([code]);
+    }
+  });
+
+  test("holds keys for a terminal there to a look through this core", async () => {
+    const { secure, reach, looked } = served(["box1/t3"]);
+    secure.deliver('{"v":1,"name":"box1"}\n{"jsonrpc":"2.0","id":0,"method":"hello","params":{"framed":true}}\n');
+    await settle();
+    reach.deliver('{"jsonrpc":"2.0","id":0,"result":{"framed":true}}\n');
+    reach.sent.length = 0;
+    secure.deliver(keys(1, "t3", "enter"));
+    await settle();
+    expect(reach.sent).toEqual([]);
+    expect(secure.sent.at(-1)).toContain('"kind":"person_only"');
+    secure.deliver(keys(2, "t4", "enter"));
+    await settle();
+    expect(reach.sent.join("")).toContain('"id":2');
+    expect(looked).toEqual(["box1/t3", "box1/t4"]);
+    secure.deliver(keys(3, "t4", "up", "enter"));
+    await settle();
+    expect(looked.slice(2)).toEqual(["box1/t4", JSON.stringify({ terminal: "box1/t4", keys: ["up"] })]);
+  });
+
   test("runs herdr's own ssh reach to the machine and pipes its bytes both ways", async () => {
     const { secure, reach, spawned } = served();
     secure.deliver('{"v":1,"name":"box1"}\n{"jsonrpc":"2.0","id":0,"method":"hello"}\n');
@@ -142,8 +205,8 @@ describe("a member's line to a machine attached here (#2997)", () => {
       dest.send = () => {
         throw side === "member" ? new SecureLinkError(undefined, "closed") : new LinkClosedError("closed");
       };
-      secure.deliver('{"v":1,"name":"box1"}\nfirst');
-      secure.deliver("second");
+      secure.deliver('{"v":1,"name":"box1"}\n{"jsonrpc":"2.0","id":0,"method":"hello"}\n');
+      secure.deliver('{"jsonrpc":"2.0","id":1,"method":"machine.list"}\n');
       await settle();
       reach.deliver("reply");
       reach.end();
@@ -162,8 +225,8 @@ describe("a member's line to a machine attached here (#2997)", () => {
       reach.send = () => {
         throw new Error("spawned line gone wrong");
       };
-      secure.deliver('{"v":1,"name":"box1"}\nfirst');
-      secure.deliver("second");
+      secure.deliver('{"v":1,"name":"box1"}\n{"jsonrpc":"2.0","id":0,"method":"hello"}\n');
+      secure.deliver('{"jsonrpc":"2.0","id":1,"method":"machine.list"}\n');
       await settle();
       await new Promise<void>((resolve) => setImmediate(resolve));
       expect({ unhandled, member: secure.closes, machine: reach.closes.length }).toEqual({

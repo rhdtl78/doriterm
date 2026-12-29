@@ -23,6 +23,7 @@ import {
 import { finalFrame, finishedKill, finishedWrite } from "./terminal-ops-final.ts";
 import { type Dial, settleReply } from "./terminal-ops-reply.ts";
 import { startRecorded } from "./terminal-ops-start.ts";
+import { type MayType, typeLines } from "./terminal-ops-type.ts";
 
 export type TerminalOp = (args: unknown) => Promise<unknown>;
 export type TerminalOps = {
@@ -42,6 +43,7 @@ export type RecordedDeps = {
   readonly main: string;
   readonly clock: Clock;
   readonly dial: Dial;
+  readonly mayType: MayType;
   readonly fallback: Pick<TerminalOps, HandleOp>;
 };
 
@@ -66,7 +68,8 @@ export const recordedTerminalOps = (deps: RecordedDeps): TerminalOps => {
     const session = sessionOf(handleFrom(record));
     if (session === undefined) return fallback[op](args);
     const { request, final } = route(record);
-    const reply = await dial(session, request);
+    const types = request.kind === "write" && request.data !== "";
+    const reply = types ? await typeLines(deps, session, request) : await dial(session, request);
     if (reply !== undefined) return settleReply(session, reply);
     return final(session) ?? fallback[op](args);
   };

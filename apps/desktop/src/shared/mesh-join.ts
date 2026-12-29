@@ -1,6 +1,8 @@
 /** Renderer to main: join this computer's own host to another host's mesh as a machine (#3416). */
 export const MeshJoinChannel = {
   meshJoin: "doriface:mesh-join",
+  /** Main to renderer: the six digits a join waits with, to type on the inviting computer. */
+  digits: "doriface:mesh-join-digits",
 } as const;
 
 /**
@@ -43,6 +45,8 @@ export interface InvitingHost {
 }
 
 export interface MeshJoinBridge {
+  /** Hears the digits of the join that runs now, when the inviting computer asks for them; returns the way to stop. */
+  onMeshJoinDigits(listener: (digits: string) => void): () => void;
   /** `from` is named when the invite was not given by the person: then only that computer's own invite joins. */
   meshJoin(link: string, name?: string, from?: InvitingHost): Promise<MeshJoinAnswer>;
 }

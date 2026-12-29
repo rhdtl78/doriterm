@@ -58,17 +58,32 @@ const answerOf = (value: unknown): MeshJoinAnswer => {
   };
 };
 
+/** `show` hears the six digits to type on the inviting computer, when it asks for them. */
+export type DesktopMeshJoin = (
+  link: string,
+  from?: InvitingHost,
+  show?: (digits: string) => void,
+) => Promise<MeshJoinAnswer>;
+
 /**
  * Join this computer: the desktop app's own host joins the invite's mesh as a machine, so the mesh reaches its
  * terminals (#3416); it takes its core's name in the mesh, as `install.sh` does. `from` is the computer the invite has to
  * come from, for one the person did not give. Null outside the desktop app or in a shell that predates it.
  */
-export function desktopMeshJoin(
-  scope: object = globalThis,
-): ((link: string, from?: InvitingHost) => Promise<MeshJoinAnswer>) | null {
+export function desktopMeshJoin(scope: object = globalThis): DesktopMeshJoin | null {
   const join = bridgeMethod("meshJoin", scope);
   if (join === null) return null;
-  return async (link, from) => answerOf(await (from === undefined ? join(link) : join(link, undefined, from)));
+  const onDigits = bridgeMethod("onMeshJoinDigits", scope);
+  return async (link, from, show) => {
+    const stop = onDigits?.((digits: unknown) => {
+      if (typeof digits === "string") show?.(digits);
+    });
+    try {
+      return answerOf(await (from === undefined ? join(link) : join(link, undefined, from)));
+    } finally {
+      if (typeof stop === "function") stop();
+    }
+  };
 }
 
 /** Said when the invite is not from the computer this app is connected to: nothing was installed or joined. */

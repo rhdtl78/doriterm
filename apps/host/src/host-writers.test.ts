@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { coreWriters, deviceOfferOpen, stopWriter } from "./host-writers.ts";
+import { coreWriters, deviceOfferOpen, stopWriter, waitsForOwner } from "./host-writers.ts";
 import { PairingStore } from "./state/pairing.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -116,5 +116,15 @@ describe("a client's own invite request and an open device offer (#3520)", () =>
     const device = offerIn(false, now);
     expect(deviceOfferOpen(device, device.expiresAt)).toBe(false);
     expect(deviceOfferOpen(undefined, now)).toBe(false);
+  });
+
+  test("a device, an assistant or a machine that waits for the owner stays; the app's own attempt before does not count", () => {
+    expect((["device", "agent", "machine", "client"] as const).map((kind) => waitsForOwner([{ kind }]))).toEqual([
+      true,
+      true,
+      true,
+      false,
+    ]);
+    expect(waitsForOwner([])).toBe(false);
   });
 });

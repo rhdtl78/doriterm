@@ -6,7 +6,8 @@ import { createInterface } from "node:readline";
 import type { LocalHostEndpoint, LocalHostFailure } from "../shared/bridge.ts";
 import type { HostCommand } from "./host-command.ts";
 import { StderrTail } from "./host-failure.ts";
-import { runningHostOffer } from "./running-host.ts";
+import { OwnPairing } from "./own-pairing.ts";
+import { requestRunningHost, runningHostOffer } from "./running-host.ts";
 
 export interface LocalHostOptions {
   readonly command: HostCommand;
@@ -63,6 +64,7 @@ const STDERR_TAIL = 20;
  */
 export class LocalHost {
   readonly #options: LocalHostOptions;
+  readonly #ownPairing: OwnPairing;
   #spawning: Promise<LocalHostEndpoint> | undefined;
   #starting: Promise<LocalHostEndpoint> | undefined;
   #endpoint: LocalHostEndpoint | undefined;
@@ -70,6 +72,7 @@ export class LocalHost {
 
   constructor(options: LocalHostOptions) {
     this.#options = options;
+    this.#ownPairing = new OwnPairing((dir, request) => requestRunningHost(dir, request, this.command));
   }
 
   /** The bundled host's program. */
@@ -96,6 +99,12 @@ export class LocalHost {
     });
     this.#starting = starting;
     return starting;
+  }
+
+  /** Answers the running host's question about this app with the digits of its own pairing; whether it was let in. */
+  async admitThisApp(digits: string): Promise<boolean> {
+    const dir = this.#options.stateDir?.();
+    return dir !== undefined && (await this.#ownPairing.admit(dir, digits));
   }
 
   /** Starts the bundled host without opening a single-use `pair-offer` if a service already runs on `stateDir`. */
@@ -127,7 +136,8 @@ export class LocalHost {
       return error;
     const offer = await runningHostOffer(dir, this.command);
     if (offer === undefined) return error;
-    this.#options.log(`doriface-host: a host already runs on ${dir}; offering to pair this app with it`);
+    this.#ownPairing.offerFetched(offer.link);
+    this.#options.log("doriface-host: a host already runs on this computer; offering to pair this app with it");
     return new LocalHostStartError({ ...error.failure, offer });
   }
 

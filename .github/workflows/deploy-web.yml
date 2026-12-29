@@ -25,6 +25,8 @@ name: Deploy web
 # - Production: waiting deploys keep their turn, and each decides again under the lock (.github/scripts/deploy-web-gate.ts).
 #   It only moves forward: /build.json names the commit production serves, and a commit that does not descend from it, or
 #   changes nothing for the web since it, is skipped. A commit whose CI jobs failed is carried by the next push that passes.
+# - A commit that changes how input survives a failing line, counted from what production serves, waits for the comparison
+#   with the published release as well (input-comparison.yml, #5251); the lock's decision reads how it ended.
 # - After each deploy a smoke check (probe-web.ts) runs on both hosts. When it fails, the Worker version that was live
 #   before is redeployed (wrangler rollback), the previous commit is read back, and an issue is opened
 #   (.github/scripts/deploy-web-rollback.ts); the run stays red.
@@ -75,6 +77,7 @@ jobs:
     outputs:
       staging: ${{ steps.decide.outputs.staging }}
       production: ${{ steps.decide.outputs.production }}
+      input: ${{ steps.decide.outputs.input }}
       sha: ${{ steps.decide.outputs.sha }}
     steps:
       # The full history, without blobs, so the gate can tell whether the live commit is an ancestor and what changed.
@@ -122,6 +125,16 @@ jobs:
           HEAD_SHA: ${{ needs.gate.outputs.sha }}
           GITHUB_TOKEN: ${{ github.token }}
         run: bun .github/scripts/deploy-web-check.ts
+
+  # Production takes a commit that changes how input survives a failing line only once it was compared with the published
+  # release (#5251). What changed is counted from the commit production serves, so a later push cannot carry a refused one.
+  input:
+    needs: gate
+    if: needs.gate.outputs.input == 'true'
+    uses: ./.github/workflows/input-comparison.yml
+    secrets:
+      DORIFACE_RELAY_READ_TOKEN: ${{ secrets.DORIFACE_RELAY_READ_TOKEN }}
+      RELAY_REPO: ${{ secrets.RELAY_REPO }}
 
   build:
     name: Build
@@ -388,7 +401,7 @@ jobs:
       deployment: false
     # The build this run put on staging, once staging passed its smoke check there and CI's jobs passed (#5147). A
     # staging job that ended well without a deploy found a newer commit there: that commit's run carries this one.
-    needs: [gate, check, build, sentry, staging]
+    needs: [gate, check, input, build, sentry, staging]
     if: >-
       !cancelled() && github.ref == 'refs/heads/dev' && needs.gate.outputs.production == 'true' &&
       needs.check.outputs.passed == 'true' && needs.build.result == 'success' && needs.sentry.result == 'success' &&
@@ -439,6 +452,7 @@ jobs:
       - name: Decide again under the production lock
         id: recheck
         env:
+          COMPARED: ${{ needs.input.result }}
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
           HEAD_SHA: ${{ needs.gate.outputs.sha }}

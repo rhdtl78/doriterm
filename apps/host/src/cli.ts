@@ -37,11 +37,13 @@ import { selfUpdate } from "./self-update/self-update.ts";
 import { assertListenAllowed, parseListen } from "./listen.ts";
 import { startedByService } from "./started-by-service.ts";
 import { asStartupError, STARTUP_EXIT_CODES, StartupError, startupErrorLine } from "./startup-error.ts";
+import { DeviceStore } from "./state/devices.ts";
 import { defaultStateDir } from "./state/files.ts";
 import { resolveRelayTraffic } from "./relay/traffic.ts";
 import { RESUME_EXEC, resumeExecCommand } from "./resume/resume-exec.ts";
 import { TOKEN_VAR } from "./resume/run-tokens.ts";
 import { hostProfile, serveDefaults } from "./state/profile.ts";
+import { systemLogOf } from "./system-log/system-log.ts";
 import { recordUpdate } from "./telemetry/host-events.ts";
 import { HostTelemetrySurface } from "./telemetry/host-telemetry.ts";
 import { USAGE } from "./cli-usage.ts";
@@ -193,6 +195,8 @@ async function serve(args: readonly string[]): Promise<void> {
   // Past this point the command line was accepted: a failure is the host's, never a reason to print the usage.
   const service = byService();
   if (service) await waitForTurn(stateDir, log);
+  // The app that starts this host is in no record of it yet, and is not one until its page has joined.
+  if (values["exit-with-stdin"]) new DeviceStore(stateDir).noteApp();
   // The skill copies in a person's home are the installed host's: a built one, or a checkout this machine's service runs
   // (docs/install.md). A checkout someone tries or tests must not replace them.
   const installed = !runsFromSource() || service;
@@ -211,6 +215,7 @@ async function serve(args: readonly string[]): Promise<void> {
     skillAtStart: installed ? "update" : "leave",
     resume: !values["no-resume"],
     requirePq: values["require-pq"],
+    systemLog: systemLogOf(),
     log,
   }).catch((error: unknown) => {
     throw asStartupError(error);

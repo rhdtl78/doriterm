@@ -1,8 +1,10 @@
 import { JoinRefused } from "@doriface/mesh/join";
 import { isJsonObject, MESH_APPROVAL_DOC } from "@doriface/protocol";
+import { WrongDigits } from "./pending-joins.ts";
 import type { DocStore } from "./status-doc.ts";
 
-export type MeshDecision = (nonce: string, approve: boolean, code?: string) => boolean;
+/** `undefined` leaves the document to another host of this core, which holds that join (#5583). */
+export type MeshDecision = (nonce: string, approve: boolean, code?: string) => boolean | undefined;
 
 /** An approval document is an input from a client, never evidence that a comparison already happened. */
 export async function answerMeshApproval(store: DocStore, decide: MeshDecision): Promise<void> {
@@ -14,12 +16,16 @@ export async function answerMeshApproval(store: DocStore, decide: MeshDecision):
   const nonce = typeof deny === "string" ? deny : typeof approve === "string" ? approve : undefined;
   if (nonce === undefined) return;
   const code = typeof value["code"] === "string" ? value["code"] : undefined;
-  let result: { readonly decided: boolean } | { readonly error: string };
+  let result: { readonly decided: boolean } | { readonly error: string; readonly triesLeft?: number };
   try {
-    result = { decided: decide(nonce, typeof deny !== "string", code) };
+    const decided = decide(nonce, typeof deny !== "string", code);
+    if (decided === undefined) return;
+    result = { decided };
   } catch (error) {
     if (!(error instanceof JoinRefused)) throw error;
-    result = { error: error.message };
+    result = { error: error.message, ...(error instanceof WrongDigits ? { triesLeft: error.triesLeft } : {}) };
   }
-  await store.set(MESH_APPROVAL_DOC, { ...value, ...result }, doc.version);
+  // The digits have done their work: a document others can read keeps none.
+  const { code: _spent, ...answered } = value;
+  await store.set(MESH_APPROVAL_DOC, { ...answered, ...result }, doc.version);
 }

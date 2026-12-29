@@ -70,6 +70,12 @@ export interface Panels {
   readonly setPanelProps: (key: string, pane: string, props: JsonObject) => Promise<unknown>;
   /** Writes where this app listens into an agent's grant on a browser pane, while the grant still has `grantKey` (#3207). */
   readonly answerGrant: (key: string, pane: string, grantKey: string, endpoint: BrowserEndpoint) => Promise<unknown>;
+  /** Edits a pane's hold in its machine's `doriterm.ui` document; null from `edit` writes nothing. */
+  readonly editHold: (
+    key: string,
+    pane: string,
+    edit: (ui: UiDoc, address: string) => JsonObject | null,
+  ) => Promise<unknown>;
   /** Removes the agent's hold on a pane: the person took it back. */
   readonly takeBack: (key: string, pane: string) => Promise<unknown>;
 }
@@ -233,5 +239,5 @@ export function usePanels({ active, tabs, layoutOf, show, focused, told }: Panel
     [editHold],
   );
 
-  return { openPanel, closePanel, setPanelProps, answerGrant, takeBack };
+  return { openPanel, closePanel, setPanelProps, answerGrant, editHold, takeBack };
 }

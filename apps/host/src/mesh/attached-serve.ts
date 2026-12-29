@@ -1,7 +1,11 @@
 import { type ByteLink, CloseCode, type Unsubscribe } from "@doriface/crypto";
 import type { MachineView } from "@doriface/protocol";
+import type { CoreLook } from "../core-look.ts";
 import { withoutLateInput } from "../late-input/late-input.ts";
-import type { Link } from "../link.ts";
+import { gateHello } from "../e2ee/first-line.ts";
+import type { DataHandler, Link } from "../link.ts";
+import { memberLink } from "../member-link.ts";
+import { field } from "../rpc-lines.ts";
 import { isRecord } from "../state/files.ts";
 import { messageOf } from "./add-refusal.ts";
 import { shellQuote } from "./via.ts";
@@ -48,6 +52,10 @@ export interface AttachedServeOptions {
   readonly list: () => Promise<readonly MachineView[]>;
   readonly shareable: (machine: MachineView) => boolean;
   readonly spawn: (argv: readonly string[]) => ByteLink;
+  /** This core's own look at a terminal and its keys: a terminal of the machine is `<name>/<terminal>` there. */
+  readonly look: Pick<CoreLook, "asksPerson" | "press">;
+  /** Why this member's hello may not name that core, as on its line to this host's own core; undefined when it may. */
+  readonly refusal: (coreId: string | undefined) => string | undefined;
   readonly log: (line: string) => void;
 }
 
@@ -79,13 +87,16 @@ const linkTo = (child: ByteLink): Link => ({
  * A member's line to a machine attached to this core (#2997). Its first line names the machine; the name must be one
  * this core lists and may share at that moment, so a document a client rewrote reaches nothing. The member gets the
  * machine's `hc connect` bytes and never its ssh target or via command. No host of ours stands before that machine's
- * core, so this one, the last on the way, refuses what was typed too long ago (#5286).
+ * core, so this one, the last on the way, refuses what was typed too long ago (#5286) and holds the calls to a member's
+ * rules, its terminals looked at through this core.
  */
 export function serveAttached(secure: ByteLink, from: string, options: AttachedServeOptions): void {
   let head: Uint8Array | undefined = new Uint8Array(0);
   let reach: Link | undefined;
   let open = true;
   const early: Uint8Array[] = [];
+  /** Gives on what follows the machine's name, once its plain lines were read as on any member's line. */
+  let fromMember: DataHandler | undefined;
   const subscriptions: Unsubscribe[] = [];
   const track = (off: Unsubscribe): void => {
     if (open) subscriptions.push(off);
@@ -122,6 +133,24 @@ export function serveAttached(secure: ByteLink, from: string, options: AttachedS
     finish();
     secure.close(CloseCode.HostOffline, reason);
   };
+  const gate = gateHello(
+    {
+      send: async () => undefined,
+      onClose: () => undefined,
+      close: () => undefined,
+      onData: (handler) => void (fromMember = handler),
+    },
+    options.refusal,
+    (code, reason) => {
+      options.log(`mesh: close code=${code} source=attached-line from=${from}: ${reason}`);
+      finish();
+      secure.close(code, reason);
+    },
+  );
+  gate.onData((bytes) => {
+    if (reach !== undefined) return toMachine(reach, bytes);
+    if (open) early.push(bytes.slice());
+  });
   const start = async (name: string): Promise<void> => {
     let machines: readonly MachineView[];
     try {
@@ -135,7 +164,12 @@ export function serveAttached(secure: ByteLink, from: string, options: AttachedS
     if (machine === undefined || !options.shareable(machine)) return refuse(`no attached machine "${name}" here`);
     let link: Link;
     try {
-      link = withoutLateInput(linkTo(options.spawn(reachOf(machine))), options.log);
+      const there = (terminal: unknown): string => `${name}/${String(terminal)}`;
+      const rules = {
+        asksPerson: (terminal: string) => options.look.asksPerson(there(terminal)),
+        press: (params: object) => options.look.press({ ...params, terminal: there(field(params, "terminal")) }),
+      };
+      link = withoutLateInput(memberLink(linkTo(options.spawn(reachOf(machine))), rules, options.log), options.log);
     } catch (error) {
       return refuse(`cannot start the line to ${name}: ${String(error)}`);
     }
@@ -152,8 +186,7 @@ export function serveAttached(secure: ByteLink, from: string, options: AttachedS
   track(
     secure.onData((bytes) => {
       if (!open) return;
-      if (reach !== undefined) return toMachine(reach, bytes);
-      if (head === undefined) return void early.push(bytes);
+      if (head === undefined) return void fromMember?.(bytes);
       head = concat(head, bytes);
       const end = head.indexOf(0x0a);
       if (end === -1) {
@@ -161,10 +194,11 @@ export function serveAttached(secure: ByteLink, from: string, options: AttachedS
         return;
       }
       const name = nameOf(head.subarray(0, end));
-      early.push(head.slice(end + 1));
+      const rest = head.slice(end + 1);
       head = undefined;
       if (name === undefined) return refuse("an attached line starts with one JSON line {v:1,name}");
       void start(name);
+      if (rest.byteLength > 0) void fromMember?.(rest);
     }),
   );
 }

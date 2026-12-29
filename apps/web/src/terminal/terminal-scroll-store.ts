@@ -1,4 +1,5 @@
 import type { WTerm } from "@wterm/react";
+import { ptyFitScaleOf, shownCellWidth } from "./pty-fit-scale.ts";
 import {
   awayFromBottom,
   maxScrollTop,
@@ -40,7 +41,7 @@ interface CachedGeometry {
 /** Cheap O(1) inline style fingerprint so font-size / adjust-cell-height changes invalidate cached row metrics (#3611). */
 function styleKeyOf(element: HTMLElement): string {
   const s = element.style;
-  return `${s.getPropertyValue("--term-cell-width")}|${s.getPropertyValue("--term-cell-height")}|${s.fontSize ?? ""}|${s.lineHeight ?? ""}|${element.className ?? ""}`;
+  return `${s.getPropertyValue("--term-cell-width")}|${s.getPropertyValue("--term-cell-height")}|${s.fontSize ?? ""}|${s.lineHeight ?? ""}|${element.className ?? ""}|${ptyFitScaleOf(element)}`;
 }
 
 function readGeometry(wt: WTerm, styleKey: string): CachedGeometry | null {
@@ -54,7 +55,7 @@ function readGeometry(wt: WTerm, styleKey: string): CachedGeometry | null {
   // where the text ends: wterm sets the cell width it lays the grid out with, and the text ends `cols` cells past the
   // content box's left.
   const gutter = (element.parentElement?.clientWidth ?? 0) - element.offsetLeft - element.offsetWidth;
-  const cell = px(element.style.getPropertyValue("--term-cell-width"));
+  const cell = shownCellWidth(element) || 0;
   const textEnd = px(style.borderLeftWidth) + px(style.paddingLeft) + wt.cols * cell;
   const lane =
     gutter > 0

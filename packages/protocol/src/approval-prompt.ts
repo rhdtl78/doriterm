@@ -29,7 +29,7 @@ const ASKING_KINDS: ReadonlySet<unknown> = new Set(["permission", "question"]);
  * Code and Codex approvals, Claude Code's plan approval) or `kind: question` (Claude Code's AskUserQuestion, Codex's
  * request_user_input), as measured on Claude Code 2.1.311 and Codex 0.167.0.
  */
-export function waitsOnApproval(terminal: Terminal): boolean {
+export function waitsOnApproval(terminal: Pick<Terminal, "state" | "status">): boolean {
   return terminal.state === "live" && terminal.status?.state === "blocked" && ASKING_KINDS.has(terminal.status.kind);
 }
 

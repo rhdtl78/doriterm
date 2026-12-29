@@ -9,7 +9,7 @@
 // - 9: space-rename-relay.e2e.ts (two devices over the relay); layout-sync.e2e.ts (splits on two devices at once).
 // - 10: phone-header.e2e.ts (the 44 px switch button and its sheet); phone-panes.e2e.ts (a split tab on a phone).
 // - 11: tabs-per-space.e2e.ts (adoption into the folder's space, else Home, once); machine-rename.e2e.ts (#495).
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Browser, devices, type Locator, type Page } from "@playwright/test";
@@ -18,7 +18,7 @@ import { E2E_HOST_PORT, E2E_TOKEN } from "./config.ts";
 import { countPanes } from "./core-tabs.ts";
 import { getCoreDoc } from "./core-doc.ts";
 import { expect, laidOutBox, opened, test, pressNewTab } from "./fixtures.ts";
-import { routeHcSocket } from "./hc-socket.ts";
+import { frameText, routeHcSocket } from "./hc-socket.ts";
 import { LAYOUT_DOC, paneOf, seedSpaces } from "./layout-doc.ts";
 import { hcOn } from "./machine-switch.ts";
 import { endOwnTerminals } from "./own-terminals.ts";
@@ -268,7 +268,7 @@ test("4 (A): a tab reads its name, else its number, with its program's icon; it 
 
 test("4 (#1541): an unnamed tab that runs an agent reads the agent's title; a shell's keeps its number; a name wins", async ({
   page,
-}) => {
+}, info) => {
   const folder = mkdtempSync(join(tmpdir(), "tabs-parity-agent-"));
   const report = "printf '\\033]7501;state=blocked\\033\\\\'; exec sleep 600";
   const started: unknown = JSON.parse(
@@ -288,9 +288,26 @@ test("4 (#1541): an unnamed tab that runs an agent reads the agent's title; a sh
       ],
     },
   ]);
+  // Once the state it reported at its start was not shown (#5596): a failure keeps what the page heard of it, and what the
+  // core says. Listening changes no timing.
+  const heard: string[] = [];
+  page.on("websocket", (socket) =>
+    socket.on("framereceived", ({ payload }) => {
+      const text = frameText(payload);
+      if (text.includes(`"${agent}"`)) heard.push(`${new Date().toISOString()} ${text}`);
+    }),
+  );
   await page.goto("/");
   await expect(tabBar(page)).toHaveText([/^reviewer/, "2"], { timeout: 20_000 });
-  await expect(tabBar(page).first().locator("svg.lucide-bot")).toHaveCount(1);
+  try {
+    await expect(tabBar(page).first().locator("svg.lucide-bot")).toHaveCount(1);
+  } catch (error) {
+    const body = ["core: " + hcOn("host", ["get", agent, "--json"]), ...heard].join("\n\n");
+    const path = info.outputPath("agent-state.txt");
+    writeFileSync(path, body);
+    await info.attach("agent-state.txt", { path, contentType: "text/plain" });
+    throw error;
+  }
 
   await tabBar(page).first().click({ button: "right" });
   await page.getByRole("menuitem", { name: "Rename tab…" }).click();

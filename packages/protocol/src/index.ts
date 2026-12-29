@@ -40,9 +40,12 @@ export {
   parsePairedDevicesDoc,
   type PairedDeviceEntry,
   type PairedDevicesDoc,
+  type RecentPairing,
 } from "./paired-devices.ts";
 export { isTerminal } from "./event-guards.ts";
 export {
+  cutShort,
+  drawnInPart,
   hasPromptReader,
   readScreenPrompt,
   type ApprovalAnswer,
@@ -69,7 +72,8 @@ export {
   type ApprovalCheck,
   type ApprovalMark,
 } from "./approval-prompt.ts";
-export { livePrompt, readApproval, type ApprovalCore } from "./approval-live.ts";
+export { livePrompt, liveScreen, readApproval, type ApprovalCore } from "./approval-live.ts";
+export { personAsked, terminalAsksPerson } from "./person-asked.ts";
 export { readTodoProgress, readsTodos, type TodoProgress } from "./todo-screen.ts";
 export {
   answerApproval,

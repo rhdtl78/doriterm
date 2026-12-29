@@ -39,6 +39,7 @@ import { HeldNotice } from "./held-notice.tsx";
 import { useHold } from "./typing-state.ts";
 import { useWheelScroll } from "./use-wheel-scroll.ts";
 import { useSelectionCells } from "./use-selection-cells.ts";
+import { useMultiClickSelect } from "./use-multi-click-select.ts";
 import { useShiftDragSelect } from "./use-shift-drag-select.ts";
 import { Ended } from "./ended.tsx";
 import {
@@ -249,6 +250,7 @@ export function TerminalView(props: TerminalViewProps) {
   useWheelScroll(wt, options.scrollMultiplier, scrollsPage);
   useProgramWheel(wt, options.scrollMultiplier, scrollsPage);
   useShiftDragSelect(wt);
+  useMultiClickSelect(wt);
   useSelectionCells(wt);
   useBrowseMode(wt, browsing);
   const attachment = useTerminalAttach({
@@ -278,7 +280,7 @@ export function TerminalView(props: TerminalViewProps) {
     hostSize,
   });
   // Shared once the core's screen is in the grid: a blank grid before the attach would read as no dialog on screen.
-  useSharedScreen(address, attachment.painted, pacer);
+  useSharedScreen(address, attachment.painted, pacer, input);
 
   const status = terminalStatus(attachment, props, error, setWt);
   if (status !== null) return status;
@@ -397,10 +399,15 @@ export function TerminalView(props: TerminalViewProps) {
           onCancel={() => setPaste(null)}
           onPaste={(text) => {
             pasted(text);
+            // What waited on the paste goes after it, never ahead (#2773): the phone card's Return.
+            paste?.after?.();
             setPaste(null);
-            // The confirmed paste is the line now being typed: the terminal takes the keyboard back, as its keys do.
-            askingForKeyboard(handle, softKeyboard);
-            handle.current?.focus();
+            // The confirmed paste is the line now being typed: the terminal takes the keyboard back, as its keys do. A
+            // draft the phone card sent (`after`) keeps the focus where its Send left it: the card's field (#2773).
+            if (paste?.after === undefined) {
+              askingForKeyboard(handle, softKeyboard);
+              handle.current?.focus();
+            }
           }}
         />
         <TerminalMenus

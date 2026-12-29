@@ -26,9 +26,12 @@ export type PairAnswer =
   | { readonly state: "expired" }
   | { readonly state: "none" };
 
-/** This computer's host joining another host's mesh as a machine, as `mesh join --yes` with a one-line invite does. */
+/**
+ * This computer's host joining another host's mesh as a machine, as `mesh join --yes` with a one-line invite does. `show`
+ * hears the digits to type on the inviting machine; without it, an invite that asks for them is refused.
+ */
 export interface MeshJoinRoute {
-  join(link: string, name: string | undefined): Promise<MeshJoinAnswer>;
+  join(link: string, name: string | undefined, show?: (digits: string) => void): Promise<MeshJoinAnswer>;
 }
 
 /** A mesh member's revoke from the app that runs the host: the preview first, then the write it showed (design 6.1). */
@@ -146,11 +149,17 @@ export function mountOwnerRoutes(
   }
   if (meshJoin !== undefined) {
     // The desktop app joins its own host to another host's mesh with an invite pasted or opened there (#3416).
+    // An app that says `digits` can show them: it reads them here while its join waits.
+    let digits: string | null = null;
+    const show = (shown: string): void => void (digits = shown);
+    app.get("/v1/mesh/join", pairGate, (c) => c.json({ digits }));
     app.post("/v1/mesh/join", pairGate, async (c) => {
-      const invite = machineInviteOf(await c.req.json().catch(() => undefined));
+      const body: unknown = await c.req.json().catch(() => undefined);
+      const invite = machineInviteOf(body);
       if ("error" in invite) return c.json({ error: invite.error }, 400);
+      const shows = Reflect.get(Object(body), "digits") === true;
       try {
-        return c.json(await meshJoin.join(invite.link, invite.name));
+        return c.json(await meshJoin.join(invite.link, invite.name, shows ? show : undefined));
       } catch (error) {
         if (error instanceof JoinRefused || error instanceof LocalOnlyError)
           return c.json(
@@ -158,6 +167,8 @@ export function mountOwnerRoutes(
             409,
           );
         throw error;
+      } finally {
+        digits = null;
       }
     });
   }

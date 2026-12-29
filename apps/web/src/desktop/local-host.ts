@@ -1,5 +1,5 @@
 import { type ConnectionSettings, isConfigured } from "../connection/settings.ts";
-import { pairAndOpen, type PairedConnections } from "../pair/handshake.ts";
+import { loadPairing, type PairedConnections, type Pairing, type PairingWaitOptions } from "../pair/load-handshake.ts";
 import { deviceName } from "../pair/device-name.ts";
 import { parsePairingFragment } from "../pair/fragment.ts";
 import { type DesktopBridge, HostStartError, type HostStartFailure } from "./bridge.ts";
@@ -12,17 +12,54 @@ interface SettingsTarget extends PairedConnections {
   hostStartFailed(failure: HostStartFailure): void;
 }
 
+/** Answers this computer's host with the digits of this app's own pairing; whether it was let in. */
+type AdmitThisApp = NonNullable<DesktopBridge["admitThisApp"]>;
+
 /** Pairs this app with a host by its device-offer link; the real one runs the relay handshake (`pairAndOpen`). */
-export type PairRunningHost = (link: string, target: PairedConnections) => Promise<void>;
+export type PairRunningHost = (link: string, target: PairedConnections, admit?: AdmitThisApp) => Promise<void>;
+
+const NOT_LET_IN = "This computer's host did not let Doriterm in. Try again, or restart the host.";
+const NOT_LOADED = "A part of Doriterm did not load. Quit and reopen Doriterm, then try again.";
+
+/** Loaded when this app pairs, since no first screen needs it. One that does not load is told like any failed start. */
+async function loaded(load: () => Promise<Pairing>): Promise<Pairing["pairAndOpen"]> {
+  try {
+    return (await load()).pairAndOpen;
+  } catch (cause) {
+    throw new HostStartError({ code: "unknown", message: NOT_LOADED, details: String(cause) });
+  }
+}
+
+/** Answers for this app as soon as the host asks about it; an answer the host does not take ends the wait. */
+export function answerForThisApp(admit: AdmitThisApp): PairingWaitOptions & { readonly signal: AbortSignal } {
+  const given = new AbortController();
+  const refused = (): void => given.abort();
+  return {
+    signal: given.signal,
+    onWaiting: ({ digits }) => void admit(digits).then((admitted) => (admitted ? undefined : refused()), refused),
+  };
+}
 
 /**
  * Pairs this app as a device of the host already running on this computer (#2805, LEAD ruling C): the connection then
  * reaches it over the relay like any paired device, listed on that host and revocable there.
  */
-export const pairRunningHost: PairRunningHost = async (link, target) => {
+export const pairRunningHost = async (
+  link: string,
+  target: PairedConnections,
+  admit?: AdmitThisApp,
+  load: () => Promise<Pairing> = loadPairing,
+): Promise<void> => {
   const parsed = parsePairingFragment(new URL(link).hash);
   if (!parsed.ok) throw new HostStartError({ code: "already-running", message: parsed.reason, details: parsed.reason });
-  await pairAndOpen(parsed.offer, deviceName(), target);
+  const pairAndOpen = await loaded(load);
+  const wait = admit === undefined ? undefined : answerForThisApp(admit);
+  try {
+    await pairAndOpen(parsed.offer, deviceName(), target, undefined, wait);
+  } catch (error) {
+    if (wait?.signal.aborted !== true) throw error;
+    throw new HostStartError({ code: "already-running", message: NOT_LET_IN, details: NOT_LET_IN });
+  }
 };
 
 /** Whether a start with these settings opens on the workspace: they name a machine, or this computer's own host. */
@@ -55,7 +92,7 @@ export async function startThisComputer(
   } catch (cause) {
     const link = runningOffer(cause);
     if (link === undefined) throw cause;
-    return pair(link, target);
+    return pair(link, target, bridge.admitThisApp);
   }
   target.update({ ...target.settings, mode: "loopback", loopbackUrl: endpoint.url, token: endpoint.token });
 }

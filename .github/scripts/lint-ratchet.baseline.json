@@ -205,9 +205,6 @@
   "apps/web/src/approval/use-approval.ts": {
     "eslint/no-restricted-imports": 1
   },
-  "apps/web/src/build/csp-sentry-origin.ts": {
-    "eslint/no-restricted-imports": 1
-  },
   "apps/web/src/connection/direct-budget.test.ts": {
     "doriterm-testing/no-flake-masking": 1
   },
@@ -292,9 +289,6 @@
   "apps/web/src/roster/doc-calls.ts": {
     "eslint/no-restricted-imports": 1
   },
-  "apps/web/src/roster/machine-entries.ts": {
-    "eslint/no-restricted-imports": 1
-  },
   "apps/web/src/roster/use-machines.ts": {
     "eslint/no-restricted-imports": 3
   },
@@ -338,12 +332,6 @@
     "eslint/no-restricted-imports": 1
   },
   "apps/web/src/viewer/phone-viewer-screen.tsx": {
-    "eslint/no-restricted-imports": 1
-  },
-  "apps/web/src/voice/dictation-runtime.ts": {
-    "eslint/no-restricted-imports": 1
-  },
-  "apps/web/src/voice/use-dictation.ts": {
     "eslint/no-restricted-imports": 1
   },
   "apps/web/src/voice/voice-dock.tsx": {

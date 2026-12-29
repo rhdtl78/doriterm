@@ -114,7 +114,16 @@ export interface Harness {
   readonly root: () => DspNode | undefined;
   readonly waitFor: (predicate: (root: DspNode) => boolean, label: string) => Promise<DspNode>;
   readonly setEditorTextCalls: () => readonly string[];
+  /** What omo's own view was told to say. */
+  readonly notices: () => readonly string[];
   readonly setFocused: (component: unknown) => void;
+  /** The view goes away: no frame is answered any more. */
+  readonly stopAnswering: () => void;
+  readonly answerAgain: () => void;
+  /** The page is loaded anew: it asks for the surface, and its line stands still before it draws it. */
+  readonly loadedAnew: () => void;
+  /** The next frame the extension writes. */
+  readonly frameSent: () => Promise<void>;
   /** Commands the extension registered with `pi.registerCommand`, by name. */
   readonly commands: ReadonlyMap<string, { handler: (args: string, ctx: unknown) => Promise<void> }>;
   /** Every `pi.sendUserMessage` call, in order. */
@@ -169,7 +178,8 @@ export class FakeQuestionWidget {
   }
 }
 
-const cleanups: Array<() => Promise<void>> = [];
+/** What ends after each test, in parallel: every harness opened, and what a test set up around one. */
+export const cleanups: Array<() => Promise<void>> = [];
 
 /** Ends every harness a test opened; each test file calls it from its own `afterEach`. */
 export async function cleanupHarnesses(): Promise<void> {
@@ -180,6 +190,9 @@ export async function createHarness(options: {
   readonly exposeFocusedEditor: boolean;
   readonly goalStoreFile?: string;
   readonly commands?: readonly { name: string; description: string }[];
+  readonly focused?: unknown;
+  /** The page said hello, and its line stood still before it answered a single frame. */
+  readonly neverAnswered?: boolean;
   /** Members laid over the fake `pi` the extension gets, to stand in for the host API a test exercises. */
   readonly pi?: Record<string, unknown>;
   /** Members laid over the fake session `ctx`, likewise. */
@@ -193,12 +206,19 @@ export async function createHarness(options: {
   const setEditorTextCalls: string[] = [];
   const registered = new Map<string, { handler: (args: string, ctx: unknown) => Promise<void> }>();
   const sent: { text: string; options: unknown }[] = [];
+  const notices: string[] = [];
   let inputListener: ((data: string) => unknown) | null = null;
-  let focused: unknown = editor;
+  let focused: unknown = options.focused ?? editor;
+  let answering = true;
+  let acking = options.neverAnswered !== true;
+  let onFrame: (() => void) | undefined;
 
   const session = new DspSession(
     {
-      reply: (bytes) => inputListener?.(decoder.decode(bytes)),
+      reply: (bytes) => {
+        const said = decoder.decode(bytes);
+        if (answering && (acking || !said.includes('"ev":"ack"'))) inputListener?.(said);
+      },
       size: () => ({ cols: 80, cellWidth: 8, cellHeight: 17 }),
       dark: () => true,
       line: () => 0,
@@ -239,6 +259,7 @@ export async function createHarness(options: {
     ui: {
       getEditorText: () => editor.getText(),
       setEditorText: (text: string) => setEditorTextCalls.push(text),
+      notify: (text: string) => notices.push(text),
       onTerminalInput: (handler: (data: string) => unknown) => {
         inputListener = handler;
         return () => {
@@ -247,7 +268,12 @@ export async function createHarness(options: {
       },
       setWidget: (_name: string, factory: (tui: unknown) => unknown) => {
         factory({
-          terminal: { write: (data: string) => session.read(encoder.encode(data)) },
+          terminal: {
+            write: (data: string) => {
+              session.read(encoder.encode(data));
+              if (data.includes("_dsp;f;")) onFrame?.();
+            },
+          },
           ...(options.exposeFocusedEditor ? { getFocusedComponent: () => focused } : {}),
         });
       },
@@ -325,9 +351,24 @@ export async function createHarness(options: {
     root,
     waitFor,
     setEditorTextCalls: () => [...setEditorTextCalls],
+    notices: () => [...notices],
     setFocused: (component) => {
       focused = component;
     },
+    stopAnswering: () => {
+      answering = false;
+    },
+    loadedAnew: () => {
+      answering = true;
+      acking = false;
+      session.event("omo", { ev: "gone", ids: ["omo"] });
+      answering = false;
+    },
+    answerAgain: () => {
+      answering = true;
+      acking = true;
+    },
+    frameSent: () => new Promise((resolve) => (onFrame = resolve)),
     commands: registered,
     sent: () => [...sent],
   };

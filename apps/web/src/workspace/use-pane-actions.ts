@@ -57,6 +57,7 @@ function panelActions(latest: RefObject<{ readonly layout: Layout }>): PanelActi
       trackFeatureUsed("agent_grant", "agent");
       void latest.current.layout.answerGrant(tab, pane, key, endpoint);
     },
+    editHold: (tab, pane, edit) => latest.current.layout.editHold(tab, pane, edit),
     takeBack: (tab, pane) => void latest.current.layout.takeBack(tab, pane),
   };
 }

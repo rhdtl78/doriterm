@@ -1,6 +1,7 @@
 import type { WTerm } from "@wterm/dom";
 import { useEffect } from "react";
 import { heldSelection, onHeldSelection, pinHeldRanges } from "./held-selection.ts";
+import { ptyFitScaleOf } from "./pty-fit-scale.ts";
 import { cellRect, selectedCells } from "./selection-cells.ts";
 
 /** The layer the selected cells are painted in, inside the grid, above the cell backgrounds and below the text. */
@@ -62,7 +63,7 @@ export function useSelectionCells(wt: WTerm | null): void {
           ? own.map(({ row, from, to }) => cellRect(row, from, to, cell))
           : grid === null || range === null
             ? []
-            : selectedCells(range, grid, cell, wt.cols);
+            : selectedCells(range, grid, cell, wt.cols, ptyFitScaleOf(wt.element));
       wt.setSelectedCells(rects);
       if (rects.length === 0) {
         showText([]);

@@ -62,6 +62,21 @@ describe("open questions in a session record", () => {
     expect(read.open[0]?.questions).toEqual([{ ...QUESTION, id: "q1" }]);
   });
 
+  test("only omo's own question tool opens a request: another tool's result, or a nameless one, opens none", () => {
+    const [call, result] = asked("n");
+    const nameless = { ...result, message: { ...result?.message, toolName: undefined } };
+    const read = openQuestions(
+      records(
+        ...asked("p", "permission"),
+        ...asked("l", "login"),
+        { ...call },
+        nameless,
+        ...asked("q"),
+      ),
+    );
+    expect(read.open.map((each) => each.requestId)).toEqual(["q"]);
+  });
+
   test("a line that is not JSON is skipped, not fatal", () => {
     expect(openQuestions(`{"type":"session","id":"s1"}\n{oops\n`).open).toEqual([]);
   });

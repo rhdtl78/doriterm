@@ -82,6 +82,19 @@ test.skipIf(!POSIX)(
   },
 );
 
+test.skipIf(!POSIX)("asks nobody through a state folder that others can enter", async () => {
+  const handled: string[] = [];
+  listen(({ op }) => {
+    handled.push(op);
+    return Promise.resolve(null);
+  });
+  chmodSync(dir, 0o755);
+  const { out, err, code } = await ask('{"op":"pair-state"}');
+  expect({ out, err }).toEqual({ out: "", err: expect.stringContaining("closed to others (mode 0700)") });
+  expect(code).not.toBe(0);
+  expect(handled).toEqual([]);
+});
+
 test("ends when the app that asked is gone, and the host hears it", async () => {
   const heard = Promise.withResolvers<void>();
   const asked = Promise.withResolvers<void>();

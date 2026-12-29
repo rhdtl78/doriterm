@@ -49,6 +49,7 @@ const env = {
   // Web e2e hosts are test fixtures. They must not contact the signed release mirror in the
   // background while browser workers are measuring terminal behavior.
   DORIFACE_HC_AUTO_UPDATE: "0",
+  DORIFACE_SYSTEM_LOG: "off",
 };
 const coreDir = join(dir, "state", "herdr-core", session);
 mkdirSync(coreDir, { recursive: true });

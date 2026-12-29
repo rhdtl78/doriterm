@@ -16,7 +16,7 @@
     "fmt:check": "bun scripts/ci/require-bun.mjs && bun fmt --check",
     "gen:api:check": "bun run --cwd packages/protocol gen:api:check",
     "test": "bun apps/host/scripts/test-run.ts && bun tests/relay/private-relay.ts notice",
-    "check:fast": "bun run typecheck && bun run lint && bun run fmt:check && bun run gen:api:check && bun run check:posthog && bun run check:privacy && bun run check:sourcemaps",
+    "check:fast": "bun run typecheck && bun run lint && bun run fmt:check && bun run gen:api:check && bun run check:posthog && bun run check:privacy && bun run check:sourcemaps && bun run check:skill-readers",
     "check": "bun run check:fast && bun run test",
     "prepare": "husky",
     "relay:fetch": "bun tests/relay/private-relay.ts fetch",
@@ -26,6 +26,7 @@
     "bench:render": "bun run --cwd apps/web bench:render",
     "check:privacy": "bun .github/scripts/check-privacy-docs.ts && bun test ./.github/scripts/check-privacy-docs.test.ts",
     "check:sourcemaps": "bun test ./.github/scripts/sentry-sourcemaps.test.ts",
+    "check:skill-readers": "bun skills/doriterm/scripts/tools/vendor-readers.ts --check",
     "check:posthog": "bun .github/scripts/check-posthog-sinks.mjs && bun test ./.github/scripts/check-posthog-sinks.test.mjs"
   },
   "devDependencies": {

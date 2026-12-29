@@ -5,14 +5,20 @@ import { useState } from "react";
 import { connectionStore } from "../connection/store.ts";
 import { desktopBridge } from "../desktop/bridge.ts";
 import { startThisComputer } from "../desktop/local-host.ts";
-import { ADDS_THIS_COMPUTER, type MeshJoinAnswer, meshJoinProblem } from "../desktop/mesh-join.ts";
+import {
+  ADDS_THIS_COMPUTER,
+  type DesktopMeshJoin,
+  type MeshJoinAnswer,
+  meshJoinProblem,
+} from "../desktop/mesh-join.ts";
+import { JoinDigits } from "../mesh/join-digits.tsx";
 import { JoinAlready, JoinRefusal } from "../mesh/join-result.tsx";
 import { trackMeshJoin } from "../telemetry/track.ts";
 import type { PairingOffer } from "./fragment.ts";
 
 export type JoinPhase =
   | { readonly step: "ready" }
-  | { readonly step: "joining" }
+  | { readonly step: "joining"; readonly digits?: string }
   | { readonly step: "done"; readonly answer: MeshJoinAnswer };
 
 export function JoinThisComputerView({
@@ -60,6 +66,9 @@ export function JoinThisComputerView({
           <JoinRefusal text={problem} leave={refusal.leave} />
         </Notice>
       )}
+      {phase.step === "joining" && phase.digits !== undefined ? (
+        <JoinDigits digits={phase.digits} inviter="the inviting computer" />
+      ) : null}
       <Button variant="primary" loading={phase.step === "joining"} onClick={onJoin}>
         Join this computer
       </Button>
@@ -71,13 +80,7 @@ export function JoinThisComputerView({
  * In the desktop app, a machine invite adds this computer to the mesh, so the inviting host reaches its terminals: what a
  * Windows PC does instead of the macOS and Linux install line (#3416). It names the inviting host and its key first.
  */
-export function JoinThisComputer({
-  offer,
-  join,
-}: {
-  readonly offer: PairingOffer;
-  readonly join: (link: string) => Promise<MeshJoinAnswer>;
-}) {
+export function JoinThisComputer({ offer, join }: { readonly offer: PairingOffer; readonly join: DesktopMeshJoin }) {
   const [phase, setPhase] = useState<JoinPhase>({ step: "ready" });
   const navigate = useNavigate();
   if (offer.secret.mode !== "link") return null;
@@ -91,7 +94,7 @@ export function JoinThisComputer({
   });
   const start = (): void => {
     setPhase({ step: "joining" });
-    void join(link).then((answer) => {
+    void join(link, undefined, (digits) => setPhase({ step: "joining", digits })).then((answer) => {
       if ("joined" in answer) trackMeshJoin("success");
       else trackMeshJoin(answer.refused === "failed" ? "other" : "refused");
       setPhase({ step: "done", answer });

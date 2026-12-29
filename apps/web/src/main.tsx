@@ -1,6 +1,6 @@
 import { ToastProvider, ToastViewport, TooltipProvider } from "@doriface/ui";
 import { RouterProvider } from "@tanstack/react-router";
-import { StrictMode } from "react";
+import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { registerSW } from "virtual:pwa-register";
 import { appearanceStore, startAppearance } from "./appearance/appearance.ts";
@@ -44,7 +44,8 @@ import { consentGate, router } from "./router.tsx";
 import { guardedSessionStorage } from "./storage/guarded.ts";
 import { keepStorageOnceOpen } from "./storage/keep-storage.ts";
 import { currentContainer, markWhenOpen, readStorageMark } from "./storage/storage-mark.ts";
-import { recoverChunk, reloadAfterChunkFailure, trackPageExit } from "./update/chunk-recovery.ts";
+import { createChunkRecovery, reloadAfterChunkFailure, trackPageExit } from "./update/chunk-recovery.ts";
+import { ChunkWaitGate } from "./update/chunk-wait.tsx";
 import { reloadIntoWaitingWorker, resumeUpdate } from "./update/reload-into-waiting.ts";
 import { updateStore } from "./update/update-store.ts";
 import { DesktopUpdateToasts } from "./update/desktop-update-toasts.tsx";
@@ -91,6 +92,7 @@ if (keyVault !== null) {
   keepKeysIn(deviceStore, keyVault);
   void keyVault.unlock();
 }
+let chunkRecovery: ReturnType<typeof createChunkRecovery> | null = null;
 if (!native && (location.protocol === "https:" || location.protocol === "http:")) {
   // A new worker waits until Reload to update (the sidebar's Settings dot says one does), so no page is swapped mid-use.
   const updateDeps = {
@@ -108,17 +110,16 @@ if (!native && (location.protocol === "https:" || location.protocol === "http:")
     },
   };
   const leaving = trackPageExit(window);
+  const recovery = createChunkRecovery({
+    storage: updateDeps.storage,
+    reload: () => {
+      void reloadAfterChunkFailure(chunkDeps).catch(chunkDeps.reload);
+    },
+  });
+  chunkRecovery = recovery;
   window.addEventListener("vite:preloadError", (event) => {
     if (!navigator.onLine) return;
-    recoverChunk(
-      event,
-      import.meta.url,
-      updateDeps.storage,
-      () => {
-        void reloadAfterChunkFailure(chunkDeps).catch(chunkDeps.reload);
-      },
-      leaving(),
-    );
+    recovery.handle(event, import.meta.url, leaving());
   });
   registerSW({
     immediate: true,
@@ -253,6 +254,8 @@ if (import.meta.env.DEV) void import("./dev-tools.ts");
 
 const container = document.getElementById("root");
 if (container === null) throw new Error("index.html has no #root");
+/** Only the desktop app shows an agent's pages, so only there one can be the person's (#5510). */
+const HandedRowPlace = lazy(() => import("./browser/handed-row-place.tsx"));
 function Keys() {
   useKeymapDispatcher();
   return null;
@@ -261,19 +264,26 @@ function Keys() {
 // Outside every provider: a render error that reaches here, from a provider too, shows the crash screen, not a blank window.
 createRoot(container).render(
   <StrictMode>
-    <RenderBoundary onError={reportCrash} fallback={(error) => <CrashScreen error={error} />}>
-      <CrashProbe region="app" />
-      <TooltipProvider>
-        <ToastProvider>
-          <TerminalStyle />
-          <Keys />
-          <DesktopUpdateToasts />
-          <KeyGate vault={keyVault}>
-            <RouterProvider router={router} />
-          </KeyGate>
-          <ToastViewport />
-        </ToastProvider>
-      </TooltipProvider>
-    </RenderBoundary>
+    <ChunkWaitGate recovery={chunkRecovery}>
+      <RenderBoundary onError={reportCrash} fallback={(error) => <CrashScreen error={error} />}>
+        <CrashProbe region="app" />
+        <TooltipProvider>
+          <ToastProvider>
+            <TerminalStyle />
+            <Keys />
+            <DesktopUpdateToasts />
+            {desktop === null ? null : (
+              <Suspense>
+                <HandedRowPlace />
+              </Suspense>
+            )}
+            <KeyGate vault={keyVault}>
+              <RouterProvider router={router} />
+            </KeyGate>
+            <ToastViewport />
+          </ToastProvider>
+        </TooltipProvider>
+      </RenderBoundary>
+    </ChunkWaitGate>
   </StrictMode>,
 );

@@ -42,6 +42,9 @@ export function recordClientSession(mesh: ClientSessionFile, devicePub: string, 
         writePrivateJson(mesh.path, meshFileJson({ ...file, index: { ...index, members } }), mesh.durable);
       },
       0,
+      undefined,
+      undefined,
+      mesh.durable,
     );
   } catch (error) {
     mesh.log(`mesh: cannot record client session: ${error instanceof Error ? error.message : String(error)}`);

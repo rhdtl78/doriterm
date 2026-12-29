@@ -136,6 +136,8 @@ export async function dialRelay(options: ClientConnectOptions, enter: Enter): Pr
   ]);
   clearTimeout(timer);
   if (hedge.kind === "open") return hedge.link;
+  // Read afresh: the cancel came while the first socket was opening.
+  if (options.signal?.aborted === true) throw cancelledBy(options.signal);
   memory.fellBack();
   return race(options, count, memory, enter, new Map([[remembered, first]]));
 }

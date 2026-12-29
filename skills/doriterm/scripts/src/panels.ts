@@ -3,6 +3,7 @@
 // a pane while it drives it (dt.browser refuses another agent's stream then); a person takes it
 // back by releasing it.
 import { readDoc, viewOf } from "./doc.ts";
+import { refuseWithPerson } from "./handed-pages.ts";
 import { checkOptions } from "./dialect/refusals.ts";
 import { DoritermError, fail } from "./errors.ts";
 import { asNode, blocksOf } from "./pane-tree.ts";
@@ -90,6 +91,7 @@ export const panelsApi = (
     const { machine, key } = holdAt(pane);
     const written = await editUiDoc(rpc, machine, (ui) => {
       const holds = rawOf(ui["holds"]);
+      refuseWithPerson(pane, rawOf(holds[key]));
       const now = holderOf(holds[key]);
       if (now?.kind === "agent" && now.terminal === caller) return null;
       if (now?.kind === "agent") {
@@ -110,6 +112,7 @@ export const panelsApi = (
     const written = await editUiDoc(rpc, machine, (ui) => {
       const holds = rawOf(ui["holds"]);
       if (holds[key] === undefined) return null;
+      refuseWithPerson(pane, rawOf(holds[key]));
       return withHolds(
         ui,
         Object.fromEntries(Object.entries(holds).filter(([name]) => name !== key)),

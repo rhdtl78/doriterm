@@ -77,6 +77,8 @@ for (const [where, narrow] of [
         const told = (): Promise<boolean> => notice(page).isVisible();
         const whole = (): boolean => got().slice(start).startsWith(WORD);
         await expect.poll(async () => whole() || (await told()), { timeout: 15_000 }).toBe(true);
+        // #5322: the machine was added by hand, so its line still runs what was typed when it is back.
+        if (await told()) await expect(notice(page)).toContainText("Typed input may still run later");
         const typeOn = async (): Promise<void> => {
           if (await told()) await notice(page).getByRole("button", { name: "Type on", exact: true }).click();
           await terminal.getByRole("textbox").focus();

@@ -21,6 +21,7 @@ export { hostProfile, profileSession };
 
 /** A state dir that holds this file belongs to a mesh member (mesh-file.ts holds its format). */
 export const MESH_FILE = "mesh.json";
+export const HOST_KEYS_FILE = "host-keys.json";
 
 /** Windows keeps private state with ACLs, not mode bits (#406); every other platform keeps the POSIX rules. */
 const WINDOWS = process.platform === "win32";

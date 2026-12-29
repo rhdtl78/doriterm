@@ -4,8 +4,10 @@ import type { WTerm } from "@wterm/react";
 import { type RefObject, useEffect, useId, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { useConnection } from "../connection/store.ts";
 import { unprovenLinks } from "../connection/wake.ts";
+import { useMachinesContext } from "../roster/use-machines.ts";
 import { answersHeld } from "./held-keys.ts";
 import { noticeTop } from "./held-notice-place.ts";
+import { checkFirst, titleOf, unknownNotice } from "./held-notice-words.ts";
 import type { OutputPacer } from "./output-pacer.ts";
 import { type Hold, typingStates, useHold } from "./typing-state.ts";
 import { useMachineLine } from "./use-machine-line.ts";
@@ -19,27 +21,12 @@ interface HeldNoticeProps {
   readonly onInterrupt: () => void;
 }
 
-const REASON: Record<Hold["why"], string> = {
-  "not sent": " (the connection was away for more than 10 seconds)",
-  "too much": " (too much was typed while the connection was away)",
-  left: "",
-  restarted: " (the program restarted)",
-  "behind signal": "",
-  unknown: "",
-};
-
 /** What the notice says of Ctrl+C. */
 const INTERRUPT = {
   none: "While connected, Ctrl+C is still sent.",
   waiting: "Ctrl+C is waiting to be sent.",
   "not sent": "Ctrl+C was not sent. You can try again.",
 } as const;
-
-function titleOf({ why, what }: Hold): string {
-  if (why === "unknown") return "Typed input may not have arrived";
-  if (why === "behind signal") return "Not sent: what you typed right after Ctrl+C or Ctrl+Z";
-  return `Not sent: ${what === "paste" ? "your last paste" : "your last typing"}${REASON[why]}`;
-}
 
 /**
  * Says that this terminal's input is held, at the cursor's line, until the person answers (#5286). It never takes the
@@ -62,8 +49,17 @@ function Notice({
 }: HeldNoticeProps & { readonly hold: Hold }) {
   const notice = useRef<HTMLDivElement | null>(null);
   useEffect(() => answersHeld(wt.element, onTypeOn), [wt, onTypeOn]);
+  const { views } = useMachinesContext();
+  const doubt = unknownNotice(address, views);
+  // The doubt can come while the notice stands.
+  const clearInDoubt = useSyncExternalStore(
+    typingStates.subscribe,
+    () => typingStates.of(address)?.clearInDoubt === true,
+  );
   const lineBegun = typingStates.of(address)?.lineBegun === true;
-  usePlace(notice, wt, pacer, `${titleOf(hold)} ${hold.longer} ${lineBegun}`);
+  const title = titleOf(hold, doubt.title);
+  const check = checkFirst(hold, { lineBegun, clearInDoubt }, doubt.hint);
+  usePlace(notice, wt, pacer, `${title} ${check} ${lineBegun}`);
   const link = useConnection();
   const machineDown = useMachineLine(connection, address, true) !== null;
   // After a break nothing is written before the core has answered (resume-wiring.ts), Ctrl+C neither.
@@ -83,15 +79,11 @@ function Notice({
         "text-sm text-popover-foreground shadow-overlay",
       )}
     >
-      <p className="font-medium">{titleOf(hold)}</p>
+      <p className="font-medium">{title}</p>
       <div className="flex flex-col gap-0.5 text-muted-foreground">
-        {hold.why === "unknown" ? (
-          <p>
-            {hold.longer ? "The connection was away for more than 10 seconds. " : ""}Check the terminal before you type
-            on.
-          </p>
-        ) : lineBegun ? (
-          <p>The start of your line did arrive. Check it before you type on.</p>
+        {check === null ? null : <p>{check}</p>}
+        {hold.why === "behind signal" ? (
+          <p>It would have arrived together with that key, and could have run joined to an older line.</p>
         ) : null}
         <p>
           Nothing you type now is sent or kept. <Seen beat={hold.beat} />{" "}

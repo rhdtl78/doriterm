@@ -6,10 +6,12 @@ import {
   type Keyholder,
   type KeyProtection,
   maintain,
+  mergeVaults,
   openersOf,
   type MemberSigner,
   readEntry,
   resolveVault,
+  settle,
   type VaultContext,
   type VaultDoc,
   writeEntry,
@@ -17,7 +19,7 @@ import {
 } from "@doriface/vault";
 import { RevisionLedger } from "typevault/core";
 import type { KeyValueStore } from "../storage/idb.ts";
-import { syncVault, type VaultReplica } from "./vault-sync.ts";
+import { syncVault, type VaultReplica, type VaultSync } from "./vault-sync.ts";
 
 export const SONIOX_ENTRY = "soniox";
 export const SONIOX_DEFAULTS = { model: "stt-rt-v6", baseUrl: "https://api.soniox.com" } as const;
@@ -150,6 +152,18 @@ const text = (read: EntryRead & { kind: "open" }, field: string, fallback: strin
 };
 
 /**
+ * One round's own copy of the marks this device keeps of the vault. The round may start a generation; until a machine
+ * stored it, keeping its marks would leave this device waiting for a generation nobody has.
+ */
+function marksOf(held: VaultContext): { readonly ctx: VaultContext; readonly keep: () => void } {
+  const ctx = { ...held, ledger: new RevisionLedger(held.ledger.snapshot()) };
+  const keep = (): void => {
+    for (const [id, rev] of Object.entries(ctx.ledger.snapshot())) held.ledger.accept(id, rev);
+  };
+  return { ctx, keep };
+}
+
+/**
  * This device's view of the mesh vault: syncs the `doriface-vault` document with every reachable machine, keeps the
  * vault (announcing this device, wrapping new members, rotating after a removal), and reads and writes the Soniox entry.
  * Decrypted values are returned to the caller only by `sonioxKey()`; the snapshot never holds one.
@@ -160,6 +174,10 @@ export class MeshVault {
   #snapshot: MeshVaultSnapshot = INITIAL;
   #doc: VaultDoc | undefined;
   #docMesh: string | undefined;
+  /** Rounds in the order they started; one that ends late must not replace what is newer (see `#outdated`). */
+  #started = 0;
+  #offlineAt = 0;
+  #shown: { readonly round: number; readonly mesh: string | undefined } = { round: 0, mesh: undefined };
   #ledger: RevisionLedger | undefined;
   #memory: ReturnType<typeof holderMemory> | undefined;
   #strangers: ReturnType<typeof strangerMemory> | undefined;
@@ -187,6 +205,7 @@ export class MeshVault {
    * connection (#3069), so it is never told to join a mesh.
    */
   offline(): void {
+    this.#offlineAt = this.#started;
     this.#set({ ...INITIAL, phase: "offline" });
   }
 
@@ -241,22 +260,44 @@ export class MeshVault {
   }
 
   async #round(step: (doc: VaultDoc, ctx: VaultContext) => Promise<VaultDoc>, rethrow = false): Promise<void> {
+    this.#started += 1;
+    const round = this.#started;
+    const before = this.#doc;
+    let mesh: string | undefined;
     try {
       const scoped = await this.#context();
-      if (scoped === undefined) return this.#set({ ...INITIAL, phase: "joining" });
+      if (scoped === undefined) return this.#show(round, mesh, { ...INITIAL, phase: "joining" });
       const { ctx, scope } = scoped;
+      mesh = ctx.mesh;
       const vouch = this.#deps.vouch;
       const { member } = scope;
-      const { doc } = await syncVault(
-        await scope.replicas(),
-        async (merged) => {
+      const exchange = async (work: typeof step, replicas: readonly VaultReplica[]): Promise<VaultSync> => {
+        const marks = marksOf(ctx);
+        const act = async (merged: VaultDoc): Promise<VaultDoc> => {
           await vouch?.({ mesh: member.mesh, self: member.self.signPub, records: member.records, doc: merged });
-          return step(merged, ctx);
-        },
-        ctx.mesh,
-      );
-      this.#doc = doc;
-      this.#docMesh = ctx.mesh;
+          return work(merged, marks.ctx);
+        };
+        const outcome = await syncVault(replicas, act, ctx.mesh);
+        if (outcome.stored.length > 0) marks.keep();
+        return outcome;
+      };
+      const first = await exchange(step, await scope.replicas());
+      if (rethrow && first.stored.length === 0) throw new Error("no machine could store the mesh vault right now");
+      // What a lost race brought in is settled at once, so that a key just saved shows. Only among the machines that hold
+      // this round's result: what another one holds, perhaps a removed device's access, is not brought to them. And
+      // without a new generation: one that not every machine has could lock this device out.
+      // The round is stored by now, so whatever stops the exchange does not make it fail: the next round reads the same
+      // copies, does this work and shows the error if there still is one.
+      const second = first.raced ? await exchange(settle, first.stored).catch(() => first) : first;
+      const synced = second.stored.length > 0 ? second : first;
+      // A round of this mesh, perhaps a save, ended while this sync ran: the sync may have read the machines before it,
+      // so it adds to what is held and never takes it back. A save's own result stands as it is.
+      const held = !rethrow && this.#docMesh === mesh && this.#doc !== before ? this.#doc : undefined;
+      const doc = held === undefined ? synced.doc : mergeVaults(held, synced.doc, mesh);
+      if (!this.#outdated(round, mesh)) {
+        this.#doc = doc;
+        this.#docMesh = mesh;
+      }
       if (this.#ledger?.dirty === true) {
         await this.#deps.storage.put(LEDGER, this.#ledger.snapshot());
         this.#ledger.saved();
@@ -264,10 +305,12 @@ export class MeshVault {
       if (this.#memory !== undefined) await this.#deps.storage.put(HOLDERS, this.#memory.snapshot());
       if (this.#strangers !== undefined) await this.#deps.storage.put(STRANGERS, this.#strangers.snapshot());
       if (this.#pins !== undefined) await this.#deps.storage.put(PINS, this.#pins.snapshot());
-      this.#set(await this.#view(doc, ctx));
+      const view = await this.#view(doc, ctx);
+      // Replaced since: the round that did holds this one's document too, and shows it.
+      if (this.#doc === doc) this.#show(round, mesh, view);
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : String(cause);
-      this.#set({ ...this.#snapshot, phase: "failed", message });
+      this.#show(round, mesh, { ...this.#snapshot, phase: "failed", message });
       if (rethrow) throw cause;
     }
   }
@@ -298,6 +341,20 @@ export class MeshVault {
           : { kind: read.kind };
     const keyChangesWaiting = ctx.pins?.pending().size ?? 0;
     return { phase: "ready", soniox, members, protection: ctx.key.protection, keyChangesWaiting };
+  }
+
+  /**
+   * The connection dropped since `round` started, or a later round already showed another mesh. A later round of the
+   * same mesh does not outdate it: a save still shows when a sync that read the machines before it ended first.
+   */
+  #outdated(round: number, mesh: string | undefined): boolean {
+    return round <= this.#offlineAt || (round < this.#shown.round && mesh !== this.#shown.mesh);
+  }
+
+  #show(round: number, mesh: string | undefined, next: MeshVaultSnapshot): void {
+    if (this.#outdated(round, mesh)) return;
+    this.#shown = { round: Math.max(round, this.#shown.round), mesh };
+    this.#set(next);
   }
 
   #set(next: MeshVaultSnapshot): void {

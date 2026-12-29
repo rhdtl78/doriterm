@@ -32,6 +32,7 @@ const setup = (hook: Hook = () => {}) => {
   const script = scriptedDial();
   const time = passingClock();
   const ops = recordedTerminalOps({
+    mayType: async () => true,
     hc: core.hc,
     roots,
     bun: BUN,

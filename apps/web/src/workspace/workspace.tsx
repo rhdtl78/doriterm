@@ -27,6 +27,7 @@ import { TodoProgressContext } from "./todo-progress.ts";
 import { layoutSpaces, spaceOfAddress } from "./model.ts";
 import { SpaceSelectionContext } from "./space-selection.ts";
 import { CountsReadContext } from "../devices/use-machine-counts.ts";
+import { useLateReturns } from "./use-late-returns.ts";
 import { useAttention } from "./use-attention.ts";
 import { LiveTerminalsContext } from "../roster/live-terminals.ts";
 import { LinesContext } from "../roster/line-wait.ts";
@@ -35,6 +36,7 @@ import { useSteady } from "./steady.ts";
 import { useNoticeOpen } from "../push/notice-open.ts";
 import { usePushPresence } from "../push/use-push-presence.ts";
 import { PromptAnswerBanner } from "../push/prompt-answer-banner.tsx";
+import { PersonAsk } from "./person-ask.tsx";
 import { useTabClosing } from "./use-tab-closing.ts";
 import { CATCHER_ATTRIBUTES } from "./use-type-ahead.ts";
 import { useWorkspaceState, useWorkspaceRoute } from "./use-workspace-state.ts";
@@ -109,7 +111,8 @@ function WorkspaceScreen({ connection }: WorkspaceProps) {
   usePushPresence(inView);
   useNoticeOpen(connectionStore.settings.mode === "relay" ? connectionStore.settings.hostId : undefined, opened);
   // What this screen reads for attention: a finish it has looked at reads idle here, and only here (#611).
-  const sessions = useAttention(terminals, layout, narrow ? phoneOpen : null);
+  const sessions = useAttention(terminals, layouts, layout, narrow ? phoneOpen : null);
+  useLateReturns(layouts);
   const spaces = useSteady(useMemo(() => layoutSpaces(layouts, sessions, gitOf), [layouts, sessions, gitOf]));
   const { newTerminal, newTabIn, split, splitBelow, newWaiting } = terminalCommands(workspace, launch, spaces);
   const onSession: SessionVerb = (verb) => {
@@ -271,6 +274,7 @@ function WorkspaceScreen({ connection }: WorkspaceProps) {
                     </SessionContext>
                   </PinContext>
                   <PromptAnswerBanner />
+                  <PersonAsk connection={connection} />
                   <textarea
                     ref={typeAhead.catcher}
                     {...CATCHER_ATTRIBUTES}

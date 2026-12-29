@@ -196,7 +196,7 @@ test("production deploys only from dev, and only a build that passed staging, un
   const { staging, production } = workflow.jobs;
   if (staging === undefined || production === undefined) throw new Error("deploy-web.yml lacks a job");
   // sentry: production waits for the source maps, as it waited for the build's own upload (#3832).
-  expect(production.needs).toEqual(["gate", "check", "build", "sentry", "staging"]);
+  expect(production.needs).toEqual(["gate", "check", "input", "build", "sentry", "staging"]);
   const builds = (toStaging: string, toProduction: string): Value =>
     evaluate(workflow.jobs["build"]?.if ?? "", {
       contexts: { needs: { gate: { outputs: { staging: toStaging, production: toProduction } } } },

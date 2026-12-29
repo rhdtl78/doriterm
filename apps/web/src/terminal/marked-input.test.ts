@@ -897,6 +897,10 @@ for (const machine of [undefined, "b"])
     await it.answer(near, far);
     expect([it.took.slice(before).map((each) => each.split(" ").at(-1)), it.held.held]).toEqual([["\u0003"], false]);
     it.held.send("b");
+    // It waits for the answer behind the Ctrl+C, and 100 ms more (#5328).
+    expect(it.took.at(-1)).toEndWith("\u0003");
+    await it.answer(near, far);
+    jest.advanceTimersByTime(100);
     expect(it.took.at(-1)).toEndWith(" b");
   });
 

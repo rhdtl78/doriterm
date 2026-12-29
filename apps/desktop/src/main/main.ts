@@ -201,7 +201,11 @@ const backgroundFile = (): string => savedFile("run-in-background.json");
 const liveWindow = (): BrowserWindow | undefined =>
   mainWindow !== undefined && !mainWindow.isDestroyed() ? mainWindow : undefined;
 
-const { views: browserViews, agents: paneCdp } = browserPanes(liveWindow);
+const {
+  views: browserViews,
+  agents: paneCdp,
+  turns: handedTurns,
+} = browserPanes(liveWindow, savedFile("handed-pages.json"));
 
 /** The app has one window: brings it back when it exists and creates it, at `path`, only when it does not. */
 
@@ -518,7 +522,7 @@ function ready(): void {
       openSettings();
     };
   }
-  registerBrowserIpc(origin, browserViews, paneCdp);
+  registerBrowserIpc(origin, browserViews, paneCdp, handedTurns);
   registerTelemetryIpc({
     origin,
     client: telemetry,
@@ -625,6 +629,7 @@ function ready(): void {
         (line) => console.log(line),
       ),
     restartLocalHost: () => localHost.stop(),
+    admitThisApp: (digits) => localHost.admitThisApp(digits),
     pairOffer: hostOwner.pairOffer,
     pairedDevices: hostOwner.pairedDevices,
     revokeDevice: hostOwner.revokeDevice,

@@ -237,7 +237,7 @@ describe("J-4: a join withdraws the host's own open mesh offer (#1301)", () => {
       floor: () => undefined,
       log,
     });
-    const offer = await host.pair(false);
+    const offer = await host.pair();
     const asked = host.pending.ask({ ...PENDING, expiresAt: offer.expiresAt });
     const run = attempt(joiner, linkTo(true), { yes: true, offerWithdrawn: () => host.offerWithdrawn() });
     expect(await run.outcome).toBe(`dialed. ${OFFER_WITHDRAWN}`);

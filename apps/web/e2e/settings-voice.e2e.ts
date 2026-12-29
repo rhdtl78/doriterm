@@ -81,6 +81,22 @@ test("finishing a save leaves a reopened Soniox sheet editable with the saved mo
   await expect(key).toHaveValue("");
 });
 
+test("the key sheet asks to revoke the previous key once there is one to replace", async ({ page }) => {
+  await stubSoniox(page, "unused");
+  await openVoice(page);
+  await segment(page, "Soniox").click();
+  await row(page, "API key").click();
+  const sheet = page.getByRole("dialog", { name: "Soniox API key" });
+  const hint = sheet.getByText("Be sure to revoke the previous key with your provider.");
+  await expect(sheet.getByLabel("API key", { exact: true })).toBeVisible();
+  await expect(hint).toHaveCount(0);
+  await sheet.getByRole("button", { name: "Done" }).click();
+  await expect(sheet).toHaveCount(0);
+  await saveKey(page);
+  await row(page, "API key").click();
+  await expect(hint).toBeVisible();
+});
+
 for (const width of [390, 820] as const) {
   test.describe(`${width}`, () => {
     test.use({

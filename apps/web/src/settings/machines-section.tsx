@@ -194,7 +194,7 @@ export function MachinesSection() {
       {/* Accepting the invite can replace the machine list before the dialog reads the join receipt. */}
       {offerConnection !== null && mesh.phase !== "removed" ? (
         <ConnectDeviceSheet
-          tab={mesh.phase === "empty" ? "phone" : "computer"}
+          tab={mesh.phase === "empty" && desktopBridge() === null ? "phone" : "computer"}
           connection={offerConnection}
           onClose={() => setInviter(null)}
         />

@@ -7,6 +7,7 @@ import type { MeshHooks } from "./mesh/host-hooks.ts";
 import type { AgentSkill } from "./skill/skill-host.ts";
 import type { PairingSlotRegistrar } from "./pairing-slots.ts";
 import type { StartTimer } from "./telemetry/daily-active.ts";
+import type { SystemLog } from "./system-log/system-log.ts";
 import type { HostEvents } from "./telemetry/host-events.ts";
 
 /** Set by apps/desktop/scripts/build-host.ts (`bun build --define`) to the version a release builds, prerelease included. */
@@ -30,6 +31,8 @@ export interface HostOptions {
   readonly unsafeListen?: boolean | undefined;
   /** Where the host keys, paired devices and pending pairing live; enables `/v1/e2ee`. */
   readonly stateDir?: string | undefined;
+  /** The operating system's log, which gets an entry of everybody who comes in; none in a test's host. */
+  readonly systemLog?: SystemLog | undefined;
   /** Refuse every X25519 kind: only the hybrid key exchange (contract v1.14) is accepted. */
   readonly requirePq?: boolean | undefined;
   /** A second listener serving only healthz and `/v1/e2ee`; it may bind any address. */

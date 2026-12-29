@@ -45,7 +45,12 @@ export interface LineScan {
   readonly framedAt: number | undefined;
 }
 
-export function scanLines(buffer: Uint8Array, switches: (line: Rpc) => boolean): LineScan {
+/** A line that cannot be read ends the scan (`off`), or, with `skip`, is passed over: a machine's login may greet before its core does. */
+export function scanLines(
+  buffer: Uint8Array,
+  switches: (line: Rpc) => boolean,
+  unread: "off" | "skip" = "off",
+): LineScan {
   let start = 0;
   for (;;) {
     const end = buffer.indexOf(LF, start);
@@ -54,9 +59,9 @@ export function scanLines(buffer: Uint8Array, switches: (line: Rpc) => boolean):
       return { mode: rest.byteLength > MAX_LINE_BYTES ? "off" : "lines", rest, framedAt: undefined };
     }
     const line = rpcOf(buffer.subarray(start, end));
-    if (line === undefined) return { mode: "off", rest: new Uint8Array(0), framedAt: undefined };
+    if (line === undefined && unread === "off") return { mode: "off", rest: new Uint8Array(0), framedAt: undefined };
     start = end + 1;
-    if (switches(line)) return { mode: "frames", rest: new Uint8Array(0), framedAt: start };
+    if (line !== undefined && switches(line)) return { mode: "frames", rest: new Uint8Array(0), framedAt: start };
   }
 }
 

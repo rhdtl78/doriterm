@@ -16,10 +16,12 @@ export { NEXT_STEP } from "./dialect/kinds.ts";
 export type SdkCode =
   // talking to the core and the host
   | "hc_unreachable" // nothing answers on the core's socket
+  | "hc_denied" // this process may not open the core's socket
   | "hc_timeout" // the core gave no reply in time
   | "hc_failed" // the connection closed before a reply
   | "hc_error" // the core failed without naming a kind
   | "host_unreachable" // nothing answers on the host's control socket
+  | "host_denied" // this process may not open the host's control socket
   | "host_timeout"
   | "host_failed"
   | "host_refused" // the host answered with an error
@@ -29,6 +31,7 @@ export type SdkCode =
   | "hc_stream_lost" // the core ended an event stream the consumer had not closed
   | "host_state_corrupt" // a host state file could not be read as what it should hold
   | "socket_unreachable" // nothing listens on a unix socket; the caller names its peer
+  | "socket_denied" // this process may not open a unix socket; the caller names its peer
   | "hc_config" // hc's config.toml could not be read the way hc reads it
   // machines and terminals
   | "machine_unknown"
@@ -36,7 +39,11 @@ export type SdkCode =
   | "still_starting" // the program's first output has not settled; nothing was typed
   | "already_restored" // the program of a stopped session runs again, or another caller starts it
   | "occupant_mismatch" // the terminal no longer holds the occupant a send expected
+  | "conversation_changed" // its agent is in another conversation than a send expected
+  | "conversation_unknown" // a send expected a conversation, and which one it is cannot be known
   | "protected" // a person opened the terminal
+  | "person_only" // a person answers it in the app
+  | "screen_unread" // a terminal could not be looked at before typing; nothing was typed
   | "live" // the terminal still runs where only an ended one will do
   | "too_large" // a result did not fit and was not returned cut
   | "file_unreadable" // a file on this machine exists and cannot be read
@@ -61,7 +68,6 @@ export type SdkCode =
   | "config"
   // the mesh
   | "no_mesh"
-  | "no_host_keys" // the state dir holds no readable host-keys.json, so no link can be built
   | "not_written" // the host did not write the approved change
   | "unreachable" // the core could not log in to the enrollment target
   | "host_unreadable" // the host, here or on the enrollment target, did not tell its mesh state
@@ -77,6 +83,9 @@ const KIND_OF_CODE: Readonly<Record<string, Kind>> = {
   hc_unreachable: "unreachable",
   host_unreachable: "unreachable",
   socket_unreachable: "unreachable",
+  hc_denied: "auth",
+  host_denied: "auth",
+  socket_denied: "auth",
   unavailable: "unreachable",
   hc_stream_lost: "unreachable",
   missing: "not_found",
@@ -99,10 +108,14 @@ const KIND_OF_CODE: Readonly<Record<string, Kind>> = {
   shared_host: "wrong_state",
   already_restored: "wrong_state",
   occupant_mismatch: "wrong_state",
+  conversation_changed: "wrong_state",
+  conversation_unknown: "wrong_state",
   blocked: "wrong_state",
   status_mismatch: "wrong_state",
   finished: "wrong_state",
   not_open: "wrong_state",
+  person_only: "wrong_state",
+  screen_unread: "unreachable",
   not_closed: "outcome_unknown",
   held: "wrong_state",
   unknown_target: "not_found",
@@ -111,7 +124,6 @@ const KIND_OF_CODE: Readonly<Record<string, Kind>> = {
   nothing_to_undo: "wrong_state",
   nothing_to_redo: "wrong_state",
   no_mesh: "wrong_state",
-  no_host_keys: "wrong_state",
   other_mesh: "wrong_state",
   ambiguous: "usage",
   config: "usage",

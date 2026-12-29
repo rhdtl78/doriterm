@@ -1,3 +1,5 @@
+import { CloseCode } from "@doriface/crypto";
+
 /**
  * How many relay upgrades the page opens in any minute, across every dial it makes: fresh connects and session resumes,
  * for every machine it reaches (#2933 review). A web page's dials carry no pass proof, so the relay charges each socket to
@@ -25,6 +27,8 @@ interface Spent {
 /** Whether a machine is the one the workspace shows; a dial that waits hears when that changes. */
 export class DialPlace {
   #inView = true;
+  /** Its dial waits for the page's own limit. */
+  limited = false;
   readonly #listeners = new Set<() => void>();
 
   get inView(): boolean {
@@ -41,6 +45,12 @@ export class DialPlace {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
   }
+}
+
+/** A connect ran out of time while its dial waited for the page's own limit: the host was not even asked. */
+export class DialLimitError extends Error {
+  override readonly name = "DialLimitError";
+  readonly code = CloseCode.RateLimited;
 }
 
 /** Where a dial goes, and for which machine. */
@@ -86,10 +96,13 @@ export class DialBudget {
    * wait for the first dial that opens ({@link watch}) or for their turn ({@link UNREACHED_TURN_MS}).
    */
   async acquire(cost: number, signal?: AbortSignal, to?: DialTarget): Promise<void> {
+    const place = to?.place;
     for (let wait = this.#waitFor(cost, to); wait > 0; wait = this.#waitFor(cost, to)) {
+      if (place !== undefined) place.limited = this.waitMs(cost) > 0;
       // oxlint-disable-next-line no-await-in-loop -- the budget is asked again once the wait is over
-      await this.#sleep(wait, signal, to?.place);
+      await this.#sleep(wait, signal, place);
     }
+    if (place !== undefined) place.limited = false;
     signal?.throwIfAborted();
     this.#spent.push({ at: this.#now(), cost });
     if (to?.place?.inView === false && this.#unreached.has(to.relayUrl)) this.#unreached.set(to.relayUrl, this.#now());

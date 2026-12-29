@@ -4,7 +4,10 @@ import type { Remote } from "../src/bunshin/remote.ts";
 import { terminalTools } from "../src/bunshin/terminal-tools.ts";
 import { hcClient } from "../src/hc/client.ts";
 import { setting, type HcOptions } from "../src/hc-socket.ts";
+import { hasCode } from "../src/errors.ts";
+import { rawOf, text } from "../src/json.ts";
 import type { Rpc } from "../src/rpc.ts";
+import { lookBeforeTyping, refuseForPerson } from "../src/type-guard.ts";
 import type { Clock } from "./clock.ts";
 import { DOCTOR_OP, machineDoctor } from "./doctor-host.ts";
 import { waitingForSlots } from "./exec-slots.ts";
@@ -40,7 +43,7 @@ export const localSocket = (env: LocalCore["env"]): HcOptions => {
 // The four terminal ops run as pty recordings, so a handle's bytes, cursors and exit outlive the
 // call that started it; a handle that is no recording (the person's own terminal) keeps the guarded
 // hc path of terminalTools.
-const terminalsOf = (core: LocalCore, remote: Remote): TerminalCalls => {
+const terminalsOf = (core: LocalCore, rpc: Rpc, remote: Remote): TerminalCalls => {
   const roots = resolveRoots(core.env);
   const { clock, bun, main } = core.recorder;
   return recordedTerminalOps({
@@ -50,6 +53,18 @@ const terminalsOf = (core: LocalCore, remote: Remote): TerminalCalls => {
     main,
     clock,
     dial: recorderDial(roots, clock),
+    mayType: async (session, went) => {
+      const state = await rpc("terminal.get", { terminal: session }).then(
+        (terminal) => text(rawOf(terminal), "state"),
+        (error: unknown) => {
+          if (hasCode(error, "not_found")) return undefined;
+          throw error;
+        },
+      );
+      if (state !== "live") return false;
+      await refuseForPerson(rpc, session, undefined, went);
+      return true;
+    },
     fallback: terminalTools(remote, core.now, (_op, work) => work()).tools,
   });
 };
@@ -58,15 +73,16 @@ export const localHandlers = (core: LocalCore): Handlers => {
   let local: { readonly rpc: Rpc; readonly remote: Remote; readonly terminals: TerminalCalls };
   const ready = () => {
     if (local === undefined) {
-      const rpc = core.rpcOf(localSocket(core.env));
+      const rpc = lookBeforeTyping(core.rpcOf(localSocket(core.env)));
       const hc = hcClient(rpc);
       const remote: Remote = {
         hc,
         on: undefined,
         alias: "local",
+        schedule: core.recorder.clock.after,
         policy: () => policyStore(hc, undefined).get(),
       };
-      local = { rpc, remote, terminals: terminalsOf(core, remote) };
+      local = { rpc, remote, terminals: terminalsOf(core, rpc, remote) };
     }
     return local;
   };
@@ -76,13 +92,7 @@ export const localHandlers = (core: LocalCore): Handlers => {
       (args) => {
         const { rpc, remote, terminals } = ready();
         const hc = hcClient(waitingForSlots(rpc, core.recorder.clock));
-        return invokeCall(
-          { ...remote, hc, schedule: core.recorder.clock.after },
-          name,
-          args,
-          terminals,
-          core.now,
-        );
+        return invokeCall({ ...remote, hc }, name, args, terminals, core.now);
       },
     ]),
     [DOCTOR_OP, () => machineDoctor(core.env, ready().remote.hc)],

@@ -41,6 +41,32 @@ const folder = (): string => {
   bases.push(dir);
   return dir;
 };
+/** The host's program from source, which carries the question on Windows. */
+const PROGRAM = { file: process.execPath, args: [join(import.meta.dir, "..", "..", "host", "src", "cli.ts")] };
+
+test.each(["linux", "win32"] as const)(
+  "on %s the digits of a join are shown, and the join goes on",
+  async (platform) => {
+    const dir = folder();
+    const host = listenControl(dir, async (_request, _closed, confirm) => ({ confirmed: await confirm("123 456") }));
+    const shown: string[] = [];
+    const request = { op: "mesh-join", target: "a-link", yes: true };
+    const show = (digits: string): void => void shown.push(digits);
+    try {
+      expect(await requestRunningHost(dir, { ...request, ask: true }, PROGRAM, undefined, platform, show)).toEqual({
+        kind: "ok",
+        result: { confirmed: true },
+      });
+      expect(await requestRunningHost(dir, request, PROGRAM, undefined, platform)).toMatchObject({
+        result: { confirmed: false },
+      });
+      expect(shown).toEqual(["123 456"]);
+    } finally {
+      host.stop();
+    }
+  },
+);
+
 /** A stand-in for the program: `body` runs with the request line and the arguments it was given. */
 const standIn = (dir: string, body: string) => {
   const file = join(dir, "stand-in.ts");

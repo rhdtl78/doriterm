@@ -1,4 +1,4 @@
-import { CloseCode, encodeResumeRequest, resumeKeys } from "@doriface/crypto";
+import { base64urlEncode, CloseCode, encodeResumeRequest, resumeKeys } from "@doriface/crypto";
 import { memoryLinkPair } from "@doriface/crypto/testing";
 import { afterEach, describe, expect, test } from "bun:test";
 import type { E2eeTransport } from "./accept.ts";
@@ -44,6 +44,23 @@ describe("an hc session whose link drops", () => {
       expect(h.logs).toContain("session resumed on a new link");
     },
   );
+
+  test("is taken up again only by a device that is still paired, and nothing it typed meanwhile goes on", async () => {
+    const h = host();
+    const { client, clientEnd, hostEnd, received } = await h.connect();
+    clientEnd.end(dropped());
+    hostEnd.end(dropped());
+    await flush();
+    client.send(typed("two\n"));
+    // As `devices revoke` does from another process: the host has not looked since.
+    expect(h.devices.revoke(base64urlEncode(h.device.publicKey))).toHaveLength(1);
+    const again = h.redial();
+    await expect(client.resume(again.clientEnd)).rejects.toThrow();
+    await again.served;
+    await flush();
+    expect(texts(received)).toEqual([]);
+    expect(h.logs).not.toContain("session resumed on a new link");
+  });
 
   test("keeps its hc connect when the link drops under a write, and the resume brings that output once", async () => {
     const h = host();

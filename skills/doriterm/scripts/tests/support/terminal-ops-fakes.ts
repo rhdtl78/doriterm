@@ -1,3 +1,4 @@
+import { mock } from "bun:test";
 import { join } from "node:path";
 import type { Clock } from "../../endpoint/clock.ts";
 import { viewOf } from "../../endpoint/pty/buffer.ts";
@@ -5,7 +6,8 @@ import type { TerminalLifecycle } from "../../endpoint/pty/lifecycle.ts";
 import type { Roots } from "../../endpoint/pty/paths.ts";
 import type { PtyRequest } from "../../endpoint/pty/protocol.ts";
 import { writeFinalSnapshot } from "../../endpoint/pty/snapshot.ts";
-import type { TerminalOps } from "../../endpoint/terminal-ops.ts";
+import { recordedTerminalOps, type TerminalOps } from "../../endpoint/terminal-ops.ts";
+import { TerminalInvokeError } from "../../endpoint/pty/frame.ts";
 import type { Dial } from "../../endpoint/terminal-ops-reply.ts";
 import { coreError } from "../../src/errors.ts";
 import { hcClient } from "../../src/hc/client.ts";
@@ -142,3 +144,32 @@ export const frameReply = (session: string, output: string, more: Raw = {}): Raw
     ...more,
   },
 });
+
+/** The four operations on scripted recorders, with everything they reach. */
+export const recordedRig = () => {
+  const roots = freshRoots();
+  const script = scriptedDial();
+  const fallback = fallbackOps();
+  const mayType = mock(async (_session: string, _went?: string) => true);
+  const ops = recordedTerminalOps({
+    mayType,
+    hc: fakeCore().hc,
+    roots,
+    bun: BUN,
+    main: MAIN,
+    clock: passingClock().clock,
+    dial: script.dial,
+    fallback: fallback.ops,
+  });
+  return { roots, script, fallback, ops, mayType };
+};
+
+export const invokeFailure = async (work: Promise<unknown>): Promise<TerminalInvokeError> => {
+  try {
+    await work;
+  } catch (error) {
+    if (error instanceof TerminalInvokeError) return error;
+    throw error;
+  }
+  throw new Error("the operation did not fail");
+};

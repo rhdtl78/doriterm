@@ -8,7 +8,7 @@ On that machine: `command -v omo`, or `~/.omo/binary-runtime` exists. `dt.machin
 
 ## What works without omo
 
-Everything else in this skill: terminals (`run`, `spawn`, `send`, `read`, `wait`), `exec`, files, git, fan-out over machines, the window and its undo, the mesh, browser and GUI work. A terminal agent of any kind that reports `blocked` is listed by `dt.agents.waiting()` and answered by typing.
+Everything else in this skill: terminals (`run`, `spawn`, `send`, `read`, `wait`), `exec`, files, git, fan-out over machines, the window and its undo, the mesh, browser and GUI work. A terminal agent of any kind that reports `blocked` is listed by `dt.agents.waiting()`, and `dt.agents.answer()` types the answer to a question of Claude Code or Codex, read from the screen. A person answers every other one in the app: another agent's question, a permission question, a sign-in.
 
 ## Where omo is needed, and why
 

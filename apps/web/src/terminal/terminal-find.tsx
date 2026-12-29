@@ -3,6 +3,7 @@ import type { WTerm } from "@wterm/react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { findMatches, type FindMatch, MatchCache, matchAtOrBefore, stepMatch } from "./find.ts";
 import type { CellSource } from "./links.ts";
+import { shownCellWidth } from "./pty-fit-scale.ts";
 import { scrollTopAtRow, type ScrollBox } from "./scrollbar.ts";
 import { scrollViewTo } from "./terminal-scroll-store.ts";
 import { type TerminalScroll, useScrollState } from "./terminal-scroll.tsx";
@@ -31,7 +32,7 @@ interface Mark {
 function marksOf(wt: WTerm, matches: readonly FindMatch[], current: number | null, box: ScrollBox): Mark[] {
   const grid = wt.element.querySelector<HTMLElement>(".term-row:not(.term-scrollback-row)");
   const wrapper = wt.element.parentElement;
-  const cell = parseFloat(getComputedStyle(wt.element).getPropertyValue("--term-cell-width")) || 0;
+  const cell = shownCellWidth(wt.element) || 0;
   if (grid === null || wrapper === null || cell <= 0) return [];
   const rows = grid.getBoundingClientRect();
   const origin = wrapper.getBoundingClientRect();

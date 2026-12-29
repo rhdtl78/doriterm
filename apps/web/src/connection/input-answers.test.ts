@@ -36,7 +36,7 @@ function rig() {
     questions,
     news,
     moved,
-    key: (nth: number) => answers.wrote(nth, { kind: "key", last: nth, late: () => undefined }),
+    key: (nth: number) => answers.wrote(nth, { kind: "key", large: false, last: nth, late: () => undefined }),
     answer: async (nth = questions.length - 1) => {
       questions[nth]?.resolve(null);
       await settled();

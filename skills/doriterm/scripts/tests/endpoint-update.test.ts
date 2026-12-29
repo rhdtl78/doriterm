@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { cpSync, existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { RESTART_EXIT_CODE, WIRE_VERSION } from "../src/bunshin/wire.ts";
+import { RESTART_DELAY_MS, RESTART_EXIT_CODE, WIRE_VERSION } from "../src/bunshin/wire.ts";
 import { callWorker } from "../endpoint/call.ts";
 import type { Handlers } from "../endpoint/handlers.ts";
 import { endpointPaths, type EndpointPaths } from "../endpoint/paths.ts";
@@ -122,6 +122,30 @@ describe("the worker moves to a newer tree only when idle", () => {
       rig.worker.stop(0);
     }
   });
+
+  test.each(["the idle tick", "a restart the older client asks for at once"])(
+    "a tree of generation 1 is not run after %s",
+    async (how) => {
+      const rig = await boot(table({}), (paths) => install(paths, OWN));
+      try {
+        install(rig.paths, "old", true, 1);
+        if (how === "the idle tick") {
+          rig.time.advance(IDLE_CHECK_MS);
+          expect(await rig.ask(ping)).toMatchObject({ ok: true, kind: "ping" });
+          expect(rig.left).toEqual([]);
+        } else {
+          expect(await rig.ask(invokeRequest({ op: "agent.restart", args: {} }))).toMatchObject({
+            ok: true,
+          });
+          rig.time.advance(RESTART_DELAY_MS);
+          expect(await rig.gone).toBe(RESTART_EXIT_CODE);
+        }
+        expect(readFileSync(join(rig.paths.endpoint, "current"), "utf8")).toBe(`${OWN}\n`);
+      } finally {
+        rig.worker.stop(0);
+      }
+    },
+  );
 
   test("a current naming a folder that does not exist, or the worker's own tree, is ignored", async () => {
     const rig = await boot(table({}));

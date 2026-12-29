@@ -40,7 +40,8 @@ export interface HostOwner {
   pairedDevices(): Promise<PairedDevicesAnswer>;
   revokeDevice(id: string): Promise<RevokeDeviceAnswer>;
   mcp(request: McpRequest): Promise<McpAnswer>;
-  meshJoin(link: string, name: string | undefined): Promise<MeshJoinAnswer>;
+  /** `show` hears the six digits the person types on the inviting computer, when it asks for them. */
+  meshJoin(link: string, name: string | undefined, show?: (digits: string) => void): Promise<MeshJoinAnswer>;
   meshRevoke(member: string, expect: readonly string[] | undefined): Promise<MeshRevokeAnswer>;
 }
 
@@ -182,14 +183,17 @@ async function runOwnerOp<T>(
     /** The answer without a host, where starting one could only refuse; undefined starts it. */
     readonly withoutHost?: (stateDir: string) => T | undefined;
     readonly onStartFailed?: (details: string) => T;
+    readonly show?: ((digits: string) => void) | undefined;
   },
 ): Promise<T> {
   const running = target.runningEndpoint();
   if (running !== undefined) return op.viaEndpoint(running);
 
   const dir = target.stateDir();
+  const ask = (stateDir: string): Promise<RunningHostReply> =>
+    requestRunningHost(stateDir, op.control, target.command, op.timeoutMs, undefined, op.show);
   if (dir !== undefined) {
-    const reply = await requestRunningHost(dir, op.control, target.command, op.timeoutMs);
+    const reply = await ask(dir);
     if (reply.kind !== "no-host") {
       return mapControlReply(reply, op.parseControl, op.onUnavailable, op.tooOldMessage);
     }
@@ -202,7 +206,7 @@ async function runOwnerOp<T>(
     endpoint = await (op.start?.() ?? target.startWithoutOffer());
   } catch (error) {
     if (error instanceof LocalHostStartError && error.failure.code === "already-running" && dir !== undefined) {
-      const retry = await requestRunningHost(dir, op.control, target.command, op.timeoutMs);
+      const retry = await ask(dir);
       if (retry.kind !== "no-host") {
         return mapControlReply(retry, op.parseControl, op.onUnavailable, op.tooOldMessage);
       }
@@ -244,9 +248,11 @@ export function createHostOwner(target: HostOwnerTarget, installCore?: () => Pro
         onUnavailable: unavailable,
         tooOldMessage,
       });
-      // An assistant pairs for MCP only: an older host's offer, which does not say so, is not shown.
-      const ordinary = request === "open-agent" && answer.state === "pending" && answer.offer.mcp === undefined;
-      return ordinary ? unavailable(tooOldMessage) : answer;
+      if (answer.state !== "pending") return answer;
+      // Whoever uses an invite is asked for the six digits, and an assistant pairs for MCP only: an older host's offer, which
+      // does not say so, is not shown.
+      const { asks, mcp } = answer.offer;
+      return asks && (request !== "open-agent" || mcp !== undefined) ? answer : unavailable(tooOldMessage);
     },
     pairedDevices: () =>
       runOwnerOp(target, {
@@ -274,7 +280,7 @@ export function createHostOwner(target: HostOwnerTarget, installCore?: () => Pro
         onUnavailable: unavailable,
         tooOldMessage: "This computer's doriface-host service is too old to manage MCP clients; update and restart it.",
       }),
-    meshJoin: (link, name) =>
+    meshJoin: (link, name, show) =>
       runOwnerOp(target, {
         control: {
           op: "mesh-join",
@@ -283,10 +289,12 @@ export function createHostOwner(target: HostOwnerTarget, installCore?: () => Pro
           name,
           relay: undefined,
           yes: true,
+          ask: show !== undefined,
         },
+        show,
         timeoutMs: MESH_JOIN_TIMEOUT_MS,
         start: startInstalling,
-        viaEndpoint: (endpoint) => requestMeshJoin(endpoint, link, name),
+        viaEndpoint: (endpoint) => requestMeshJoin(endpoint, link, name, undefined, show),
         parseControl: parseMeshJoin,
         onUnavailable: meshJoinFailed,
         tooOldMessage: "This computer's doriface-host service is too old to join a mesh; update and restart it.",

@@ -5,7 +5,7 @@ import { expect, type Locator, type Page, type WebSocketRoute } from "@playwrigh
 import { FAKE_RELAY } from "./capture-relay.ts";
 import { pressNewTab } from "./fixtures.ts";
 import { fakeSoftKeyboard, key } from "./phone-key-bar.ts";
-import { dialAsPage, routeRelaySockets } from "./relay-route.ts";
+import { dialAsPage, type RelayObserver, routeRelaySockets } from "./relay-route.ts";
 
 /** A real doriface-host and hc core behind the private relay under wrangler dev (web-relay-host.ts). */
 export interface RelayHost {
@@ -15,16 +15,18 @@ export interface RelayHost {
   readonly stop: () => Promise<void>;
 }
 
-const HELPER = join(import.meta.dirname, "..", "..", "..", "tests", "relay", "support", "web-relay-host.ts");
+const REPO = join(import.meta.dirname, "..", "..", "..");
 
 /**
  * Starts web-relay-host.ts and waits for its `READY {relayUrl}` line, as terminal-links-relay.e2e.ts does. It needs a
- * relay checkout (DORIFACE_RELAY_DIR): call it only from a spec skipped without one.
+ * relay checkout (DORIFACE_RELAY_DIR): call it only from a spec skipped without one. The host is the one of the checkout
+ * `repo`, this one's unless told otherwise.
  */
-export async function startRelayHost(): Promise<RelayHost> {
+export async function startRelayHost(repo = REPO): Promise<RelayHost> {
   // Playwright sets FORCE_COLOR for its workers; wrangler would colour the line the helper waits for.
   const { FORCE_COLOR: _colour, ...inherited } = process.env;
-  const helper = spawn("bun", [HELPER], { stdio: ["pipe", "pipe", "inherit"], env: { ...inherited, NO_COLOR: "1" } });
+  const program = join(repo, "tests", "relay", "support", "web-relay-host.ts");
+  const helper = spawn("bun", [program], { stdio: ["pipe", "pipe", "inherit"], env: { ...inherited, NO_COLOR: "1" } });
   if (helper.stdout === null) throw new Error("relay-host has no stdout");
   const reader = createInterface({ input: helper.stdout })[Symbol.asyncIterator]();
   /** The next line the helper prints that starts with `prefix`, without the prefix; other lines are skipped. */
@@ -185,17 +187,20 @@ export async function pairAndOpenTerminal(
     rttMs = 0,
     jitterMs = 0,
     link,
+    observer,
   }: {
     readonly phone: boolean;
     readonly rttMs?: number;
     readonly jitterMs?: number;
     readonly link?: RelayLink;
+    /** Sees and stops the page's sockets (relay-line.ts) in place of a delay. */
+    readonly observer?: RelayObserver;
   },
 ): Promise<Locator> {
   if (phone) await fakeSoftKeyboard(page);
   // Pairing dials the link's relay; the workspace then dials the production one, as every release build does (#452).
-  await routeRelaySockets(page, host.relayUrl);
-  await delayRelaySockets(page, host, { rttMs, jitterMs, link });
+  await routeRelaySockets(page, host.relayUrl, undefined, undefined, observer);
+  if (observer === undefined) await delayRelaySockets(page, host, { rttMs, jitterMs, link });
   await page.goto(`/pair${await host.pairingFragment()}`);
   await page.getByRole("button", { name: "They match" }).click({ timeout: 30_000 });
   await expect(page.getByText("This device now reaches the host through the relay")).toBeVisible({ timeout: 60_000 });

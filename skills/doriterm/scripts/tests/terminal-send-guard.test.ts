@@ -110,6 +110,25 @@ describe("a keyed send", () => {
     expect(retry).toMatchObject({ started: true, duplicate: false });
   });
 
+  test.each(["hc_unreachable", "hc_denied"] as const)(
+    "a send that never reached the core (%s) leaves its key free for the retry",
+    async (code) => {
+      const core = lanes();
+      let away = true;
+      const rpc: Rpc = async (method, params) => {
+        if (method === "terminal.send" && away) throw new DoritermError(code, "not sent", "again");
+        return core.rpc(method, params);
+      };
+      const term = terminalHandle(rpc, "build/t7");
+
+      expect(hasCode(await failureOf(term.send("do T-7", { key: "T-7.1" })), code)).toBe(true);
+      away = false;
+
+      expect(await term.send("do T-7", { key: "T-7.1" })).toMatchObject({ duplicate: false });
+      expect(sends(core)).toHaveLength(1);
+    },
+  );
+
   test("a send with an argument the core does not take leaves its key free for the corrected one", async () => {
     const core = lanes();
     let refusals = 1;

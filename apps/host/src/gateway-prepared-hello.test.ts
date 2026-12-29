@@ -63,7 +63,13 @@ function rig(
     };
   };
   const audit = { append: (record: AuditRecord) => void records.push(record) };
-  const setup = gatewayOn(founder, member, { dir, openPipe, preparedHello, audit, round });
+  const place = { platform: process.platform, home: dir, cwd: dir };
+  const memberRules = {
+    own: { dirs: [join(dir, "state")], place },
+    asksPerson: async () => false,
+    press: async () => {},
+  };
+  const setup = gatewayOn(founder, member, { dir, openPipe, preparedHello, audit, round, memberRules });
   const phone = generateX25519();
   setup.devices.add(phone.publicKey, "phone");
   const answers = spyOn(preparedHello, "answer");
@@ -105,6 +111,38 @@ describe("a session opened with a first message the host has answered itself (#1
     expect(received.split("\n")[0]).toBe(answerOf("1").trim());
     expect(received).toContain('"reason":"late_input"');
     expect(received.match(/"version"/g)).toHaveLength(1);
+  });
+
+  test.each([
+    ["answered by the host ahead of the core", answerOf("1"), 1],
+    ["that waits for the core", "", 0],
+  ])(
+    "on a machine's session %s, a file command for this host's own state reaches no core",
+    async (_, prepared, early) => {
+      const { answered, core, asMember } = rig(prepared, answerOf("1"));
+      const machines = await asMember();
+      await settle();
+      expect(answered()).toBe(1);
+      expect(machines.received.length).toBeGreaterThanOrEqual(early);
+      machines.client.send(rpcFrame(1, "file.read", { path: join(dir, "state", "host-keys.json") }));
+      await settle();
+      expect(core.join("")).toBe(CLIENT);
+      expect(decoder.decode(Buffer.concat(machines.received))).toContain("that path is the host's private state");
+      const notes = rpcFrame(2, "file.read", { path: join(dir, "notes.txt") });
+      machines.client.send(notes);
+      await settle();
+      expect(core.join("")).toBe(CLIENT + latin1(notes));
+    },
+  );
+
+  test("the owner's own device reads this host's state as the owner may", async () => {
+    const { core, asPhone } = rig(answerOf("1"), answerOf("1"));
+    const { client } = await asPhone();
+    await settle();
+    const own = rpcFrame(1, "file.read", { path: join(dir, "state", "host-keys.json") });
+    client.send(own);
+    await settle();
+    expect(core.join("")).toBe(CLIENT + latin1(own));
   });
 
   test("a call dropped because the core changed reached neither the core nor the log of calls", async () => {

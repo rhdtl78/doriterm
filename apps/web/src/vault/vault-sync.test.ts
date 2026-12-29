@@ -1,6 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { HcRpcError, type JsonValue, parseJson } from "@doriface/protocol";
-import { EMPTY_VAULT, maintain, mergeVaults, parseVaultDoc, type VaultDoc } from "@doriface/vault";
+import {
+  EMPTY_VAULT,
+  maintain,
+  mergeVaults,
+  parseVaultDoc,
+  readEntry,
+  type VaultDoc,
+  writeEntry,
+} from "@doriface/vault";
 import { contextOf, MESH, testDevice, type TestDevice } from "../../../../packages/vault/src/testing.ts";
 import { syncVault, type VaultReplica } from "./vault-sync.ts";
 
@@ -35,6 +43,16 @@ function replica(on: string | null, held: Held, options: { conflictOnce?: () => 
   return self;
 }
 
+/** The same machine, refusing a write over a version that moved the way a core does. */
+const racing = (machine: VaultReplica): VaultReplica => ({
+  ...machine,
+  set: async (value, version) => {
+    if ((await machine.get()).version !== version)
+      throw new HcRpcError({ code: -32000, message: "version moved", data: { kind: "conflict" } });
+    return machine.set(value, version);
+  },
+});
+
 const asJson = (doc: VaultDoc): JsonValue => parseJson(JSON.stringify(doc));
 const announcers = (doc: VaultDoc): string[] => Object.keys(doc.devices).toSorted();
 
@@ -50,7 +68,56 @@ async function members(
   return { devices, announce: (doc, at) => maintain(doc, ctx(at)) };
 }
 
+describe("two first rounds at the same time, each saving a key under its own name", () => {
+  for (const who of ["one device", "two devices of one mesh"] as const)
+    test(`end in one vault that holds both, ${who}`, async () => {
+      for (let attempt = 0; attempt < Number(process.env["VAULT_TRIES"] ?? 6); attempt += 1) {
+        /* oxlint-disable no-await-in-loop -- each attempt draws new record ids */
+        const [first, other] = [await testDevice(), await testDevice()];
+        const second = who === "one device" ? { ...first, ledger: other.ledger } : other;
+        const all = [first, second];
+        const machine = replica(null, { value: null, version: 0 });
+        const read = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+        const both = Promise.all(read.map(({ promise }) => promise));
+        const saving = (at: number) => {
+          const ctx = contextOf(all[at] ?? first, all);
+          return syncVault(
+            [racing(machine)],
+            async (doc) => {
+              const started = await maintain(doc, ctx);
+              read[at]?.resolve();
+              await both;
+              return writeEntry(started, ctx, `key-${String(at)}`, { $default: { type: "secret", value: String(at) } });
+            },
+            MESH,
+          );
+        };
+        await Promise.all([saving(0), saving(1)]);
+        for (const device of [...all, ...all, ...all])
+          await syncVault([racing(machine)], (doc) => maintain(doc, contextOf(device, all)), MESH);
+        const doc = parseVaultDoc((await machine.get()).value);
+        expect(Object.keys(doc.tiers)).toHaveLength(1);
+        for (const device of all)
+          for (const at of [0, 1])
+            expect((await readEntry(doc, contextOf(device, all), `key-${String(at)}`)).kind).toBe("open");
+        /* oxlint-enable no-await-in-loop */
+      }
+    });
+});
+
 describe("syncVault", () => {
+  test("names the machines that hold the result, without one that cannot be read or takes no write", async () => {
+    const { announce } = await members(1);
+    const here = replica(null, { value: null, version: 0 });
+    const away = replica("other", { value: null, version: 0 }, { down: true });
+    const shut: VaultReplica = {
+      ...replica("third", { value: null, version: 0 }),
+      set: () => Promise.reject(new Error("connection closed")),
+    };
+    const { stored } = await syncVault([away, here, shut], (doc) => announce(doc, 0), MESH);
+    expect(stored).toEqual([here]);
+  });
+
   test("merges every reachable copy, applies the step once, and writes the result where it differs", async () => {
     const { devices, announce } = await members(2);
     const a = replica(null, { value: asJson(await announce(EMPTY_VAULT, 0)), version: 3 });

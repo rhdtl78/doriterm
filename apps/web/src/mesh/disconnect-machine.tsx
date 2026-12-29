@@ -60,7 +60,8 @@ export interface DisconnectMachineDialogProps {
  * the default, and Disconnect writes exactly that plan. A refusal stays in the question, in the host's words.
  */
 export function DisconnectMachineDialog({ name, member, revoke, onClose, onDone }: DisconnectMachineDialogProps) {
-  // A row passes its member whether or not it is asked about: a closed question asks the host nothing.
+  // A row passes its member whether or not it is asked about: only an open question asks the host, and every time it opens,
+  // as who leaves with the machine may have changed.
   const ref = name === null ? null : (member ?? name);
   const [step, setStep] = useState<Step>({ kind: "previewing" });
   const connection = useConnection();

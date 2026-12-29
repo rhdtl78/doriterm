@@ -190,7 +190,7 @@ describe("Settings owner surfaces against an already-running doriface-host servi
     }
   });
 
-  test("an older service host whose offer is not for MCP only shows no invite for an assistant, and still pairs a phone", async () => {
+  test("an older service host, whose offer does not say that it asks, shows no invite for an assistant or a phone", async () => {
     const stateDir = makeStateDir("dh-agent-old-");
     const offer = {
       code: "AB3K9XQZ",
@@ -209,9 +209,10 @@ describe("Settings owner surfaces against an already-running doriface-host servi
       command: { file: "never-started", args: [] },
       stateDir: () => stateDir,
     });
-    const refused = await owner.pairOffer("open-agent");
-    expect(refused).toMatchObject({ state: "unavailable", reason: expect.stringContaining("too old") });
-    expect(await owner.pairOffer("open")).toEqual({ state: "pending", offer });
+    const tooOld = { state: "unavailable", reason: expect.stringContaining("too old") };
+    expect(await owner.pairOffer("open-agent")).toMatchObject(tooOld);
+    expect(await owner.pairOffer("open")).toMatchObject(tooOld);
+    expect(await owner.pairOffer("state")).toMatchObject(tooOld);
   });
 
   test("a stale host.sock falls through cleanly to starting the bundled host", async () => {

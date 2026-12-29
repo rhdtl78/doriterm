@@ -1,0 +1,21 @@
+{
+  "from": "packages/protocol/src/person-asked.ts",
+  "files": {
+    "__generated__/hc-api.ts": "dbe53cee56de242af0e0402c752d4b140426caab5226f7843e0e12667cf407d6",
+    "approval-claude-ask.ts": "01c56c9500d465633db4ec16f76ed5258d809b2661348519af58bbff29750aec",
+    "approval-claude-plan.ts": "ea1bab26b70baf3e0ad250785fc7284929bc12a47de435feded368908499cd46",
+    "approval-claude-question.ts": "791bea4401047fefb241f6741805397a788d6b6222462cd3fe1c2e174ef10810",
+    "approval-claude-rows.ts": "41d817f5b9a61abafe55c301e13cef4501ba35281da3c0ca52d1fcdc97a29917",
+    "approval-claude.ts": "096a677e0c270dca3a0b2ee815de52e5c13ecf125f75068b114376b2c92e93cc",
+    "approval-codex-titles.ts": "063fd7ac9600379fd142806ae8f58217cf6962b9d25049332daa66e285f9d346",
+    "approval-codex.ts": "426b2f9c6fdf8d74b7a082d15b74715618e4f95c93e79b7e74e8ad7910f37e60",
+    "approval-live.ts": "621cf9b2b3416b32a6add5b25e5cfac8262024053ceb852ed9a1816626f28e77",
+    "approval-prompt.ts": "8fdbafd39d59cfa9c22fcb563c08c300345e23659e349a8436f54debd925bd42",
+    "approval-rows.ts": "5b4c3c19a35078f008404420187748a0a007b77865f0d0f2b835cd36c3d482de",
+    "approval-screen.ts": "0d2419a8322f4e27ff50eb4de97ce74a3707928fffcd918a40d32b91add7e0fa",
+    "approval-sign-in.ts": "cf42f4058197b45093ac1b4b5a5c88e3ec01084d45d58252af3797006b032f74",
+    "index.ts": "a78864bf23f63fdea1d0e0d49106dafc19ef5496715ad3fd9c90344c37bbeca3",
+    "json.ts": "b6e2af9b8f63e8721a2d18d249f49fb06da0ad0075675ae3ae27524bf43cd1e5",
+    "person-asked.ts": "224a282911958b1e4b4cf7bed6526bac656955e4e66e370a2840f08b7b42dc0a"
+  }
+}

@@ -85,6 +85,11 @@ describe("Join this computer (#3416)", () => {
     );
   });
 
+  test("while the inviting computer asks for them, this one shows its six digits", () => {
+    expect(view({ step: "joining", digits: "123 456" })).toContain("123 456");
+    expect(view({ step: "joining" })).not.toContain("Digits of this computer");
+  });
+
   test("a multi-line error with a colon and no leave shows no copy button", () => {
     const html = view({
       step: "done",

@@ -3,7 +3,14 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { HostSize } from "./host-size.ts";
-import { applyPtyFitScale, clearPtyFitScale, computePtyFitScale, usePtyFitScale } from "./pty-fit-scale.ts";
+import {
+  applyPtyFitScale,
+  clearPtyFitScale,
+  computePtyFitScale,
+  ptyFitScaleOf,
+  shownCellWidth,
+  usePtyFitScale,
+} from "./pty-fit-scale.ts";
 
 interface MockTerminalHarness {
   readonly wt: WTerm;
@@ -12,6 +19,8 @@ interface MockTerminalHarness {
   readonly ops: string[];
   readonly styles: { width: string; transformOrigin: string; transform: string; marginBottom: string };
   readonly dataset: Record<string, string | undefined>;
+  /** Each scale wterm was told, with how many DOM writes had been made by then. */
+  readonly told: { readonly scale: number; readonly writes: number }[];
   setRectWidth: (width: number) => void;
   setCols: (cols: number) => void;
   setOffsetHeight: (height: number) => void;
@@ -103,8 +112,12 @@ function createMockTerminal(initial: {
     },
   } as unknown as HTMLElement;
 
+  const told: { scale: number; writes: number }[] = [];
   const wt = {
     element,
+    setFitScale(scale: number) {
+      told.push({ scale, writes: ops.filter(isWriteOp).length });
+    },
     get cols() {
       return cols;
     },
@@ -121,6 +134,7 @@ function createMockTerminal(initial: {
     ops,
     styles,
     dataset: rawDataset,
+    told,
     setRectWidth(width: number) {
       rectWidth = width;
     },
@@ -249,6 +263,24 @@ describe("applyPtyFitScale and clearPtyFitScale idempotency (#3406)", () => {
     harness.ops.length = 0;
     applyPtyFitScale(harness.wt);
     expect(harness.ops.filter(isWriteOp)).toEqual([]);
+  });
+
+  test("wterm is told the scale before the grid is written, and 1 before it is cleared (#5564)", () => {
+    stubComputedStyle();
+    const harness = createMockTerminal({ width: 360, cols: 120, charWidth: 10, dpr: 3, offsetHeight: 400 });
+    expect(ptyFitScaleOf(harness.element)).toBe(1);
+    expect(shownCellWidth(harness.element)).toBe(10);
+
+    applyPtyFitScale(harness.wt);
+    expect(harness.told).toEqual([{ scale: 0.3, writes: 0 }]);
+    expect(ptyFitScaleOf(harness.element)).toBe(0.3);
+    expect(shownCellWidth(harness.element)).toBe(3);
+
+    harness.ops.length = 0;
+    clearPtyFitScale(harness.element);
+    expect(harness.told.slice(1)).toEqual([{ scale: 1, writes: 0 }]);
+    expect(ptyFitScaleOf(harness.element)).toBe(1);
+    expect(shownCellWidth(harness.element)).toBe(10);
   });
 
   test("clearPtyFitScale is a zero-query, zero-write no-op when already clear", () => {

@@ -60,15 +60,15 @@ A mesh lets each machine reach every other one through the relay: `hc` on any me
 On a machine that is already in the mesh (for the first join, the machine you start from):
 
 ```sh
-bun ~/.local/share/doriface-host/src/apps/host/scripts/setup/cli.ts invite --out ~/doriterm-invite
+bun ~/.local/share/doriface-host/src/apps/host/scripts/setup/cli.ts invite
 ```
 
-This writes a single-use join link, valid for 10 minutes, to `~/doriterm-invite` with mode 0600, and prints only the host's fingerprint. The link admits one machine without asking, so move it the way you would move a key, for example `scp ~/doriterm-invite other-machine:`.
+The host puts a single-use join link, valid for 10 minutes, in a new file with mode 0600 in its state dir, and the command prints the file's path and the host's fingerprint. No MCP session can read the file, and the host deletes it once the link is used or expires. The link admits one machine without asking, so move it the way you would move a key, for example `scp <that path> other-machine:.local/state/doriface-host-mesh/invite`.
 
 On the machine that joins:
 
 ```sh
-bun ~/.local/share/doriface-host/src/apps/host/scripts/setup/cli.ts join --from ~/doriterm-invite
+bun ~/.local/share/doriface-host/src/apps/host/scripts/setup/cli.ts join --from ~/.local/state/doriface-host-mesh/invite
 ```
 
 It joins, then deletes the spent link. Repeat with a fresh `invite` for each machine. Check with `verify --min-members <how many machines>` on any member: each other member should show `connected`.
@@ -84,6 +84,8 @@ bun ~/.local/share/doriface-host/src/apps/host/scripts/setup/cli.ts pair
 This prints a QR code, a link and an 8-character code, valid once for 10 minutes. Scan the QR code with the phone's camera: it opens [app.doriterm.com/pair](https://app.doriterm.com/pair) with the pairing filled in, and you can install the web app from there. The printed link opens in the desktop app on another computer. Without a camera, type the code in the web app's pairing screen and check that the fingerprint it shows matches the one printed.
 
 Pair each device once with one machine; through the mesh it reaches all of them.
+
+A permission question, a plan or a sign-in in a terminal is answered by a person. Each machine's own host sees to that for keys and text that other machines send to its terminals by a command (`hc keys`, `hc send`), so keep the host of every member up to date: one from before this rule takes them as they come. An agent that starts a terminal on another machine gets no note when it ends; it waits for it with `hc wait <machine>/<terminal>`.
 
 ## Update, remove
 

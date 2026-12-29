@@ -1,9 +1,10 @@
 import type { Socket, UnixSocketListener } from "bun";
-import { chmodSync, rmSync, statSync } from "node:fs";
+import { chmodSync, rmSync } from "node:fs";
 import { controlSocketPath } from "./control-socket-path.ts";
 import { type ControlRequest, parseRequest } from "./control-requests.ts";
 import { InMeshRefused } from "./mesh/in-mesh-refused.ts";
-import { hostPeerCheck, type PeerCheck } from "./peer-credentials.ts";
+import { hasOwnSocket, requireOwnSocket, requirePrivateDir } from "./own-socket.ts";
+import { hostPeerCheck, listenerCheck, type PeerCheck, type PeerVerdict } from "./peer-credentials.ts";
 import { SocketWriter, type WritableSocket } from "./socket-writer.ts";
 
 /**
@@ -63,20 +64,11 @@ export async function controlIsLive(stateDir: string): Promise<boolean> {
 const REFUSED = "refused: this host takes control requests only from its own user";
 const REFUSED_LINGER_MS = 1000;
 
-/**
- * The state dir must be this user's and closed to everyone else before the socket opens in it (#4079): a socket in a
- * dir others can enter is one they can reach. On Windows the dir's ACL is made private when it is created.
- */
-function requirePrivateDir(stateDir: string): void {
-  if (process.platform === "win32") return;
-  const stat = statSync(stateDir);
-  const own = process.getuid?.();
-  if (!stat.isDirectory() || stat.uid !== own || (stat.mode & 0o077) !== 0) {
-    throw new Error(
-      `the state dir ${stateDir} must be a directory owned by this user (uid ${String(own)}) and closed to others (mode 0700); it is uid ${stat.uid}, mode ${(stat.mode & 0o777).toString(8)}`,
-    );
-  }
-}
+/** Judges who is at the other end of this very connection, as the kernel knows it. */
+const peerOf = (socket: object, peer: PeerCheck): PeerVerdict =>
+  "fd" in socket && typeof socket.fd === "number" && socket.fd >= 0
+    ? peer(socket.fd)
+    : { allowed: false, reason: "the connection has no socket to read its user from" };
 
 export interface ControlOptions {
   /** Who may connect; the host's own user only, by default. */
@@ -109,10 +101,7 @@ export function listenControl(
           answer: undefined,
           out: new SocketWriter(),
         };
-        const verdict =
-          "fd" in socket && typeof socket.fd === "number" && socket.fd >= 0
-            ? peer(socket.fd)
-            : { allowed: false, reason: "the connection has no socket to read its user from" };
+        const verdict = peerOf(socket, peer);
         if (verdict.allowed) return;
         socket.data.refused = true;
         log(`control: refused a connection on host.sock: ${verdict.reason}`);
@@ -190,6 +179,7 @@ export function listenControl(
     },
   });
   if (process.platform !== "win32") chmodSync(unix, 0o600);
+  requireOwnSocket(unix);
   return {
     stop() {
       listener.stop(true);
@@ -215,18 +205,28 @@ export async function requestControl(
   stateDir: string,
   request: ControlRequest,
   confirm?: (code: string) => Promise<boolean>,
+  /** Who must answer: this user's own host. */
+  peer: PeerCheck = listenerCheck(),
 ): Promise<unknown> {
   const { promise, resolve, reject } = Promise.withResolvers<string>();
   let text = "";
   const decoder = new TextDecoder();
   let asked = false;
   const out = new SocketWriter();
+  const unix = controlSocketPath(stateDir);
+  if (!hasOwnSocket(stateDir, unix)) return undefined;
   try {
     await Bun.connect({
-      unix: controlSocketPath(stateDir),
+      unix,
       socket: {
         open(socket) {
-          sendLine(socket, out, request);
+          const verdict = peerOf(socket, peer);
+          if (verdict.allowed) {
+            sendLine(socket, out, request);
+            return;
+          }
+          reject(new Error(`host.sock is not answered by this user's own host: ${verdict.reason}`));
+          socket.end();
         },
         drain(socket) {
           out.flush(socket);

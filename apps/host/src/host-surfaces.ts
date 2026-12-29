@@ -128,8 +128,9 @@ export function ownerSurfaces({
             identity: e2ee.identity,
             pairing: e2ee.pairing,
             devices: e2ee.devices,
-            open: (agent, ttlMs) => e2ee.hostMesh.pairDevice(agent, ttlMs),
+            open: (agent, ttlMs) => e2ee.hostMesh.pairDevice({ agent, ttlMs }),
             agentWaiting: () => e2ee.hostMesh.pending.list().some((waiting) => waiting.kind === "agent"),
+            deviceWaiting: () => e2ee.hostMesh.pending.list().some((waiting) => waiting.kind === "device"),
             relayUrl: options.relay?.url ?? DEFAULT_RELAY_URL,
           }),
     // The app's own host joins another host's mesh as a machine: `mesh join --yes` with a one-line invite (#3416).
@@ -137,13 +138,11 @@ export function ownerSurfaces({
       e2ee === undefined
         ? undefined
         : {
-            join: async (link: string, name: string | undefined) => {
-              const joined = await e2ee.hostMesh.join({
-                target: link,
-                fingerprint: undefined,
-                name,
-                relay: undefined,
-                yes: true,
+            join: async (link: string, name: string | undefined, show?: (digits: string) => void) => {
+              const request = { target: link, fingerprint: undefined, name, relay: undefined, yes: true };
+              const joined = await e2ee.hostMesh.join({ ...request, ask: show !== undefined }, async (digits) => {
+                show?.(digits);
+                return true;
               });
               meshJoined();
               return joined;

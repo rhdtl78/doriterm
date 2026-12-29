@@ -64,6 +64,13 @@ describe("adding this computer from an app paired with another one (#5262)", () 
     expect(textOf(shown({ name: "" }))).toContain("Invited by the computer you are connected to.");
   });
 
+  test("while the inviting computer asks for them, this one shows its six digits and where they are typed", () => {
+    expect(textOf(shown({ step: { kind: "joining" } }))).not.toContain("six digits");
+    const text = textOf(shown({ step: { kind: "joining", digits: "123 456" } }));
+    expect(text).toContain("123 456");
+    expect(text).toContain("This computer joins once they are typed on studio.");
+  });
+
   test("an invite of another computer is refused in words, and the button cannot be pressed", () => {
     const html = shown({ ready: false, step: { kind: "done", answer: { refused: "other-host" } } });
     expect(html).toContain("not from the computer you are connected to");

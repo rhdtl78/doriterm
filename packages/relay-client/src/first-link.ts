@@ -10,7 +10,10 @@ import {
   type Unsubscribe,
 } from "./link.ts";
 import { roomAdmits } from "./socket.ts";
+import type { SendWindowStalls } from "./send-window.ts";
 import type { WebSocketLink } from "./websocket-link.ts";
+
+const NO_STALLS: SendWindowStalls = { count: 0, totalMs: 0, longestMs: 0 };
 
 /**
  * How long another socket that opened first waits for the one that carries the message: a session on that one is a whole
@@ -76,6 +79,11 @@ export class FirstLink implements ByteLink {
 
   heardAt(): number | undefined {
     return this.#link?.heardAt();
+  }
+
+  /** Credit stalls of the link the first message went on; zero before one is kept. */
+  get stalls(): SendWindowStalls {
+    return this.#link?.stalls ?? NO_STALLS;
   }
 
   close(code?: number): void {

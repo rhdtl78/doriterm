@@ -5,7 +5,7 @@ import { createHcSession, type HcSession } from "../../../host/src/testing/hc-se
 import { UnprovenLinks } from "../connection/wake.ts";
 import { HeldInput, type InputSink, streamSink } from "./held-input.ts";
 import { InputMarks } from "./input-marks.ts";
-import { sessionLink } from "./session-link.test-support.ts";
+import { answering, sessionLink } from "./session-link.test-support.ts";
 
 // A paste refused in the middle, against a real shell in paste mode: what is typed next must not land in the paste.
 let session: HcSession;
@@ -62,7 +62,7 @@ test("after a refused paste, Ctrl+C and the next line reach the shell as typed",
   const refused = marks.refused(1);
   await first.stream.close();
   let sink: InputSink | null = null;
-  const link = sessionLink();
+  const link = sessionLink(answering);
   const held = new HeldInput(
     new UnprovenLinks(),
     () => link,

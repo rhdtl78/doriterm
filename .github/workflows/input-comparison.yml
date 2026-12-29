@@ -1,0 +1,140 @@
+name: Input comparison
+
+# Whether input that the last published release delivers over a failing line is delivered by this commit's web page as well
+# (#5251): apps/web/e2e/input-comparison.e2e.ts opens both pages on that release's own host, behind the real relay code, and
+# does the same to both lines. It fails when this commit's page delivers less, delivers something twice, or loses something
+# without a notice. A refusal that is told where the release delivered is a difference a person accepts by row and reason in
+# apps/web/e2e/input-accepted.ts; the entry ends with the next release.
+#
+# Deploy web calls it on the merged commit when anything of INPUT_FILES (.github/scripts/deploy-web-gate.ts) differs from
+# what production serves, and production takes that commit only once it passed. A pull request that changes one of those
+# files runs it too, to say so before the merge; it is no merge condition.
+on:
+  workflow_call:
+    secrets:
+      DORIFACE_RELAY_READ_TOKEN:
+        required: true
+      RELAY_REPO:
+        required: true
+  pull_request:
+    branches: [dev]
+    types: [opened, synchronize, reopened, ready_for_review]
+    # INPUT_FILES, as tests/ci/input-comparison.test.ts checks.
+    paths:
+      - "apps/web/src/connection/**"
+      - "apps/web/src/terminal/**"
+      - "packages/client/**"
+      - "packages/crypto/**"
+      - "packages/relay-client/**"
+      - "packages/protocol/src/frame.ts"
+      - "packages/protocol/src/input-mark.ts"
+      - "apps/web/e2e/input-accepted.ts"
+      - "apps/web/e2e/input-comparison.e2e.ts"
+      - "apps/web/e2e/input-verdict.ts"
+      - "apps/web/e2e/relay-line.ts"
+      - "apps/web/e2e/relay-route.ts"
+      - "apps/web/e2e/relay-terminal.ts"
+      - ".github/workflows/input-comparison.yml"
+      - "!**/*.test.ts"
+      - "!**/*.test.tsx"
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    name: Input comparison
+    # A draft runs nothing, and a fork's pull request has no access to the relay.
+    if: >-
+      github.event_name != 'pull_request' ||
+      (!github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository)
+    # A pull request's newer push replaces its running comparison; a deploy keeps its own.
+    concurrency:
+      group: input-comparison-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The published release is built from its tag.
+          fetch-depth: 0
+          filter: blob:none
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+      # wrangler dev, which runs the relay, needs Node 22 or newer.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install herdr-core
+        env:
+          HC_URL: https://releases.herdr.dev/core/0.1.22/herdr-core-linux-x86_64.tar.gz
+          HC_SHA256: 3054ec3992ce80c5715d721caa9dcefa6056721d15dc113f4750afce763ba5df
+        run: |
+          mkdir -p "$RUNNER_TEMP/hc"
+          curl -fsSL "$HC_URL" -o "$RUNNER_TEMP/hc.tar.gz"
+          echo "$HC_SHA256  $RUNNER_TEMP/hc.tar.gz" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/hc.tar.gz" -C "$RUNNER_TEMP/hc" herdr-core
+          ln -s herdr-core "$RUNNER_TEMP/hc/hc"
+          echo "$RUNNER_TEMP/hc" >> "$GITHUB_PATH"
+          echo "HC_BIN=$RUNNER_TEMP/hc/hc" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/hc/hc" --version
+      - run: bun install --frozen-lockfile
+      # As ci.yml's relay jobs fetch it: the token only reads that repository, and git asks for it in this step alone.
+      - name: Fetch the private relay
+        env:
+          RELAY_READ_TOKEN: ${{ secrets.DORIFACE_RELAY_READ_TOKEN }}
+          RELAY_REPO: ${{ secrets.RELAY_REPO }}
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: credential.https://github.com.helper
+          GIT_CONFIG_VALUE_0: '!f() { test "$1" = get && printf "username=x-access-token\npassword=%s\n" "$RELAY_READ_TOKEN"; }; f'
+        run: bun run relay:fetch
+      - name: The last published release, with its page
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A draft (the release being made) and a prerelease are never what people have.
+          tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          git worktree add --detach "$RUNNER_TEMP/published" "refs/tags/$tag"
+          cd "$RUNNER_TEMP/published"
+          bun install --frozen-lockfile
+          cd apps/web
+          bunx --bun vite build
+          echo "INPUT_PUBLISHED=$RUNNER_TEMP/published" >> "$GITHUB_ENV"
+          echo "## Input over a failing line, compared with $tag" >> "$GITHUB_STEP_SUMMARY"
+      - name: Playwright version
+        id: playwright
+        working-directory: apps/web
+        run: |
+          echo "version=$(bunx playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+          echo "distro=$(. /etc/os-release && echo "$ID-$VERSION_ID")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ github.workspace }}-${{ steps.playwright.outputs.version }}-${{ hashFiles('bun.lock') }}
+      # The .deb files of the system packages Chromium is missing on the image (doriterm#1012), under ci.yml's key, so a
+      # set its jobs saved serves this one too; the install step decides whether they are enough, so this only restores.
+      - name: Restore the Playwright system packages
+        id: playwright-apt
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/playwright-apt
+          key: playwright-apt-${{ runner.os }}-${{ runner.arch }}-${{ github.workspace }}-${{ steps.playwright.outputs.distro }}-${{ steps.playwright.outputs.version }}-${{ hashFiles('.github/scripts/playwright-linux-deps.sh') }}-${{ github.run_id }}
+          restore-keys: playwright-apt-${{ runner.os }}-${{ runner.arch }}-${{ github.workspace }}-${{ steps.playwright.outputs.distro }}-${{ steps.playwright.outputs.version }}-${{ hashFiles('.github/scripts/playwright-linux-deps.sh') }}-
+      - name: Install Chromium
+        working-directory: apps/web
+        timeout-minutes: 12
+        run: |
+          # Bounded as in ci.yml (doriterm#914, doriterm#1012).
+          bash "$GITHUB_WORKSPACE/.github/scripts/playwright-linux-deps.sh" "$HOME/.cache/playwright-apt"
+          timeout 600 bunx playwright install chromium
+      - name: The same input on both pages
+        working-directory: apps/web
+        env:
+          DORIFACE_RELAY_DIR: ${{ github.workspace }}/.relay
+          CI: "1"
+        run: bun run test:e2e e2e/input-comparison.e2e.ts --workers=1

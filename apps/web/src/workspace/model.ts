@@ -1,6 +1,7 @@
 import {
   folderSpaceName,
   type JsonObject,
+  machineOf,
   programName,
   programSpaceName,
   type Terminal,
@@ -9,6 +10,7 @@ import {
 import { panesOf, spaceEntries, tabEntries, type EntrySpot } from "@doriface/protocol/layout";
 import { hasAgentMark, STATUS_ORDER, type Agent, type AgentStatus, type Space } from "@doriface/ui";
 import { spaceKey, tabKey } from "../layout/view.ts";
+import { byName, idOfMachine } from "../roster/machine-entries.ts";
 import { agentKind, commandWords } from "./agent-kind.ts";
 import { agentStatus } from "./attention.ts";
 import type { Session } from "./attention.ts";
@@ -18,7 +20,7 @@ import { tellApart } from "./space-names.ts";
 import { tabShape, type TabShape } from "./tab-shape.ts";
 import { isHandle, tabName, terminalTitle } from "./display-name.ts";
 
-export { isHandle, tabName, terminalTitle };
+export { byName, idOfMachine, isHandle, machineOf, tabName, terminalTitle };
 
 /** The workspace's session is the one `attention.ts` reads, with this client's `offline` and `seen` marks on it. */
 export type { Session };
@@ -129,14 +131,6 @@ function laneName(terminal: Terminal): string | undefined {
  */
 export const phoneTabTitle = (name: string): string | null => (name === "" ? null : name);
 
-export function machineOf(address: string): string | undefined {
-  const slash = address.indexOf("/");
-  return slash === -1 ? undefined : address.slice(0, slash);
-}
-
-/** A machine's id: `local` for this one, `machine:<name>` for an added one, unique even when the names match. */
-export const idOfMachine = (name: string | undefined): string => (name === undefined ? "local" : `machine:${name}`);
-
 /** The id of the machine an address is on: this one for a bare `t7`, the named machine for `machine/t7`. */
 export const machineId = (address: string): string => idOfMachine(machineOf(address));
 
@@ -174,9 +168,6 @@ export function toAgent(terminal: Terminal, nowMs: number): Agent {
 const ATTENTION: readonly AgentStatus[] = STATUS_ORDER.filter((status) => status !== "idle" && status !== "unknown");
 
 const remoteRank = (machine: string | undefined): number => (machine === undefined ? 0 : 1);
-
-/** Names in the order a person reads them: numbers by value, so box9 comes before box10. */
-export const byName = new Intl.Collator(undefined, { numeric: true });
 
 /** One machine's layout document as the spaces list reads it. */
 export interface SpacesSource {

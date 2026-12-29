@@ -17,7 +17,7 @@ import { helloName } from "./hello-name.ts";
 import { closeCodeOf, isFinal } from "./host-failure.ts";
 import { MeshConnections, type MemberEntry } from "./mesh-connections.ts";
 import { reconnectDelay } from "./reconnect-delay.ts";
-import { DialPlace } from "./relay-dial-budget.ts";
+import { DialLimitError, DialPlace } from "./relay-dial-budget.ts";
 import { type ResumeWiring, wireResume } from "./resume-wiring.ts";
 import {
   type ConnectionSettings,
@@ -275,6 +275,7 @@ export class ConnectionStore {
       // Initial fresh connect keeps best-of-3 for lowest latency; retries and post-4404 probes open 1 socket.
       ...(attempt > 0 || this.#streak.singleSocket ? { bestOf: 1 } : {}),
     };
+    this.#place.limited = false;
     this.#redialing(attempt);
     const started = this.#now();
     try {
@@ -288,7 +289,7 @@ export class ConnectionStore {
       if (this.#abort !== abort) return;
       if (error instanceof AttemptTimeoutError) {
         this.#budget.timedOut();
-        this.#retry(error, attempt + 1);
+        this.#retry(this.#place.limited ? new DialLimitError(error.message) : error, attempt + 1);
         return;
       }
       if (abort.signal.aborted) return;
@@ -639,7 +640,11 @@ export function useConnection(store: Pick<MeshConnections, "subscribe" | "state"
 
 /** The saved connection settings, drawn again whenever they change: a view that reads them subscribes here (#813). */
 export function useConnectionSettings(): ConnectionSettings {
-  return useSyncExternalStore(connectionStore.subscribe, () => connectionStore.settings);
+  return useSyncExternalStore(
+    connectionStore.subscribe,
+    () => connectionStore.settings,
+    () => connectionStore.settings,
+  );
 }
 
 /** Every member and its own connection state, for a list that marks one machine offline rather than the whole app. */

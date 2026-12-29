@@ -15,17 +15,23 @@
 // `STARTED` once a lists it connected; `BOOT` before it does the first half alone, holding a's dials to b, and answers
 // `BOOTED`, so that `START` takes no longer than the line. `JOIN`, under MESH_JOIN=skip, joins b to a's mesh then and
 // answers `JOINED <machine>` once a lists it connected (relay-two-devices.e2e.ts adds a machine while two devices are
-// open). `PAUSE` makes the line from a to b go silent and answers `PAUSED`; `GOON` ends that and answers `GOING`
+// open). `KEYS <terminal>` presses `1` there by a call over a's core, as an assistant on a does, and answers
+// `KEYED pressed` or `KEYED <the refusal's kind>` (mesh-approval.e2e.ts). `PAUSE` makes the line from a to b go silent and answers `PAUSED`; `GOON` ends that and answers `GOING`
 // (mesh-late-input.e2e.ts). It stops every process it started on SIGTERM or SIGINT.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { HcRpcError } from "@doriface/protocol";
 import { FakeRelay } from "../../../apps/host/src/testing/fake-relay.ts";
 import { approveOnInviter, browserInviteUrl } from "./compared-browser.ts";
 import { startMesh } from "./mesh/mesh.ts";
 import { type Member, meshIdOf, statusOf } from "./mesh/status.ts";
+import { appOffer } from "../../../apps/host/src/testing/app-offer.ts";
 
-const OFFER = /^https:\/\/web\.example\/pair#\S+$/m;
+// Each device on a `PAIR` link is let in by an owner who types its digits: a is in a mesh, so it asks about every one.
+const OWNER = join(import.meta.dir, "../../../apps/host/src/testing/typing-owner-preload.ts");
+process.env["BUN_OPTIONS"] = `--preload=${OWNER}`;
+
 const home = mkdtempSync(join(tmpdir(), "on-b-"));
 const fake = process.env["DORIFACE_RELAY_DIR"] === undefined ? new FakeRelay() : undefined;
 const mesh = await startMesh({
@@ -99,15 +105,7 @@ const own = token === undefined ? {} : await loopback(token);
 const relayUrl = a.tap?.url ?? fake?.url ?? "";
 process.stdout.write(`READY ${JSON.stringify({ relayUrl, machine, bHostId: b.hostId, ...own })}\n`);
 
-/** A fresh offer's `#` fragment, from the line the CLI printed for it. */
-const fragmentOf = (run: { readonly exit: number; readonly stdout: string; readonly stderr: string }, what: string) => {
-  const url = OFFER.exec(run.stdout)?.[0];
-  if (run.exit !== 0 || url === undefined) throw new Error(`${what} on a failed: ${run.stderr}${run.stdout}`);
-  return new URL(url).hash;
-};
-
-const pairingFragment = async (): Promise<string> =>
-  fragmentOf(await a.cli("pair", "--no-qr", "--web-origin", "https://web.example", "--relay", relayUrl), "pair");
+const pairingFragment = async (): Promise<string> => new URL((await appOffer(a.stateDir, { relayUrl })).url).hash;
 
 /** A mesh invite that asks for a code: a browser may join only on one (an --auto invite is for machines). */
 const meshFragment = async (): Promise<string> => new URL(await browserInviteUrl(a, relayUrl)).hash;
@@ -186,6 +184,14 @@ const answers: Readonly<Record<string, (arg: string) => Promise<string>>> = {
   GOON: () => {
     goOn?.();
     return Promise.resolve("GOING");
+  },
+  KEYS: async (terminal) => {
+    const call = (await mesh.core("a")).call("terminal.keys", { terminal, keys: ["1"] });
+    const said = await call.then(
+      () => "pressed",
+      (error: unknown) => (error instanceof HcRpcError ? error.kind : String(error)),
+    );
+    return `KEYED ${said}`;
   },
   STOP_INVITER: async () => {
     await a.stop();

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, jest, test } from "bun:test";
-import type { OpenConnection } from "./connect.ts";
+import type { OpenConnection, OpenOptions } from "./connect.ts";
+import { hostFailure } from "./host-failure.ts";
 import {
   DialBudget,
   DialPlace,
@@ -211,6 +212,43 @@ describe("while no dial reaches a relay, one asks for all its machines (#5381)",
     expect(await after(UNREACHED_TURN_MS - 1)).toHaveLength(1);
     expect(await after(1)).toHaveLength(2);
   });
+});
+
+test("a connect that runs out while the page waits for its own limit says that there were too many attempts", async () => {
+  jest.useFakeTimers();
+  const budget = new DialBudget(RELAY_UPGRADES_PER_MINUTE);
+  await budget.acquire(RELAY_UPGRADES_PER_MINUTE);
+  let limited = true;
+  const open = async (
+    settings: ConnectionSettings,
+    signal?: AbortSignal,
+    _deps?: unknown,
+    options?: OpenOptions,
+  ): Promise<OpenConnection> => {
+    if (limited) await budget.acquire(1, signal, { relayUrl: settings.relayUrl, place: options?.place });
+    return new Promise(() => undefined);
+  };
+  const store = new ConnectionStore(member("a"), open, () => undefined);
+  const said: string[] = [];
+  const stop = store.subscribe(() => {
+    if (store.state.phase === "failed") said.push(hostFailure(store.state.error));
+  });
+  store.start();
+  await turns();
+  jest.advanceTimersByTime(10_000);
+  await turns();
+  // The next attempt has its sockets, and the host does not answer it.
+  limited = false;
+  jest.advanceTimersByTime(60_000);
+  await turns();
+  jest.advanceTimersByTime(60_000);
+  await turns();
+  stop();
+  store.stop();
+  expect(said.slice(0, 2)).toEqual([
+    "There were too many attempts in a short time. Wait a minute.",
+    "Your host isn't answering. Check that its computer is on and doriface-host is running.",
+  ]);
 });
 
 describe("dials the page can do without", () => {

@@ -73,6 +73,8 @@ function trackSockets(): void {
   Object.defineProperty(window, "__soakFrames", { get: () => frames });
   const events: SocketEvent[] = [];
   Object.defineProperty(window, "__soakSockets", { value: events });
+  // The product's test hook (relay-stall-probe.ts): each relay link a session runs on adds a reader for its stalls.
+  Object.defineProperty(window, "__dorifaceRelayStalls", { value: [] });
   // Told to the test as it happens: a page that loads anew, or a run that fails, would take the list with it.
   const seen = (event: SocketEvent): void => {
     events.push(event);
@@ -227,6 +229,30 @@ const summary = (values: readonly number[]) => {
   };
 };
 
+interface Stalls {
+  readonly count: number;
+  readonly totalMs: number;
+  readonly longestMs: number;
+}
+
+/** The page's credit stalls, summed over every relay link its sessions ran on (relay-stall-probe.ts); none read, none said. */
+const sumStalls = async (page: Page): Promise<Stalls | undefined> => {
+  const found = await page.evaluate(() => {
+    const readers = Reflect.get(window, "__dorifaceRelayStalls") as (() => Stalls)[] | undefined;
+    return (readers ?? []).map((read) => read());
+  });
+  if (found.length === 0) return undefined;
+  let count = 0;
+  let totalMs = 0;
+  let longestMs = 0;
+  for (const stalls of found) {
+    count += stalls.count;
+    totalMs += stalls.totalMs;
+    longestMs = Math.max(longestMs, stalls.longestMs);
+  }
+  return { count, totalMs: round(totalMs) ?? 0, longestMs: round(longestMs) ?? 0 };
+};
+
 async function pairAndOpen(page: Page, link: string): Promise<Locator> {
   await page.goto(`/pair${new URL(link).hash}`);
   // A new browser is asked about usage data first; nothing behind that question can be pressed.
@@ -370,6 +396,7 @@ test("relay soak: typing and output through the relay", async ({ page }) => {
     userAgent: await page.evaluate(() => navigator.userAgent),
     minutes: MINUTES,
     echo: { ...summary(echoes), lost },
+    stalls: { pageToHost: await sumStalls(page) },
     eraseFailures,
     drops,
     diagnostics,

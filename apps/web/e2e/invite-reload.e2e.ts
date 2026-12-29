@@ -38,7 +38,23 @@ test("the invite survives one recovery reload, then is gone from storage and his
   expect(storage).not.toContain(secret);
   expect(await page.evaluate(() => sessionStorage.getItem("doriterm.pair-reload"))).toBeNull();
 
-  // A second reload does not use the invite again.
+  // The file is still missing after that reload: the page waits and reloads again, and the invite survives that too (#4995).
+  const reloadedAgain = page.waitForEvent("load");
+  await page.evaluate(() => {
+    window.dispatchEvent(
+      Object.assign(new Event("vite:preloadError", { cancelable: true }), {
+        payload: new TypeError("Failed to fetch dynamically imported module: /assets/pair-route.stale.js"),
+      }),
+    );
+  });
+  await expect(page.getByRole("status", { name: "Loading a new version", exact: true })).toBeVisible();
+  await reloadedAgain;
+  await expect(page.getByRole("heading", { name: "Check the host's key" })).toBeVisible();
+  await expect(page.locator("main figure p")).toHaveText(fingerprint);
+  expect(await page.evaluate(() => sessionStorage.getItem("doriterm.pair-reload"))).toBeNull();
+  expect(await page.evaluate(() => JSON.stringify([{ ...sessionStorage }, { ...localStorage }]))).not.toContain(secret);
+
+  // A later reload, past the recovery, does not use the invite again.
   await page.reload();
   await expect(page.getByRole("heading", { name: "Join a mesh" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Check the host's key" })).toHaveCount(0);
@@ -52,4 +68,22 @@ test("the invite survives one recovery reload, then is gone from storage and his
 
   expect(logs.filter((line) => line.includes(secret))).toEqual([]);
   expect(sent.filter((line) => line.includes(secret))).toEqual([]);
+});
+
+test("the invite is not kept past the recovery when the file never comes back (#5384, #4995)", async ({ page }) => {
+  await page.addInitScript(() => Reflect.set(globalThis, "__dorifaceChunkRecoveryMs", 2_500));
+  const secret = new URLSearchParams(PAIR_LINK.split("#")[1]).get("p") ?? "";
+  let missing = true;
+  await page.route(/\/assets\/pair-route-[\w-]+\.js$/, (route) =>
+    missing ? route.fulfill({ status: 404, contentType: "text/plain", body: "Not found" }) : route.continue(),
+  );
+  await page.goto(PAIR_LINK, { waitUntil: "commit" });
+  await expect(page.getByText("Doriterm stopped drawing")).toBeVisible({ timeout: 20_000 });
+  // The page that gave up restored the kept invite at boot and removed it; no reload after the limit kept it again.
+  expect(await page.evaluate(() => sessionStorage.getItem("doriterm.pair-reload"))).toBeNull();
+  missing = false;
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Join a mesh" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Check the host's key" })).toHaveCount(0);
+  expect(page.url()).not.toContain(secret);
 });

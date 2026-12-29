@@ -202,6 +202,7 @@ async function mountPhone(shown: Layout) {
     closePanel: noop,
     setPanelProps: noop,
     answerGrant: noop,
+    editHold: noop,
     takeBack: noop,
   } as never;
   const draw = async (next: Layout) => {

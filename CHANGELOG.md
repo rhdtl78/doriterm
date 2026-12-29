@@ -2,6 +2,718 @@
 
 ## Unreleased
 
+## v0.1.165 - 2026-12-29
+
+### Machine mesh
+
+- Two hosts running on one computer no longer keep rewriting each other's status, and the app reads a remote machine's status again only when that one changes, which stops the constant network traffic and slow commands. (#5586)
+- With two hosts on one computer, a device waiting to be connected to either of them is listed and can be approved. (#5586)
+
+### Known issues
+
+- If you open Devices or another view right after you start a terminal, the terminal can take the screen back once it has
+  started. Open the view again. (#4923)
+- After a dropped connection, and now and then on an uneven one, a command typed right after Ctrl+C or Ctrl+Z may not be sent. The line before it can still be there, so check it before you type again. On Windows this can also stop a command that would have run correctly. (#5328)
+- In fish, the button Send Ctrl+C, then type on does not always clear the old line. Check the line before you type. (#5328)
+- On Windows, after the notice, the next command you type can still be cut off. Check the line before you press Enter. (#5328)
+- On Windows over the relay, and on a real Windows 10 or 11 PC, this was not checked in the app: after a break, the new command can still join the old line. Check the line before you type on. (#5328)
+- After such a break, "Type on" (F8) sends nothing: if the old line is still there, your next command goes on with it. "Send Ctrl+C, then type on" clears it first. (#5328)
+- An assistant or a script that sends Ctrl+C and a command itself is not covered, and neither is a command typed while a paste of more than 16 KB or a file is still on its way: it can run joined to an older line. (#5328)
+- In PowerShell on Windows, the start of a command typed right behind Ctrl+C can get lost while a program prints. (#5328)
+- If you paste several lines while the connection is away, they can still run by themselves when it comes back, even much later (and without a notice on an older Doriterm host). After a break, check the terminal before you type on. (#5183)
+- If the connection breaks in the middle of a large paste, its beginning can stand at the prompt, and the next Enter runs it. Doriterm tells you. Press "Send Ctrl+C, then type on", then check that the line is empty before you type the next command. If that computer still runs an older Doriterm, the whole paste can arrive late without a notice. (#5183)
+- On a machine you added by hand, what you typed, Enter included, can still run later after the connection to it stalls. That holds for a machine added over SSH on this computer, over SSH on another of your computers, and with a command. Doriterm tells you, but cannot stop it there. Check the terminal before you type it again. (#5322)
+- On a computer added by hand, a large paste may arrive only in part or not at all if the connection stalls for 45 seconds or more. Doriterm tells you. Commands that did arrive have run. The last one may be cut and wait at the prompt: clear it before you press Enter. (#5286)
+- On another computer, Doriterm may say input may not have arrived although it ran late. Check the terminal before you type it again. (#5286)
+- After a large paste, Doriterm can say it may not have arrived although all of it did. Check the terminal before you paste again. (#5286)
+- If the connection stalls for about 9 to 11 seconds just after you typed, Doriterm can say "Typed input may have arrived late" although it arrived in time. (#5286)
+- After a long break the notice can say that input may have arrived late although it was not sent. Look at the terminal. (#5286)
+- After a break of about 7 seconds or more, what you typed at its start may not be sent. Doriterm tells you. (#5286)
+- After a long stall, the notice can say that the start of your line arrived when nothing did. Look at the terminal. (#5286)
+- If another of your computers is a virtual machine that gets paused, or runs its host in WSL on a laptop that sleeps, what you typed just before, Enter included, can still run late. Doriterm then says so. Check the terminal before you type on. (#5371)
+- If the computer goes to sleep within about a second of Enter, the notice that typed input may have arrived late can appear although the command ran in time. (#5375)
+- On your own computer, if the network stalls without breaking, Doriterm can keep showing Connected for up to about 45 seconds. It can take longer, sometimes over a minute, to tell you that your last input was not sent. (#5149)
+- In Firefox, the status bar can show nothing during an outage. Settings, Machines shows Reconnecting. (#5402)
+- If you have six or more computers and reload the page twice in a few seconds, the others can take up to about a minute to connect again. The one you look at is back at once. (#5414)
+- If the connection between your computers drops right after you have joined several of them, it can take up to a minute before they reach each other again. (#5404)
+- Joining a computer can fail with "handshake failed" when Doriterm was opened on the inviting computer after the link was made. Create a new link with the app already open there, and use that one. (#5398)
+- A computer whose name is longer than 64 characters can't be connected as an AI assistant. The message speaks of a wrong key. Give the computer a shorter name first. (#5344)
+- The very first terminal after "Use this computer" can stay empty or close by itself. This is rare and older than this version. Quit Doriterm and open it again. (#5210)
+- On a computer without a graphics card, such as most virtual machines, dragging over text while the terminal is printing or updating usually copies nothing, and can copy more than you dragged over. Hold Shift while you drag. (#5153)
+- On a computer without a graphics card, scrolling is slower while text is selected: about 400 ms between two frames instead of 200. (#5483)
+- If an update is interrupted, the app can be missing afterwards. Download it again from this page and install it. Your settings and open terminals are kept when you install it again. (#5077)
+- With Draw omo natively on, if the connection drops twice in a row without a page signal, pressing Enter after picking a choice can still send the first choice. (#5503)
+- With Draw omo natively on, a card with multiple questions or multiple selections cannot be sent in one press. (#5504)
+- The Enter fix for Draw omo natively applies only to newly opened omo sessions; existing open sessions keep the old behavior until reopened. (#5503)
+- On a Mac, after a brew upgrade while Doriterm is open, Restart to update does not restart the app. Quit Doriterm and open it again. (#5525)
+- On Windows, an agent cannot use the Doriterm agent skill's SDK, command line or MCP tools for the computer it runs on. (#5534)
+- If your bash prompt is wider than the phone screen, the last line of output can be erased when the phone disconnects. Reloading does not bring it back. (#5551)
+
+Update all your computers; a host before v0.1.157 does not refuse late input and may not show a notice for late pasted lines.
+
+## v0.1.164 - 2026-12-29
+
+### Terminal
+
+- In a long omo session drawn natively, typing and streamed output stay quick: folds that did not change are no longer
+  drawn again with every update. (#5508)
+- Scrolled up in a native omo session, a round button at the bottom right goes back to the end, with a dot when new output
+  has arrived below. (#5508)
+- A native omo session that follows its output keeps following when the composer grows or the window gets smaller.
+  (#5508)
+- A phone or a narrow window that watches a terminal of a wider computer no longer shows large blank areas: it is full of
+  the terminal's lines at the end and all the way up its history, and it follows new output. (#5564)
+- In such a scaled-down view, links, selected text and programs that use the mouse take the spot you point at. (#5564)
+
+### Workspace
+
+- A file open in a viewer has Copy path beside its name, on the desktop, a tablet and the phone: the file's path on
+  its machine goes to the clipboard as it is, spaces and Korean names included. When the browser refuses the clipboard,
+  a notice shows the path selected, to copy by hand. (#5289)
+
+### Machine mesh
+
+- While **Connect a device** is open, a computer, a browser or an assistant that asks to join is answered in that dialog,
+  in view as it arrives. **Add this computer** shows its six digits and the field for them together.
+  (#5563, #5581)
+- In the desktop app, **Connect a device** in Settings > Machines opens on **Computer**. (#5563)
+
+### Phone
+
+- Escape pressed in the moment a menu opens now closes it. The key went to the terminal behind it before, and the menu
+  stayed open. (#3946)
+- A draft of several lines sent from the phone's input card reaches the program as one paste followed by Return, so a
+  shell or an agent takes it as one prompt instead of one command per line; where paste protection asks first, Return
+  waits for its Paste. (#2773)
+
+### Web app
+
+- A file viewer has a Reload button that reads the file again in place: text keeps its scroll and an image its zoom, a
+  PDF opens again at the page and zoom it was at, and a file that did not change is left as it is on screen. (#5216)
+- The "Waiting for input" card no longer quotes an agent's working-status border such as omo's
+  `── • Working (4s • esc to interrupt) ────` as the question. (#5572)
+
+### Known issues
+
+- If you open Devices or another view right after you start a terminal, the terminal can take the screen back once it has
+  started. Open the view again. (#4923)
+- After a dropped connection, and now and then on an uneven one, a command typed right after Ctrl+C or Ctrl+Z may not be sent. The line before it can still be there, so check it before you type again. On Windows this can also stop a command that would have run correctly. (#5328)
+- In fish, the button Send Ctrl+C, then type on does not always clear the old line. Check the line before you type. (#5328)
+- On Windows, after the notice, the next command you type can still be cut off. Check the line before you press Enter. (#5328)
+- On Windows over the relay, and on a real Windows 10 or 11 PC, this was not checked in the app: after a break, the new command can still join the old line. Check the line before you type on. (#5328)
+- After such a break, "Type on" (F8) sends nothing: if the old line is still there, your next command goes on with it. "Send Ctrl+C, then type on" clears it first. (#5328)
+- An assistant or a script that sends Ctrl+C and a command itself is not covered, and neither is a command typed while a paste of more than 16 KB or a file is still on its way: it can run joined to an older line. (#5328)
+- In PowerShell on Windows, the start of a command typed right behind Ctrl+C can get lost while a program prints. (#5328)
+- If you paste several lines while the connection is away, they can still run by themselves when it comes back, even much later (and without a notice on an older Doriterm host). After a break, check the terminal before you type on. (#5183)
+- If the connection breaks in the middle of a large paste, its beginning can stand at the prompt, and the next Enter runs it. Doriterm tells you. Press "Send Ctrl+C, then type on", then check that the line is empty before you type the next command. If that computer still runs an older Doriterm, the whole paste can arrive late without a notice. (#5183)
+- On a machine you added by hand, what you typed, Enter included, can still run later after the connection to it stalls. That holds for a machine added over SSH on this computer, over SSH on another of your computers, and with a command. Doriterm tells you, but cannot stop it there. Check the terminal before you type it again. (#5322)
+- On a computer added by hand, a large paste may arrive only in part or not at all if the connection stalls for 45 seconds or more. Doriterm tells you. Commands that did arrive have run. The last one may be cut and wait at the prompt: clear it before you press Enter. (#5286)
+- On another computer, Doriterm may say input may not have arrived although it ran late. Check the terminal before you type it again. (#5286)
+- After a large paste, Doriterm can say it may not have arrived although all of it did. Check the terminal before you paste again. (#5286)
+- If the connection stalls for about 9 to 11 seconds just after you typed, Doriterm can say "Typed input may have arrived late" although it arrived in time. (#5286)
+- After a long break the notice can say that input may have arrived late although it was not sent. Look at the terminal. (#5286)
+- After a break of about 7 seconds or more, what you typed at its start may not be sent. Doriterm tells you. (#5286)
+- After a long stall, the notice can say that the start of your line arrived when nothing did. Look at the terminal. (#5286)
+- If another of your computers is a virtual machine that gets paused, or runs its host in WSL on a laptop that sleeps, what you typed just before, Enter included, can still run late. Doriterm then says so. Check the terminal before you type on. (#5371)
+- If the computer goes to sleep within about a second of Enter, the notice that typed input may have arrived late can appear although the command ran in time. (#5375)
+- On your own computer, if the network stalls without breaking, Doriterm can keep showing Connected for up to about 45 seconds. It can take longer, sometimes over a minute, to tell you that your last input was not sent. (#5149)
+- In Firefox, the status bar can show nothing during an outage. Settings, Machines shows Reconnecting. (#5402)
+- If you have six or more computers and reload the page twice in a few seconds, the others can take up to about a minute to connect again. The one you look at is back at once. (#5414)
+- If the connection between your computers drops right after you have joined several of them, it can take up to a minute before they reach each other again. (#5404)
+- Joining a computer can fail with "handshake failed" when Doriterm was opened on the inviting computer after the link was made. Create a new link with the app already open there, and use that one. (#5398)
+- A computer whose name is longer than 64 characters can't be connected as an AI assistant. The message speaks of a wrong key. Give the computer a shorter name first. (#5344)
+- The very first terminal after "Use this computer" can stay empty or close by itself. This is rare and older than this version. Quit Doriterm and open it again. (#5210)
+- On a computer without a graphics card, such as most virtual machines, dragging over text while the terminal is printing or updating usually copies nothing, and can copy more than you dragged over. Hold Shift while you drag. (#5153)
+- On a computer without a graphics card, scrolling is slower while text is selected: about 400 ms between two frames instead of 200. (#5483)
+- If an update is interrupted, the app can be missing afterwards. Download it again from this page and install it. Your settings and open terminals are kept when you install it again. (#5077)
+- With Draw omo natively on, if the connection drops twice in a row without a page signal, pressing Enter after picking a choice can still send the first choice. (#5503)
+- With Draw omo natively on, a card with multiple questions or multiple selections cannot be sent in one press. (#5504)
+- The Enter fix for Draw omo natively applies only to newly opened omo sessions; existing open sessions keep the old behavior until reopened. (#5503)
+- On a Mac, after a brew upgrade while Doriterm is open, Restart to update does not restart the app. Quit Doriterm and open it again. (#5525)
+- On Windows, an agent cannot use the Doriterm agent skill's SDK, command line or MCP tools for the computer it runs on. (#5534)
+- If your bash prompt is wider than the phone screen, the last line of output can be erased when the phone disconnects. Reloading does not bring it back. (#5551)
+
+Update all your computers; a host before v0.1.157 does not refuse late input and may not show a notice for late pasted lines.
+
+## v0.1.163 - 2026-12-28
+
+### Phone
+
+- When you go back to your computer after typing on the phone, the phone now shows the terminal at the computer's size.
+  Before, wide lines left copies on its screen until you touched it. Typing on the phone takes the size back. (#2976)
+
+### Pairing
+
+- When a device's pairing is gone, Join a mesh no longer says that iOS or the browser cleared its data, since Doriterm can't
+  know that. When Doriterm removed the pairing itself, because its key was missing, it says so. (#5238)
+
+### Workspace
+
+- Fit, actual size or a zoom key pressed right after a trackpad pinch on an image is no longer undone. (#4900)
+
+### Machine mesh
+
+- A machine attached to another member is listed again once your own entry for it is removed. (#4878)
+- A machine that is slow to answer no longer delays the system and version shown for the others, or puts an old version
+  back. (#4896)
+
+### Reliability
+
+- Cancelling a connection that has not opened yet, by switching machines or retrying, opens no further connections to the relay. (#4823)
+- The host keeps running when `hc` is missing or being replaced while it waits for join requests. (#4916)
+
+### Known issues
+
+- After a dropped connection, and now and then on an uneven one, a command typed right after Ctrl+C or Ctrl+Z may not be sent. The line before it can still be there, so check it before you type again. On Windows this can also stop a command that would have run correctly. (#5328)
+- In fish, the button Send Ctrl+C, then type on does not always clear the old line. Check the line before you type. (#5328)
+- On Windows, after the notice, the next command you type can still be cut off. Check the line before you press Enter. (#5328)
+- On Windows over the relay, and on a real Windows 10 or 11 PC, this was not checked in the app: after a break, the new command can still join the old line. Check the line before you type on. (#5328)
+- After such a break, "Type on" (F8) sends nothing: if the old line is still there, your next command goes on with it. "Send Ctrl+C, then type on" clears it first. (#5328)
+- An assistant or a script that sends Ctrl+C and a command itself is not covered, and neither is a command typed while a paste of more than 16 KB or a file is still on its way: it can run joined to an older line. (#5328)
+- In PowerShell on Windows, the start of a command typed right behind Ctrl+C can get lost while a program prints. (#5328)
+- If you paste several lines while the connection is away, they can still run by themselves when it comes back, even much later (and without a notice on an older Doriterm host). After a break, check the terminal before you type on. (#5183)
+- If the connection breaks in the middle of a large paste, its beginning can stand at the prompt, and the next Enter runs it. Doriterm tells you. Press "Send Ctrl+C, then type on", then check that the line is empty before you type the next command. If that computer still runs an older Doriterm, the whole paste can arrive late without a notice. (#5183)
+- On a machine you added by hand, what you typed, Enter included, can still run later after the connection to it stalls. That holds for a machine added over SSH on this computer, over SSH on another of your computers, and with a command. Doriterm tells you, but cannot stop it there. Check the terminal before you type it again. (#5322)
+- On a computer added by hand, a large paste may arrive only in part or not at all if the connection stalls for 45 seconds or more. Doriterm tells you. Commands that did arrive have run. The last one may be cut and wait at the prompt: clear it before you press Enter. (#5286)
+- On another computer, Doriterm may say input may not have arrived although it ran late. Check the terminal before you type it again. (#5286)
+- After a large paste, Doriterm can say it may not have arrived although all of it did. Check the terminal before you paste again. (#5286)
+- If the connection stalls for about 9 to 11 seconds just after you typed, Doriterm can say "Typed input may have arrived late" although it arrived in time. (#5286)
+- After a long break the notice can say that input may have arrived late although it was not sent. Look at the terminal. (#5286)
+- After a break of about 7 seconds or more, what you typed at its start may not be sent. Doriterm tells you. (#5286)
+- After a long stall, the notice can say that the start of your line arrived when nothing did. Look at the terminal. (#5286)
+- If another of your computers is a virtual machine that gets paused, or runs its host in WSL on a laptop that sleeps, what you typed just before, Enter included, can still run late. Doriterm then says so. Check the terminal before you type on. (#5371)
+- If the computer goes to sleep within about a second of Enter, the notice that typed input may have arrived late can appear although the command ran in time. (#5375)
+- On your own computer, if the network stalls without breaking, Doriterm can keep showing Connected for up to about 45 seconds. It can take longer, sometimes over a minute, to tell you that your last input was not sent. (#5149)
+- In Firefox, the status bar can show nothing during an outage. Settings, Machines shows Reconnecting. (#5402)
+- If you have six or more computers and reload the page twice in a few seconds, the others can take up to about a minute to connect again. The one you look at is back at once. (#5414)
+- If the connection between your computers drops right after you have joined several of them, it can take up to a minute before they reach each other again. (#5404)
+- Joining a computer can fail with "handshake failed" when Doriterm was opened on the inviting computer after the link was made. Create a new link with the app already open there, and use that one. (#5398)
+- A computer whose name is longer than 64 characters can't be connected as an AI assistant. The message speaks of a wrong key. Give the computer a shorter name first. (#5344)
+- The very first terminal after "Use this computer" can stay empty or close by itself. This is rare and older than this version. Quit Doriterm and open it again. (#5210)
+- On a computer without a graphics card, such as most virtual machines, dragging over text while the terminal is printing or updating usually copies nothing, and can copy more than you dragged over. Hold Shift while you drag. (#5153)
+- On a computer without a graphics card, scrolling is slower while text is selected: about 400 ms between two frames instead of 200. (#5483)
+- If an update is interrupted, the app can be missing afterwards. Download it again from this page and install it. Your settings and open terminals are kept when you install it again. (#5077)
+- With Draw omo natively on, if the connection drops twice in a row without a page signal, pressing Enter after picking a choice can still send the first choice. (#5503)
+- With Draw omo natively on, a card with multiple questions or multiple selections cannot be sent in one press. (#5504)
+- The Enter fix for Draw omo natively applies only to newly opened omo sessions; existing open sessions keep the old behavior until reopened. (#5503)
+- On a Mac, after a brew upgrade while Doriterm is open, Restart to update does not restart the app. Quit Doriterm and open it again. (#5525)
+- On Windows, an agent cannot use the Doriterm agent skill's SDK, command line or MCP tools for the computer it runs on. (#5534)
+- If your bash prompt is wider than the phone screen, the last line of output can be erased when the phone disconnects. Reloading does not bring it back. (#5551)
+
+Update all your computers; a host before v0.1.157 does not refuse late input and may not show a notice for late pasted lines.
+
+## v0.1.162 - 2026-12-28
+
+### Terminal
+
+- With **Draw omo natively** on, Enter now answers omo's question with the choice marked on the card, or sends nothing and says why; before, it could send the first choice instead of the one picked. The arrow keys mark a choice on the card, an own answer shows while it is typed, and a page opened after omo asked shows the question. This applies to newly opened omo sessions. (#5503)
+- Holding Enter, or pressing it twice, answers the question once; a half-typed message in the composer is not sent with it. (#5503)
+- A natively drawn card with several questions or several choices still cannot be sent as one; the card now says how to send the picks. (#5503)
+
+### Web app
+
+- A page opened just as a new version is deployed no longer shows the error screen while the new version is still being served: it says it is loading the new version, keeps trying for about a minute and a half, and opens when the files arrive. (#4995)
+
+### Reliability
+
+- The host starts again after a power loss that left its state lock file full of zero bytes, instead of restarting over and over. (#5556)
+- The host also starts again when a power loss damaged its state lock file in another way than with zero bytes: a lock that names no process is taken over after five seconds. (#5557)
+- The host writes its state lock to disk before using it, so a power loss no longer leaves a damaged one. (#5557)
+
+### Machine mesh
+
+- A permission question, a plan or a sign-in in a terminal is answered by a person, also when keys or text come from another machine by a command; several keys go in one by one. The app's card answers an agent on another machine through the terminal it has open. This holds on machines whose host is up to date: update every machine of the mesh. (#5532)
+- A notification about an agent on another machine opens its card in the app, where you answer it. (#5532)
+- A terminal started on another machine types no notes into the terminal that started it: wait for it with `hc wait`. (#5532)
+
+### Agent SDK and skill
+
+- A permission question, a plan or a sign-in in a terminal is answered by you: `send`, `keys`, `dt.agents.answer()` and the fleet client's writes, also to a program it started, look at the terminal first and say `person_only` there. A whole question to choose from still takes keys. (#5532, #5546)
+- Several keys or lines given at once go in one by one, each after its own look. If a question comes up in between, the error says how many went in. Long input takes about 0.1 s more for each line. (#5546)
+- A password, passphrase or code that another program asks for, such as `sudo`, `ssh` or `gh auth login`, is not recognized. (#5546)
+- `dt.agents.answer()` reaches the question of an omo session only while an omo from 18 December 2026 or later has that session loaded and no later question waits in it. Otherwise the question waits for you. (#5510)
+
+### Known issues
+
+- After a dropped connection, and now and then on an uneven one, a command typed right after Ctrl+C or Ctrl+Z may not be sent. The line before it can still be there, so check it before you type again. On Windows this can also stop a command that would have run correctly. (#5328)
+- In fish, the button Send Ctrl+C, then type on does not always clear the old line. Check the line before you type. (#5328)
+- On Windows, after the notice, the next command you type can still be cut off. Check the line before you press Enter. (#5328)
+- On Windows over the relay, and on a real Windows 10 or 11 PC, this was not checked in the app: after a break, the new command can still join the old line. Check the line before you type on. (#5328)
+- After such a break, "Type on" (F8) sends nothing: if the old line is still there, your next command goes on with it. "Send Ctrl+C, then type on" clears it first. (#5328)
+- An assistant or a script that sends Ctrl+C and a command itself is not covered, and neither is a command typed while a paste of more than 16 KB or a file is still on its way: it can run joined to an older line. (#5328)
+- In PowerShell on Windows, the start of a command typed right behind Ctrl+C can get lost while a program prints. (#5328)
+- If you paste several lines while the connection is away, they can still run by themselves when it comes back, even much later (and without a notice on an older Doriterm host). After a break, check the terminal before you type on. (#5183)
+- If the connection breaks in the middle of a large paste, its beginning can stand at the prompt, and the next Enter runs it. Doriterm tells you. Press "Send Ctrl+C, then type on", then check that the line is empty before you type the next command. If that computer still runs an older Doriterm, the whole paste can arrive late without a notice. (#5183)
+- On a machine you added by hand, what you typed, Enter included, can still run later after the connection to it stalls. That holds for a machine added over SSH on this computer, over SSH on another of your computers, and with a command. Doriterm tells you, but cannot stop it there. Check the terminal before you type it again. (#5322)
+- On a computer added by hand, a large paste may arrive only in part or not at all if the connection stalls for 45 seconds or more. Doriterm tells you. Commands that did arrive have run. The last one may be cut and wait at the prompt: clear it before you press Enter. (#5286)
+- On another computer, Doriterm may say input may not have arrived although it ran late. Check the terminal before you type it again. (#5286)
+- After a large paste, Doriterm can say it may not have arrived although all of it did. Check the terminal before you paste again. (#5286)
+- If the connection stalls for about 9 to 11 seconds just after you typed, Doriterm can say "Typed input may have arrived late" although it arrived in time. (#5286)
+- After a long break the notice can say that input may have arrived late although it was not sent. Look at the terminal. (#5286)
+- After a break of about 7 seconds or more, what you typed at its start may not be sent. Doriterm tells you. (#5286)
+- After a long stall, the notice can say that the start of your line arrived when nothing did. Look at the terminal. (#5286)
+- If another of your computers is a virtual machine that gets paused, or runs its host in WSL on a laptop that sleeps, what you typed just before, Enter included, can still run late. Doriterm then says so. Check the terminal before you type on. (#5371)
+- If the computer goes to sleep within about a second of Enter, the notice that typed input may have arrived late can appear although the command ran in time. (#5375)
+- On your own computer, if the network stalls without breaking, Doriterm can keep showing Connected for up to about 45 seconds. It can take longer, sometimes over a minute, to tell you that your last input was not sent. (#5149)
+- In Firefox, the status bar can show nothing during an outage. Settings, Machines shows Reconnecting. (#5402)
+- If you have six or more computers and reload the page twice in a few seconds, the others can take up to about a minute to connect again. The one you look at is back at once. (#5414)
+- If the connection between your computers drops right after you have joined several of them, it can take up to a minute before they reach each other again. (#5404)
+- Joining a computer can fail with "handshake failed" when Doriterm was opened on the inviting computer after the link was made. Create a new link with the app already open there, and use that one. (#5398)
+- A computer whose name is longer than 64 characters can't be connected as an AI assistant. The message speaks of a wrong key. Give the computer a shorter name first. (#5344)
+- The very first terminal after "Use this computer" can stay empty or close by itself. This is rare and older than this version. Quit Doriterm and open it again. (#5210)
+- On a computer without a graphics card, such as most virtual machines, dragging over text while the terminal is printing or updating usually copies nothing, and can copy more than you dragged over. Hold Shift while you drag. (#5153)
+- On a computer without a graphics card, scrolling is slower while text is selected: about 400 ms between two frames instead of 200. (#5483)
+- If an update is interrupted, the app can be missing afterwards. Download it again from this page and install it. Your settings and open terminals are kept when you install it again. (#5077)
+- With Draw omo natively on, if the connection drops twice in a row without a page signal, pressing Enter after picking a choice can still send the first choice. (#5503)
+- With Draw omo natively on, a card with multiple questions or multiple selections cannot be sent in one press. (#5504)
+- The Enter fix for Draw omo natively applies only to newly opened omo sessions; existing open sessions keep the old behavior until reopened. (#5503)
+- On a Mac, after a brew upgrade while Doriterm is open, Restart to update does not restart the app. Quit Doriterm and open it again. (#5525)
+- On Windows, an agent cannot use the Doriterm agent skill's SDK, command line or MCP tools for the computer it runs on. (#5534)
+- If your bash prompt is wider than the phone screen, the last line of output can be erased when the phone disconnects. Reloading does not bring it back. (#5551)
+
+Update all your computers; a host before v0.1.157 does not refuse late input and may not show a notice for late pasted lines.
+
+## v0.1.161 - 2026-12-28
+
+### Voice input
+
+- Once all your computers and devices run this version, a saved Soniox key stays in your mesh vault when a device's clock
+  is wrong and when a computer that was away comes back. Saving a key says so when no computer could store it.
+- Once all your computers and devices run this version, different keys saved on two devices while their computers were
+  apart both stay in the vault until you save a new one.
+- When you replace a saved Soniox key, the sheet reminds you to revoke the previous one with your provider.
+
+### Known issues
+
+- After a dropped connection, and now and then on an uneven one, a command typed right after Ctrl+C or Ctrl+Z may not be sent. The line before it can still be there, so check it before you type again. On Windows this can also stop a command that would have run correctly. (#5328)
+- In fish, the button Send Ctrl+C, then type on does not always clear the old line. Check the line before you type. (#5328)
+- On Windows, after the notice, the next command you type can still be cut off. Check the line before you press Enter. (#5328)
+- On Windows over the relay, and on a real Windows 10 or 11 PC, this was not checked in the app: after a break, the new command can still join the old line. Check the line before you type on. (#5328)
+- After such a break, "Type on" (F8) sends nothing: if the old line is still there, your next command goes on with it. "Send Ctrl+C, then type on" clears it first. (#5328)
+- An assistant or a script that sends Ctrl+C and a command itself is not covered, and neither is a command typed while a paste of more than 16 KB or a file is still on its way: it can run joined to an older line. (#5328)
+- In PowerShell on Windows, the start of a command typed right behind Ctrl+C can get lost while a program prints. (#5328)
+- If you paste several lines while the connection is away, they can still run by themselves when it comes back, even much later (and without a notice on an older Doriterm host). After a break, check the terminal before you type on. (#5183)
+- If the connection breaks in the middle of a large paste, its beginning can stand at the prompt, and the next Enter runs it. Doriterm tells you. Press "Send Ctrl+C, then type on", then check that the line is empty before you type the next command. If that computer still runs an older Doriterm, the whole paste can arrive late without a notice. (#5183)
+- On a machine you added by hand, what you typed, Enter included, can still run later after the connection to it stalls. That holds for a machine added over SSH on this computer, over SSH on another of your computers, and with a command. Doriterm tells you, but cannot stop it there. Check the terminal before you type it again. (#5322)
+- On a computer added by hand, a large paste may arrive only in part or not at all if the connection stalls for 45 seconds or more. Doriterm tells you. Commands that did arrive have run. The last one may be cut and wait at the prompt: clear it before you press Enter. (#5286)
+- On another computer, Doriterm may say input may not have arrived although it ran late. Check the terminal before you type it again. (#5286)
+- After a large paste, Doriterm can say it may not have arrived although all of it did. Check the terminal before you paste again. (#5286)
+- If the connection stalls for about 9 to 11 seconds just after you typed, Doriterm can say "Typed input may have arrived late" although it arrived in time. (#5286)
+- After a long break the notice can say that input may have arrived late although it was not sent. Look at the terminal. (#5286)
+- After a break of about 7 seconds or more, what you typed at its start may not be sent. Doriterm tells you. (#5286)
+- After a long stall, the notice can say that the start of your line arrived when nothing did. Look at the terminal. (#5286)
+- If another of your computers is a virtual machine that gets paused, or runs its host in WSL on a laptop that sleeps, what you typed just before, Enter included, can still run late. Doriterm then says so. Check the terminal before you type on. (#5371)
+- If the computer goes to sleep within about a second of Enter, the notice that typed input may have arrived late can appear although the command ran in time. (#5375)
+- On your own computer, if the network stalls without breaking, Doriterm can keep showing Connected for up to about 45 seconds. It can take longer, sometimes over a minute, to tell you that your last input was not sent. (#5149)
+- In Firefox, the status bar can show nothing during an outage. Settings, Machines shows Reconnecting. (#5402)
+- If you have six or more computers and reload the page twice in a few seconds, the others can take up to about a minute to connect again. The one you look at is back at once. (#5414)
+- If the connection between your computers drops right after you have joined several of them, it can take up to a minute before they reach each other again. (#5404)
+- Joining a computer can fail with "handshake failed" when Doriterm was opened on the inviting computer after the link was made. Create a new link with the app already open there, and use that one. (#5398)
+- A computer whose name is longer than 64 characters can't be connected as an AI assistant. The message speaks of a wrong key. Give the computer a shorter name first. (#5344)
+- The very first terminal after "Use this computer" can stay empty or close by itself. This is rare and older than this version. Quit Doriterm and open it again. (#5210)
+- On a computer without a graphics card, such as most virtual machines, dragging over text while the terminal is printing or updating usually copies nothing, and can copy more than you dragged over. Hold Shift while you drag. (#5153)
+- On a computer without a graphics card, scrolling is slower while text is selected: about 400 ms between two frames instead of 200. (#5483)
+- If an update is interrupted, the app can be missing afterwards. Download it again from this page and install it. Your settings and open terminals are kept when you install it again. (#5077)
+- With Draw omo natively on, when omo asks one question, pressing Enter after picking a choice can send the first choice instead. Use the Submit button in the card. (#5503)
+- On a Mac, after a brew upgrade while Doriterm is open, Restart to update does not restart the app. Quit Doriterm and open it again. (#5525)
+- On Windows, an agent cannot use the Doriterm agent skill's SDK, command line or MCP tools for the computer it runs on. (#5534)
+- If your bash prompt is wider than the phone screen, the last line of output can be erased when the phone disconnects. Reloading does not bring it back. (#5551)
+
+Update all your computers; a host before v0.1.157 does not refuse late input and may not show a notice for late pasted lines.
+
+## v0.1.160 - 2026-12-28
+
+### Desktop window
+
+- An agent can hand you the page it drives, for a sign-in or a last press that pays or publishes. The page starts anew, and the pane says what to do and has Give back. Until you press it no agent can use any browser pane, also when the pane is closed or Doriterm starts again: a row at the top of the window then asks you, and says which site it is and since when you have it. (#5510, #5526)
+
+### Workspace
+
+- An agent can ask you one question with buttons, and one press on any of your devices answers it. The card names the agent that asks, leaves the keyboard in your terminal, and tells your other devices what was answered. (#5510)
+
+### Phone
+
+- On a phone, a long permission question shows its command and choices on the card. The yes rows open once the whole command is unfolded. (#5532)
+- The yes to a long change of a file opens once the whole change is unfolded on the card. (#5532)
+- A question the app cannot show whole is answered in the terminal: its card has Esc and the arrows, and no Enter. (#5532)
+- Questions to choose from and plans of current Claude Code versions show their rows on the card again, and a plan or a list taller than the screen says so. (#5532)
+
+### Terminal
+
+- Permission questions of current Claude Code versions show their command and choices on the card. (#5532)
+- Through `dt.agents.answer()`, another agent's permission question or sign-in is answered by you in the app. (#5510)
+
+### Notifications
+
+- A notification offers a yes only beside a command it shows whole. (#5532)
+
+### Joining a mesh
+
+- Pairing a second computer right after the first one no longer stops with "This pairing link doesn't match this host". (#5529)
+- When a browser cannot use its own key while it pairs, it says so and no longer calls the link or the code wrong. (#5529)
+
+### Machine mesh
+
+- Over MCP, a permission question, a plan or a sign-in in a terminal is answered by a person, in the app or in that terminal. A whole question to choose from takes keys. A terminal started over MCP types no notes into another one, and hc's send and keys are given as commands of the tool, not through exec or run. (#5532)
+
+### Agent SDK and skill
+
+Runs on macOS and Linux; reaches Windows computers over the mesh.
+
+- `dt.agents.wait({ for: "any" })` waits for news of any of an agent's children and `for: "all"` until all are done, on every machine. It says for each child what happened and what to do next. A wait that was cut off misses nothing when it is run again with the cursor of the last answer. (#5510)
+- `dt.agents.start("claude", task)` starts Claude Code, Codex, omo or a template with its first task and tells whether the agent was seen at work on it. (#5510)
+- `term.conversation()` tells which conversation the agent in a terminal is in, and `term.send` with `expect: { conversation }` types nothing once that changed, as after `/new`, `/clear` or `/resume`. It works for Claude Code, omo and a Codex that shows its thread id in its title; for others it says that nobody can tell. (#5510)
+- The skill's command line prints its own guides, with no network and no running core: `guide` lists them, `guide mesh` prints one, and `guide browser.open` describes one call with its input and an example. Agents connected over MCP get the same as a tool. (#5510)
+- `dt.browser.handOver(pane, reason)` gives a browser pane to the person, for a sign-in or a last press that pays or publishes, and `dt.browser.waitForReturn(pane)` tells when they gave it back. Meanwhile no agent can act on the page, read it or take it back. (#5510)
+- `dt.ask.person(question, choices, { key })` puts one question with buttons on the person's devices, and `dt.ask.wait(key)` brings the answer, also after a restart. An agent can take a question back with `dt.ask.withdraw(key)`. (#5510)
+- A read, and a write that is safe to repeat, now waits up to 10 seconds for a core or host that restarts and is sent again. Any other write is never sent twice: its error says that nothing was sent, or which read shows what happened. `connect({ restartWaitSeconds: 0 })` turns the wait off. (#5510)
+- A core whose socket this process may not open is no longer reported as stopped: the error says so and does not ask you to start it. (#5510)
+- A keyed send that never reached the core leaves its key free, so the retry is typed. (#5510)
+- `dt.agents.handOut(task, ...)` gives work to an agent on any machine of the mesh, the agent reports completed, blocked or failed with a summary and paths, and `dt.agents.result(task)` reads that also after a restart. Without a report it says what is known: the worker ended, never got the task, went quiet, or nobody can tell. A report is believed only when it was made with the task's ticket, and only the user and machine that handed the task out can read it. (#5510)
+
+### Known issues
+
+- After a dropped connection, and now and then on an uneven one, a command typed right after Ctrl+C or Ctrl+Z may not be sent. The line before it can still be there, so check it before you type again. On Windows this can also stop a command that would have run correctly. (#5328)
+- In fish, the button Send Ctrl+C, then type on does not always clear the old line. Check the line before you type. (#5328)
+- On Windows, after the notice, the next command you type can still be cut off. Check the line before you press Enter. (#5328)
+- On Windows over the relay, and on a real Windows 10 or 11 PC, this was not checked in the app: after a break, the new command can still join the old line. Check the line before you type on. (#5328)
+- After such a break, "Type on" (F8) sends nothing: if the old line is still there, your next command goes on with it. "Send Ctrl+C, then type on" clears it first. (#5328)
+- An assistant or a script that sends Ctrl+C and a command itself is not covered, and neither is a command typed while a paste of more than 16 KB or a file is still on its way: it can run joined to an older line. (#5328)
+- In PowerShell on Windows, the start of a command typed right behind Ctrl+C can get lost while a program prints. (#5328)
+- If you paste several lines while the connection is away, they can still run by themselves when it comes back, even much later (and without a notice on an older Doriterm host). After a break, check the terminal before you type on. (#5183)
+- If the connection breaks in the middle of a large paste, its beginning can stand at the prompt, and the next Enter runs it. Doriterm tells you. Press "Send Ctrl+C, then type on", then check that the line is empty before you type the next command. If that computer still runs an older Doriterm, the whole paste can arrive late without a notice. (#5183)
+- On a machine you added by hand, what you typed, Enter included, can still run later after the connection to it stalls. That holds for a machine added over SSH on this computer, over SSH on another of your computers, and with a command. Doriterm tells you, but cannot stop it there. Check the terminal before you type it again. (#5322)
+- On a computer added by hand, a large paste may arrive only in part or not at all if the connection stalls for 45 seconds or more. Doriterm tells you. Commands that did arrive have run. The last one may be cut and wait at the prompt: clear it before you press Enter. (#5286)
+- On another computer, Doriterm may say input may not have arrived although it ran late. Check the terminal before you type it again. (#5286)
+- After a large paste, Doriterm can say it may not have arrived although all of it did. Check the terminal before you paste again. (#5286)
+- If the connection stalls for about 9 to 11 seconds just after you typed, Doriterm can say "Typed input may have arrived late" although it arrived in time. (#5286)
+- After a long break the notice can say that input may have arrived late although it was not sent. Look at the terminal. (#5286)
+- After a break of about 7 seconds or more, what you typed at its start may not be sent. Doriterm tells you. (#5286)
+- After a long stall, the notice can say that the start of your line arrived when nothing did. Look at the terminal. (#5286)
+- If another of your computers is a virtual machine that gets paused, or runs its host in WSL on a laptop that sleeps, what you typed just before, Enter included, can still run late. Doriterm then says so. Check the terminal before you type on. (#5371)
+- If the computer goes to sleep within about a second of Enter, the notice that typed input may have arrived late can appear although the command ran in time. (#5375)
+- On your own computer, if the network stalls without breaking, Doriterm can keep showing Connected for up to about 45 seconds. It can take longer, sometimes over a minute, to tell you that your last input was not sent. (#5149)
+- In Firefox, the status bar can show nothing during an outage. Settings, Machines shows Reconnecting. (#5402)
+- If you have six or more computers and reload the page twice in a few seconds, the others can take up to about a minute to connect again. The one you look at is back at once. (#5414)
+- If the connection between your computers drops right after you have joined several of them, it can take up to a minute before they reach each other again. (#5404)
+- Joining a computer can fail with "handshake failed" when Doriterm was opened on the inviting computer after the link was made. Create a new link with the app already open there, and use that one. (#5398)
+- A computer whose name is longer than 64 characters can't be connected as an AI assistant. The message speaks of a wrong key. Give the computer a shorter name first. (#5344)
+- The very first terminal after "Use this computer" can stay empty or close by itself. This is rare and older than this version. Quit Doriterm and open it again. (#5210)
+- On a computer without a graphics card, such as most virtual machines, dragging over text while the terminal is printing or updating usually copies nothing, and can copy more than you dragged over. Hold Shift while you drag. (#5153)
+- On a computer without a graphics card, scrolling is slower while text is selected: about 400 ms between two frames instead of 200. (#5483)
+- If an update is interrupted, the app can be missing afterwards. Download it again from this page and install it. Your settings and open terminals are kept when you install it again. (#5077)
+- With Draw omo natively on, when omo asks one question, pressing Enter after picking a choice can send the first choice instead. Use the Submit button in the card. (#5503)
+- On a Mac, after a brew upgrade while Doriterm is open, Restart to update does not restart the app. Quit Doriterm and open it again. (#5525)
+- On Windows, an agent cannot use the Doriterm agent skill's SDK, command line or MCP tools for the computer it runs on. (#5534)
+- If your bash prompt is wider than the phone screen, the last line of output can be erased when the phone disconnects. Reloading does not bring it back. (#5551)
+
+Update all your computers; a host before v0.1.157 does not refuse late input and may not show a notice for late pasted lines.
+
+## v0.1.159 - 2026-12-28
+
+Pairing something new takes one more step: the new phone, browser, computer or AI assistant shows six digits, and you type them on your computer. Then it connects.
+Everything that is paired or joined already stays connected, and you are asked nothing about it.
+For seven days, your devices show what was paired and which computers joined.
+Update a phone or a computer before you add it.
+
+### Before you update
+
+- **To pair a phone or browser from the app:** open **Settings**, **Machines**, **Pair a device** and scan the QR code with the
+  phone. Check on the phone that the host's key is the one the app shows, and tap **They match**. The phone then shows six
+  digits. Type them in the same window on your computer and choose **Let it in**. The QR code, the link and the code last two
+  minutes.
+- **Who shows digits:** every phone, browser, computer or AI assistant that you add, the first one too. Only a script's
+  `pair --auto` and `mesh pair --auto` connect without them. You can also type them on another device that is connected
+  already: the question stands over the workspace and in **Settings**, **Machines**.
+- **Who does not:** whatever is paired or joined already, the desktop app on its own computer, and what a script connects with
+  `--auto`. Anything that connected without digits is marked in the apps, with a button that disconnects it or a word on where
+  to do that.
+- **If the digits are wrong** you have three tries. After that nothing connects, and you make a new invite.
+- **An older Doriterm on the phone** cannot show the digits. It says "Update Doriterm on this device, then use this invite
+  again." Update the app there, or reload the page, and use the same link. If its time is over, make a new one.
+- **In a terminal,** `doriface-host pair` now stays open and asks there for the digits. Its link lasts ten minutes. It needs a
+  terminal: started without one, it opens no invite and says so.
+- **Scripts:** `doriface-host pair --auto` connects one device without digits, for the setup of a new host. It works only while no
+  device and no other computer is connected and the Doriterm app does not use that host, and for two minutes. It prints the
+  path of a private file; read the link from there. The host deletes the file once the link is used or has run out. Otherwise
+  it is refused: run `pair` in a terminal.
+- **Scripts that join computers:** `doriface-host mesh pair --auto` still lets each computer in without digits. It too prints the
+  path of a file in place of the link; `doriface-host mesh join --from-file <path>` takes such a file.
+- A host updated from an earlier version refuses `pair --auto`. Use `pair` in a terminal, or pair from the app.
+- **To add a computer** with the one-line command or **Add this computer,** update Doriterm on it first if it has v0.1.158 or older.
+  Under **Connect a device** > Computer, run the line in a terminal on the new computer itself. It shows the digits there, or in
+  its app; type them where you made the invite. A computer on v0.1.158 or older is
+  refused, and the invite stays good until its time is over.
+- **`mesh pair` and a browser that joins your computers** work the same way: type the digits that the joining side shows, then
+  confirm there once this side says approved.
+- If your `doriface-host` runs by itself, update it together with the app, and update the computers you add others from: the app
+  shows an invite only from a host that asks for the digits, and tells you to update an older one. If the app says "This
+  computer's host did not start" right after an update, update the app. An older `doriface-host pair` command beside an updated
+  host prints its link without saying that the digits are needed; update the command, or type the digits in the app.
+- The host does not start when a folder above its state folder may be written by everyone, or by a group with other people in
+  it, and is not sticky (as `/tmp` is). The message names the folder and the `chmod` that closes it.
+
+### What was paired and who joined
+
+- When a computer, phone, browser or assistant joins your connected computers, every one of them shows for seven days who
+  joined, who let it in and the fingerprint of its key. (#5353)
+- A phone, browser or assistant that you pair with one computer is shown for seven days in Devices on every device that is
+  connected to that computer or to another one of its mesh. What a script connected with `--auto` is shown for as long as it
+  stays connected. Each device puts a notice away for itself. (#5353)
+- The notice of a computer that joined offers to disconnect it, where the app can do that. (#5353)
+- `doriface-host mesh joins` lists every join of the last seven days; `mesh status` and the apps show the newest 32. (#5353)
+- When a computer's record of joins is damaged or missing, `mesh status`, `devices list` and the apps say so until you have seen
+  it: "I have seen this" puts it away on that device, `doriface-host devices seen` in a terminal for all of them. (#5353)
+- `doriface-host` also writes who came in to the log of your system: the time, the name and the key's fingerprint.
+  `doriface-host mesh joins` compares it with the host's own record and names what is missing there. The system keeps its log
+  only as long as its own settings say, and on macOS only an administrator can read it.
+
+### AI assistants
+
+- A new assistant shows six digits too. The question names what it asks for, and says that `act` runs commands as you: with it,
+  an assistant can do whatever you can do on this computer, and from there on your connected ones.
+- What an assistant may do over MCP holds for the computer it is paired with, reading included.
+  Until v0.1.158, reading also covered the computers connected to that one. To let it work on them too, pair it again with `machines`: run `doriface-host pair --mcp machines` (or `act,machines` and so on)
+  on your computer, then `doriface-host connect --mcp <link>` where the assistant runs. An assistant that asks about a connected
+  computer is told the same. Assistants added with `doriface-host mcp join` keep working as they do.
+- Without `act`, an assistant sees which program runs in a terminal, not its whole command line.
+- You let a computer or a browser in from the app or a terminal, not over MCP. An assistant with `mesh` can invite a computer and
+  turn a join down.
+- The agent skill's `mesh.invite()` and `mesh_invite`, and the setup tool's `invite`, return the path of the private file that
+  holds the link. `invite` takes no `--out` any more.
+
+### Known issues
+
+- After a dropped connection, and now and then on an uneven one, a command typed right after Ctrl+C or Ctrl+Z may not be sent. The line before it can still be there, so check it before you type again. On Windows this can also stop a command that would have run correctly. (#5328)
+- In fish, the button Send Ctrl+C, then type on does not always clear the old line. Check the line before you type. (#5328)
+- On Windows, after the notice, the next command you type can still be cut off. Check the line before you press Enter. (#5328)
+- On Windows over the relay, and on a real Windows 10 or 11 PC, this was not checked in the app: after a break, the new command can still join the old line. Check the line before you type on. (#5328)
+- After such a break, "Type on" (F8) sends nothing: if the old line is still there, your next command goes on with it. "Send Ctrl+C, then type on" clears it first. (#5328)
+- An assistant or a script that sends Ctrl+C and a command itself is not covered, and neither is a command typed while a paste of more than 16 KB or a file is still on its way: it can run joined to an older line. (#5328)
+- In PowerShell on Windows, the start of a command typed right behind Ctrl+C can get lost while a program prints. (#5328)
+- If you paste several lines while the connection is away, they can still run by themselves when it comes back, even much later (and without a notice on an older Doriterm host). After a break, check the terminal before you type on. (#5183)
+- If the connection breaks in the middle of a large paste, its beginning can stand at the prompt, and the next Enter runs it. Doriterm tells you. Press "Send Ctrl+C, then type on", then check that the line is empty before you type the next command. If that computer still runs an older Doriterm, the whole paste can arrive late without a notice. (#5183)
+- On a machine you added by hand, what you typed, Enter included, can still run later after the connection to it stalls. That holds for a machine added over SSH on this computer, over SSH on another of your computers, and with a command. Doriterm tells you, but cannot stop it there. Check the terminal before you type it again. (#5322)
+- On a computer added by hand, a large paste may arrive only in part or not at all if the connection stalls for 45 seconds or more. Doriterm tells you. Commands that did arrive have run. The last one may be cut and wait at the prompt: clear it before you press Enter. (#5286)
+- On another computer, Doriterm may say input may not have arrived although it ran late. Check the terminal before you type it again. (#5286)
+- After a large paste, Doriterm can say it may not have arrived although all of it did. Check the terminal before you paste again. (#5286)
+- If the connection stalls for about 9 to 11 seconds just after you typed, Doriterm can say "Typed input may have arrived late" although it arrived in time. (#5286)
+- After a long break the notice can say that input may have arrived late although it was not sent. Look at the terminal. (#5286)
+- After a break of about 7 seconds or more, what you typed at its start may not be sent. Doriterm tells you. (#5286)
+- After a long stall, the notice can say that the start of your line arrived when nothing did. Look at the terminal. (#5286)
+- If another of your computers is a virtual machine that gets paused, or runs its host in WSL on a laptop that sleeps, what you typed just before, Enter included, can still run late. Doriterm then says so. Check the terminal before you type on. (#5371)
+- If the computer goes to sleep within about a second of Enter, the notice that typed input may have arrived late can appear although the command ran in time. (#5375)
+- On your own computer, if the network stalls without breaking, Doriterm can keep showing Connected for up to about 45 seconds. It can take longer, sometimes over a minute, to tell you that your last input was not sent. (#5149)
+- In Firefox, the status bar can show nothing during an outage. Settings, Machines shows Reconnecting. (#5402)
+- If you have six or more computers and reload the page twice in a few seconds, the others can take up to about a minute to connect again. The one you look at is back at once. (#5414)
+- If the connection between your computers drops right after you have joined several of them, it can take up to a minute before they reach each other again. (#5404)
+- Joining a computer can fail with "handshake failed" when Doriterm was opened on the inviting computer after the link was made. Create a new link with the app already open there, and use that one. (#5398)
+- A computer whose name is longer than 64 characters can't be connected as an AI assistant. The message speaks of a wrong key. Give the computer a shorter name first. (#5344)
+- The very first terminal after "Use this computer" can stay empty or close by itself. This is rare and older than this version. Quit Doriterm and open it again. (#5210)
+- On a computer without a graphics card, such as most virtual machines, dragging over text while the terminal is printing or updating usually copies nothing, and can copy more than you dragged over. Hold Shift while you drag. (#5153)
+- On a computer without a graphics card, scrolling is slower while text is selected: about 400 ms between two frames instead of 200. (#5483)
+- If an update is interrupted, the app can be missing afterwards. Download it again from this page and install it. Your settings and open terminals are kept when you install it again. (#5077)
+- With Draw omo natively on, when omo asks one question, pressing Enter after picking a choice (on the keyboard or on the "Waiting for input" card) can send the first choice instead. Use the Submit button in the card. (#5503)
+- On a Mac, after a brew upgrade while Doriterm is open, Restart to update does not restart the app. Quit Doriterm and open it again. (#5525)
+- Now and then, pairing a second computer right after the first fails with an error about the link or the mesh identity. Open a new link on the second computer and pair again. (#5529)
+
+Update all your computers; a host before v0.1.157 does not refuse late input and may not show a notice for late pasted lines.
+
+## v0.1.158 - 2026-12-28
+
+When the connection stalled or broke, a command you type right behind Ctrl+C is now kept apart from the half line before it, or is not sent and a notice says so. Known issues lists what this does not cover yet.
+A double-click takes the whole word also while a program keeps printing, and on Linux and Windows the second Ctrl+C stops the program again.
+After too many attempts to connect, Doriterm now says that it takes a minute, instead of asking you to pair the device again.
+Update Doriterm on all your computers: a machine you added by hand needs this version on the computer that added it.
+
+### Before you update
+
+- On Linux and Windows, Ctrl+C now lets go of the selected text once it has copied it. Press Ctrl+Shift+C if you want to copy the same text more than once. (#5109)
+- A machine you added by hand refuses input that arrives late only when the computer that added it runs v0.1.158. Update that computer too. (#5286, #5342)
+
+### Terminal
+
+- Typing a command quickly that starts with `clear` no longer leaves some of its letters on the next prompt line for up to
+  a second. (#3294)
+- On Linux and Windows, Ctrl+C copies the selected text once and lets go of it, so the next Ctrl+C reaches the program.
+  Until now it copied again each time, and a program could not be stopped while something was selected. (#5109)
+- A double-click selects and copies the word under the pointer, and a triple click its line, also while a program keeps
+  writing. Until now they mostly selected nothing then. (#5109)
+- With WebGL, a selection moves with its line at once when output scrolls it, instead of marking another line for up to
+  5 seconds. (#5109)
+- A terminal ended from outside (killed by a signal, lost, or no longer running after a restart) now leaves one line
+  in the workspace, on desktop and phone, naming the terminal, when it ended and why; it stays until dismissed.
+  Program exits, Ctrl+C and closing a terminal stay silent. (#5285)
+- In omo's native view, the input of a tool call shows a program or a patch on its own lines. Before, it was one long
+  line with a `\n` for every line break. (#5347)
+- When the device of the terminal you type in leaves the workspace, the next terminal waits until you stop typing, and a
+  notice says that the device left.
+
+### Reliability
+
+- While herdr-core is frozen, the host no longer leaves more and more `hc connect` processes behind. (#5027)
+- A host run from source that cannot tell whether its service started it now reports a startup error with its exit code,
+  instead of the usage text as for a wrong flag. (#5187)
+- For a machine that another of your computers added by hand, that computer now refuses a key or a pasted command that
+  arrives more than 10 seconds late, and the terminal says so. Update that computer for it. The line from there to the
+  machine itself is not covered. (#5286)
+- "Typed input may have arrived late" no longer appears for keys that reached the terminal just before the connection
+  stalled, when the stall was longer than about 11 seconds and the computer kept running. This needs v0.1.157 or later on
+  the computer where the terminal runs. (#5286)
+- When the line to another computer stops right behind the terminal's last output, "Typed input may not have arrived"
+  comes after 10 to 11 seconds. It could take 20 before. (#5286)
+- With a host from before v0.1.157 the web app warns of a key that slept through 45 seconds or more on its way as
+  "Typed input may have arrived late". (#5375)
+- When the web app gives up a connection that fell silent, the host keeps the session, so it goes on over the next one.
+  After a sleep of 45 seconds or more a terminal could say "Typed input may not have arrived" although the input had
+  run. (#5375)
+- "Typed input may have arrived late" is also said when the web app and the computer it is connected to slept together, as
+  on a laptop with the host in a virtual machine, while a key was on its way. (#5375)
+- When the web app reconnects while another of your computers is away, a terminal that was already open there keeps its
+  picture. Now and then it was built anew and said "This terminal didn't open" until that computer was back. (#5416)
+- Opening a computer that runs this version no longer starts an extra process on it for every connect, and no longer waits
+  for it. (#1271)
+- With herdr-core 0.1.22, a program that Doriterm brings back after herdr-core restarted could stay away until the next
+  device connected, when one connected in the moment of the restart. It comes back at once now. (#2996)
+- When the connection stalled or broke, a command typed right behind Ctrl+C no longer runs by itself together with the
+  half line that Ctrl+C was to clear. It runs separately, or it is not sent and a notice says so. (#5328)
+- When typed input may not have arrived, a terminal on a machine added by hand over ssh or with a command now says that
+  the input may still run later, and to check the terminal before typing again. (#5322)
+
+### Connection
+
+- A screen reader now also hears why a connection is not back yet, on a computer and on a phone, without opening the
+  details. (#2617)
+- With several computers connected to each other, the web app asks each of them about every 15 seconds whether a device
+  wants to be restored. These connections now stay within the limit of the relay. With four or more computers, such a
+  request can take up to about half a minute to appear. (#5414)
+- When a connection attempt failed, Doriterm could open more connections in a minute than its own limit allows. It now
+  counts every one of them. (#5414)
+- Connecting to another computer after opening the page takes one round trip less: the first relay connection that opens
+  is used, without a second check of which one is nearest. (#1271)
+- After too many attempts in a short time Doriterm says so and that it takes a minute. It no longer advises to pair the
+  device again, or to check whether the computer is on. (#5414)
+- With several computers, the one you look at connects again within a few seconds after a short network outage. It could take up to a
+  minute before, since attempts to all the others had used up the connections Doriterm may open. (#5381)
+
+### Workspace
+
+- Spaces without a name of their own that are called after the same program, such as two "PowerShell", are told apart by a
+  number: "PowerShell" and "PowerShell 2". A name you gave a space never changes. (#2663)
+- A new device no longer writes the names it shows to your terminals when it opens Doriterm for the first time. It could
+  replace a name you had just given on another device. (#3616)
+- A commit message typed in Changes stays in the box when it could not be saved. Until now the last saved draft took its
+  place. (#5120)
+- A localhost address typed into a browser pane belongs to the computer it was typed on; typed over another computer's
+  localhost, it stays that computer's. Another computer that shows the pane says whose address it is and does not open its
+  own. (#5143)
+- Closing a tab when another has the same id, or none, removes only the tab picked, from its close button, its menu, a
+  middle click, the keyboard shortcut and Close other tabs / Close tabs to the right. Closing several closes all of
+  them only while every picked tab still matches what was shown; otherwise nothing closes and the app says why.
+  Closing such a space removes only the space picked too. (#5388)
+- Closing a tab or a space removes only that one. Until now, another tab or space stored with the same id, or with no id,
+  was removed from the saved layout with it. (#5407)
+- Two terminals opened right after each other are two tabs of the same space. The second one could land in a new space
+  with the same name. (#5426)
+- A new space takes its name from the folder also when macOS reports that folder under `/System/Volumes/Data`, when it is
+  the root user's home, and when its name contains a backslash on macOS or Linux. (#5453)
+
+### Phone
+
+- In Connect a device, the tabs stay where they are when the invite arrives. Before, they moved up on a phone at that
+  moment, and a tap on "Computer" or "AI agent" could be lost. (#3265)
+- Cancelling a dictation that began while the keyboard was up brings the keyboard back over the terminal, so typing
+  goes through again. Before, the focus went to the mic and typing stopped until the terminal was tapped. (#2638)
+- On a phone in landscape with the keyboard open, the key row and the input field stay clear of the camera and the rounded
+  corners. (#706)
+- On a phone keyboard, a number typed behind a space or another sign is no longer sent twice when a letter or a Korean
+  syllable follows it: `404가` arrived as `404404가`. (#5466)
+
+### Pairing
+
+- If the page has to reload once to fetch a file that failed to load, it goes on with the invite it was opened with. The
+  invite is not left in the address bar or history, and a second reload or going back does not use it again. (#5384)
+- After a device pairs, the "Pair a device" window keeps showing the paired device's name even when the next invitation
+  is already open. Before, the window could say that the offer had expired although pairing had succeeded. (#5394)
+
+### Joining a mesh
+
+- The join command on a computer where Doriterm runs its own host no longer leaves a service that fails again and again:
+  the service waits and takes over when you quit Doriterm, and the installer says so. (#5263)
+- A computer that left its mesh and joined another one shows its machines at once, without a restart. (#5263)
+- A join refused because the computer has a mesh of its own, as after Use this computer, says so and names the command
+  that leaves it. (#5263)
+- Running the join command again on a computer that is in that mesh already ends as a success, and says that a computer
+  disconnected from that mesh while offline should run mesh leave and join again, with the command to run. (#5263)
+- An app that is paired with another computer can now add the computer it runs on: Connect a device, Computer, Add this
+  computer. It installs herdr-core if it is missing, and your other machines stay. (#5262)
+- Doriterm starts this computer again at its next launch when it is one of several machines in your mesh. (#5262)
+- If this computer is in the mesh already, adding it says so and shows the host's own command to leave the mesh first. A
+  refusal that carries the host's leave command shows it on its own line with a copy button. On Windows the leave
+  command is written for PowerShell, and the card and refusal say so. (#5262)
+- Add this computer names the computer that invites and shows the fingerprint of its key. (#5262)
+- A computer that has just joined shows up within about 20 seconds instead of about 30, and no longer stays away for good
+  now and then on macOS.
+
+### Desktop app
+
+- Soniox dictation can use the microphone: the desktop app no longer answers it with "Microphone access is off".
+- When this computer's state folder is in a path too long for its control socket, the app says so and names the way out:
+  set DORIFACE_HOST_STATE_DIR to a shorter one. The host logs the same message when it starts. (#5390)
+- When you start the desktop app with `DORITERM_PROFILE`, opening another machine's port uses that profile's own
+  herdr-core. On Linux the app now also finds a herdr-core that listens in the system's runtime folder. (#5366)
+- A download of an update that stalled shows its progress again as soon as it goes on. Until now Settings kept saying
+  that it made no progress until the download was done or the next check. (#5451)
+- The app connects to a doriface-host that already runs on this computer, whichever of the two was started first.
+
+### Settings
+
+- The voice input key's status no longer goes back to an older state when the connection drops or you switch machines while it is being read. (#4970)
+- Disconnect on a computer that is not in the mesh the app shows no longer fails with "herdr-core was not found": it says
+  that this computer is not in the mesh, and on which computer to disconnect the machine. A computer that is in a mesh
+  that does not know the machine says the machine may already be disconnected, or this computer is in another mesh,
+  instead of calling this computer outside the mesh. (#5259)
+- Disconnect names the machine by its id, so it can no longer reach a machine of the same name in another mesh. (#5259)
+- In Machines, the computer this app is connected to is no longer called "this host". (#5259)
+- Doriterm finds herdr-core also where it is installed without the short name `hc`. (#5259)
+- Escape clears the search field in Settings in Safari too. Until now the text stayed there. (#5408)
+- A terminal opened while Usage analytics is off is no longer counted when its computer answers just after the setting is
+  turned on again. (#5425)
+
+### Known issues
+
+- After a dropped connection, and now and then on an uneven one, a command typed right after Ctrl+C or Ctrl+Z may not be sent. The line before it can still be there, so check it before you type again. On Windows this can also stop a command that would have run correctly. (#5328)
+- In fish, the button Send Ctrl+C, then type on does not always clear the old line. Check the line before you type. (#5328)
+- On Windows, after the notice, the next command you type can still be cut off. Check the line before you press Enter. (#5328)
+- On Windows over the relay, and on a real Windows 10 or 11 PC, this was not checked in the app: after a break, the new command can still join the old line. Check the line before you type on. (#5328)
+- After such a break, "Type on" (F8) sends nothing: if the old line is still there, your next command goes on with it. "Send Ctrl+C, then type on" clears it first. (#5328)
+- An assistant or a script that sends Ctrl+C and a command itself is not covered, and neither is a command typed while a paste of more than 16 KB or a file is still on its way: it can run joined to an older line. (#5328)
+- In PowerShell on Windows, the start of a command typed right behind Ctrl+C can get lost while a program prints. (#5328)
+- If you paste several lines while the connection is away, they can still run by themselves when it comes back, even much later (and without a notice on an older Doriterm host). After a break, check the terminal before you type on. (#5183)
+- If the connection breaks in the middle of a large paste, its beginning can stand at the prompt, and the next Enter runs it. Doriterm tells you. Press "Send Ctrl+C, then type on", then check that the line is empty before you type the next command. If that computer still runs an older Doriterm, the whole paste can arrive late without a notice. (#5183)
+- On a machine you added by hand, what you typed, Enter included, can still run later after the connection to it stalls. That holds for a machine added over SSH on this computer, over SSH on another of your computers, and with a command. Doriterm tells you, but cannot stop it there. Check the terminal before you type it again. (#5322)
+- On a computer added by hand, a large paste may arrive only in part or not at all if the connection stalls for 45 seconds or more. Doriterm tells you. Commands that did arrive have run. The last one may be cut and wait at the prompt: clear it before you press Enter. (#5286)
+- On another computer, Doriterm may say input may not have arrived although it ran late. Check the terminal before you type it again. (#5286)
+- After a large paste, Doriterm can say it may not have arrived although all of it did. Check the terminal before you paste again. (#5286)
+- If the connection stalls for about 9 to 11 seconds just after you typed, Doriterm can say "Typed input may have arrived late" although it arrived in time. (#5286)
+- After a long break the notice can say that input may have arrived late although it was not sent. Look at the terminal. (#5286)
+- After a break of about 7 seconds or more, what you typed at its start may not be sent. Doriterm tells you. (#5286)
+- After a long stall, the notice can say that the start of your line arrived when nothing did. Look at the terminal. (#5286)
+- If another of your computers is a virtual machine that gets paused, or runs its host in WSL on a laptop that sleeps, what you typed just before, Enter included, can still run late. Doriterm then says so. Check the terminal before you type on. (#5371)
+- If the computer goes to sleep within about a second of Enter, the notice that typed input may have arrived late can appear although the command ran in time. (#5375)
+- On your own computer, if the network stalls without breaking, Doriterm can keep showing Connected for up to about 45 seconds. It can take longer, sometimes over a minute, to tell you that your last input was not sent. (#5149)
+- In Firefox, the status bar can show nothing during an outage. Settings, Machines shows Reconnecting. (#5402)
+- If you have six or more computers and reload the page twice in a few seconds, the others can take up to about a minute to connect again. The one you look at is back at once. (#5414)
+- If the connection between your computers drops right after you have joined several of them, it can take up to a minute before they reach each other again. (#5404)
+- Joining a computer can fail with "handshake failed" when Doriterm was opened on the inviting computer after the link was made. Create a new link with the app already open there, and use that one. (#5398)
+- A computer whose name is longer than 64 characters can't be connected as an AI assistant. The message speaks of a wrong key. Give the computer a shorter name first. (#5344)
+- The very first terminal after "Use this computer" can stay empty or close by itself. This is rare and older than this version. Quit Doriterm and open it again. (#5210)
+- On a computer without a graphics card, such as most virtual machines, dragging over text while the terminal is printing or updating usually copies nothing, and can copy more than you dragged over. Hold Shift while you drag. (#5153)
+- On a computer without a graphics card, scrolling is slower while text is selected: about 400 ms between two frames instead of 200. (#5483)
+- If an update is interrupted, the app can be missing afterwards. Download it again from this page and install it. Your settings and open terminals are kept when you install it again. (#5077)
+
+Update all your computers; a host before v0.1.157 does not refuse late input and may not show a notice for late pasted lines.
+
 ## v0.1.157 - 2026-12-26
 
 When a connection breaks or stalls, Doriterm now refuses what you typed if it would arrive late, or tells you about it.

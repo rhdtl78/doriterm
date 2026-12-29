@@ -8,6 +8,8 @@ import {
   MAX_NOTICE_OPTIONS,
   coreOfMachine,
   machineMuted,
+  machineOf,
+  noticeShowsAsk,
   type NoticeKind,
   type NoticePrompt,
   type PromptReply,
@@ -57,6 +59,9 @@ export interface PushServiceOptions {
   readonly notices?: Pick<UsageRecorder, "count"> | undefined;
   readonly log: (line: string) => void;
 }
+
+/** Whether a notice is about an agent on another machine: the app answers it, through the terminal it opens there. */
+const isElsewhere = (terminal: string | null): boolean => terminal !== null && machineOf(terminal) !== undefined;
 
 /** A device's open push stream: what it shows focused, until the stream closes. */
 export interface Presence {
@@ -150,14 +155,23 @@ export class PushService {
 
   /**
    * A notice's prompt rows for a notification to offer: only a prompt answered by one row's own key (no steps, no boxes,
-   * no typed text; a typed row is left out of the rest), as it stood when the notice was made. Anything else opens the
-   * card.
+   * no typed text; a typed row is left out of the rest), as it stood when the notice was made. Beside a command the
+   * notice cuts short, only the row that declines. Anything else opens the card. An agent on
+   * another machine is answered in the app, so its notice names none.
    */
   prompt(entry: NoticeEntry | undefined): NoticePrompt | undefined {
     const prompt = entry?.mark?.prompt;
-    if (prompt === undefined || prompt.multi || prompt.step !== undefined) return undefined;
+    if (
+      entry === undefined ||
+      isElsewhere(entry.terminal) ||
+      prompt === undefined ||
+      prompt.multi ||
+      prompt.step !== undefined
+    )
+      return undefined;
+    const whole = noticeShowsAsk(entry.kind, entry.context);
     const options = prompt.options
-      .filter((option) => !option.typed && option.keys.length > 0)
+      .filter((option) => !option.typed && option.keys.length > 0 && (whole || option.declines))
       .slice(0, MAX_NOTICE_OPTIONS)
       .map((option) => ({ id: option.id, label: option.label.slice(0, MAX_NOTICE_LABEL), declines: option.declines }));
     return options.length === 0 ? undefined : { options };
@@ -165,12 +179,13 @@ export class PushService {
 
   /**
    * Answers a permission notice's Allow (the plain "Yes" row) or Deny (the dialog's cancel) through the rule #192's
-   * banner uses (`answerApproval`); a prompt with no such row is `stale` and nothing is pressed.
+   * banner uses (`answerApproval`); a prompt with no such row is `stale` and nothing is pressed, and so is an Allow of a
+   * command the notice cut short.
    */
   async answer(id: string, answer: PromptAnswer, owner: string): Promise<PushHostLine> {
     const entry = this.resolve(id);
-    const reply =
-      entry?.kind === "permission" && entry.mark !== undefined ? binaryReply(entry.mark.prompt, answer) : undefined;
+    const allowed = entry?.kind === "permission" && (answer === "deny" || noticeShowsAsk(entry.kind, entry.context));
+    const reply = allowed && entry.mark !== undefined ? binaryReply(entry.mark.prompt, answer) : undefined;
     return this.#press(entry, reply, owner);
   }
 
@@ -191,6 +206,9 @@ export class PushService {
     const terminal = entry?.terminal;
     const mark = entry?.mark;
     const core = this.#core;
+    if (terminal != null && isElsewhere(terminal)) {
+      return { t: "failed", terminal, reason: "an agent on another machine is answered in the app or its terminal" };
+    }
     if (terminal == null || mark === undefined || reply === undefined || core === undefined) return stale;
     // One id per answer: a device's worker and its page each answer for themselves, never as one client.
     const who = {
@@ -238,8 +256,10 @@ export class PushService {
       );
     if (recipients.length === 0) return;
     const { mark, context } = await readNotice(this.#core, hit, this.#options);
-    const id = this.#notices.add({ terminal: hit.terminal, kind: hit.kind, at: this.#now(), mark, context });
-    await Promise.all(recipients.map((entry) => this.#send(entry, this.#notice(id, hit.kind))));
+    // An "input" notice shows no answers of its own on any device: a tap opens the card.
+    const kind = hit.kind === "permission" && isElsewhere(hit.terminal) ? "input" : hit.kind;
+    const id = this.#notices.add({ terminal: hit.terminal, kind, at: this.#now(), mark, context });
+    await Promise.all(recipients.map((entry) => this.#send(entry, this.#notice(id, kind))));
   }
 
   /**

@@ -55,6 +55,7 @@ export const layout: Layout = {
   closePanel: () => Promise.resolve(),
   setPanelProps: () => Promise.resolve(),
   answerGrant: () => Promise.resolve(),
+  editHold: () => Promise.resolve(),
   takeBack: () => Promise.resolve(),
   split: noop,
   dropPane: noop,

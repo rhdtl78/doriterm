@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { SecureLinkError } from "@doriface/crypto";
-import { MeshRuntime } from "./runtime.ts";
+import { base64urlDecode, type ByteLink, type SecureLink, SecureLinkError } from "@doriface/crypto";
+import { MeshRuntime, type MeshRuntimeOptions } from "./runtime.ts";
 import { FakeClock, seededRandom } from "./testing/fake-clock.ts";
 import type { MeshStore } from "../state/mesh.ts";
 import { cardFor } from "../testing/mesh-history.ts";
@@ -14,7 +14,12 @@ const STATE = "/state";
 const [a, b] = [peer("a"), peer("b")];
 const offline = () => Promise.reject(new SecureLinkError(4404, "host is not connected to the relay (4404)"));
 
-function runtime(): { clock: FakeClock; machines: FakeMachines; mesh: MeshRuntime; store: MeshStore } {
+function runtime(spawnReach?: MeshRuntimeOptions["spawnReach"]): {
+  clock: FakeClock;
+  machines: FakeMachines;
+  mesh: MeshRuntime;
+  store: MeshStore;
+} {
   const clock = new FakeClock();
   const machines = new FakeMachines(clock);
   const { records, meshId } = meshOf([a, b]);
@@ -31,6 +36,8 @@ function runtime(): { clock: FakeClock; machines: FakeMachines; mesh: MeshRuntim
     program: PROGRAM,
     stateDir: STATE,
     log: () => undefined,
+    look: { asksPerson: async () => false, press: async () => undefined },
+    ...(spawnReach === undefined ? {} : { spawnReach }),
   });
   return { clock, machines, mesh, store };
 }
@@ -52,6 +59,15 @@ function admitAs(store: MeshStore, mesh: MeshRuntime, joiner: Peer): void {
 
 const timesOf = (calls: readonly string[], call: string): readonly number[] =>
   calls.filter((entry) => entry.endsWith(` ${call}`)).map((entry) => Number(entry.split(" ")[0]));
+
+/** A line that takes everything and says nothing, but for what is given. */
+const silentLine = (given: Partial<ByteLink>): ByteLink => ({
+  send: () => undefined,
+  onData: () => () => undefined,
+  onClose: () => () => undefined,
+  close: () => undefined,
+  ...given,
+});
 
 describe("the running host's mesh wiring (sections 8.1 and 8.2)", () => {
   test("presence of a member whose line is down makes herdr dial it within 0-2 s", async () => {
@@ -112,4 +128,32 @@ describe("the running host's mesh wiring (sections 8.1 and 8.2)", () => {
     expect(adds[0]).toBeLessThanOrEqual(6_000);
     mesh.stop();
   });
+
+  test.each([
+    ["its own core", "own", 0],
+    ["another core", "ffffffffffffffffffffffffffffffff", 4401],
+  ])(
+    "a member's line to a machine attached here may name %s in its hello, as its line to this core",
+    async (_, core, code) => {
+      const reached: string[] = [];
+      const closes: (number | undefined)[] = [];
+      let deliver: ((bytes: Uint8Array) => void) | undefined;
+      const { machines, mesh, store } = runtime(() =>
+        silentLine({ send: (bytes) => void reached.push(new TextDecoder().decode(bytes)) }),
+      );
+      machines.seed({ name: "box1", target: "me@10.0.0.7", state: "connected" });
+      const id = core === "own" ? store.authorizeIndex()?.member(b.noisePub)?.hcId : core;
+      const secure = silentLine({
+        onData: (listener) => ((deliver = listener), () => undefined),
+        close: (given) => void closes.push(given),
+      });
+      mesh.serveAttached(Object.assign(secure, { remoteStatic: base64urlDecode(b.noisePub) }) as unknown as SecureLink);
+      const params = { framed: true, core: { id, name: "b" } };
+      const hello = JSON.stringify({ jsonrpc: "2.0", id: 0, method: "hello", params });
+      deliver?.(new TextEncoder().encode('{"v":1,"name":"box1"}\n' + hello + "\n"));
+      await new Promise((resolve) => setImmediate(resolve));
+      expect([reached.join("").includes('"hello"'), closes]).toEqual([code === 0, code === 0 ? [] : [code]]);
+      mesh.stop();
+    },
+  );
 });

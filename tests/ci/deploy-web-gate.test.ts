@@ -14,6 +14,7 @@ const push: Facts = {
   live: OLD,
   liveIsAncestor: true,
   webChanged: true,
+  inputChanged: false,
 };
 const manual: Facts = { ...push, event: "workflow_dispatch", production: true };
 const kind = (facts: Facts): string => {
@@ -88,4 +89,21 @@ test("a staging commit dev's history does not hold (a pull request's merge) neve
     await server.stop(true);
     await Bun.$`rm -rf ${dir}`.quiet();
   }
+});
+
+const under = (facts: Facts, compared: string): string => {
+  const decision = decide({ ...facts, compared });
+  return decision.kind === "deploy" && decision.production ? "production" : "stays";
+};
+
+test("production takes changed input only once the comparison passed on the commit, by whatever way it goes there (#5251)", () => {
+  const changed: Facts = { ...push, inputChanged: true };
+  // The first decision starts the comparison; the one under the lock knows how it ended.
+  expect(kind(changed)).toBe(kind(push));
+  const ways: Facts[] = [changed, { ...changed, live: null }, { ...manual, inputChanged: true }];
+  for (const way of [...ways, { ...manual, inputChanged: true, pastStaging: true }]) {
+    expect(under(way, "success")).toBe("production");
+    for (const ended of ["failure", "cancelled", "skipped", ""]) expect(under(way, ended)).toBe("stays");
+  }
+  expect(under(push, "skipped")).toBe("production");
 });

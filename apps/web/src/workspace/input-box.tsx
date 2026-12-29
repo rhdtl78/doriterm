@@ -1,10 +1,11 @@
 import { CornerDownLeft } from "lucide-react";
 import { type CSSProperties, type ReactNode, type Ref, useLayoutEffect, useRef, useState } from "react";
 import { Button, cn } from "@doriface/ui";
+import { draftAfterSend } from "./send-draft.ts";
 
 export interface InputBoxProps {
-  /** Writes the text and presses Return: one line for the program, as the field shows it. */
-  readonly onSend: (text: string) => void;
+  /** Writes the draft and presses Return: one prompt for the program, its lines together as the field shows them. */
+  readonly onSend: (text: string, sent: () => void) => void;
   /** Whose draft the field shows: an unsent line is kept per terminal while the keyboard is down. */
   readonly draftKey: string;
   /**
@@ -26,7 +27,7 @@ const MAX_HEIGHT_PX = 5 * 22 + 22;
 
 /**
  * The phone's line into the terminal (#666): a text field takes what is typed, so the phone's own keyboard does the
- * input method, autocorrect and Hangul composition in a real field, and Send writes the line and presses Return. The
+ * input method, autocorrect and Hangul composition in a real field, and Send writes the draft and presses Return. The
  * field sends nothing before Send, which is the difference from typing in the terminal itself; Enter only starts a new
  * line (#2766). It wraps and grows, so the whole draft is in view while it is written (#949). On the phone it lives in
  * the input card over the keys row, which its toggle opens (#2778): one slim line with the mic and Send inline.
@@ -63,11 +64,14 @@ export function InputBox({ onSend, draftKey, fieldRef, accessory, className, sty
     }
     // Send ends the line once: line breaks left at the end of the field are not sent as Returns of their own, which would
     // answer the next prompt (#2870).
+    const draft = text;
     const line = (element?.value ?? text).replace(/[\r\n]+$/, "");
     // With nothing written Enter is still Enter: it presses Return alone, as the Herdr app's card does. A line of spaces is
     // sent as written; a pager or a prompt reads them.
-    onSend(line);
-    setText("");
+    onSend(line, () => {
+      // A protected paste may be waiting while the person changes the draft. Clear only the text that was sent.
+      setText(draftAfterSend(field.current?.value ?? draft, draft));
+    });
   };
   // One slim line, as a phone's message field: the pill holds the field, then the mic and Send inline at its end, so the
   // card is one 44 px row over the keys until the text wraps. The icons sit on the last line as the field grows.

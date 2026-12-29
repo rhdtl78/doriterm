@@ -22,6 +22,8 @@ export interface TypingState {
   readonly hold: Hold | null;
   /** The start of a line went out and its end did not. */
   readonly lineBegun: boolean;
+  /** A Ctrl+C may have come in one instant with a half line and not have cleared it (#5328). */
+  readonly clearInDoubt: boolean;
   /** A paste was cut in paste mode, and its end mark is still owed to the program. */
   readonly pasteOpen: boolean;
 }
@@ -29,7 +31,7 @@ export interface TypingState {
 /** By terminal, not by view: a terminal that is left and opened again is still held. One that ends takes it along. */
 export const typingStates = terminalNotes<TypingState>();
 
-const FRESH: TypingState = { hold: null, lineBegun: false, pasteOpen: false };
+const FRESH: TypingState = { hold: null, lineBegun: false, clearInDoubt: false, pasteOpen: false };
 
 /** Why a terminal's input is held; null while it is not. A view renders when that changes, not with every line begun. */
 export const useHold = (address: string): Hold | null =>
@@ -46,7 +48,7 @@ export const typingOf = (address: () => string): TypingStore => ({
   set: (change) => {
     const now = typingStates.of(address()) ?? FRESH;
     const next = { ...now, ...change };
-    if (now.hold !== next.hold || now.lineBegun !== next.lineBegun || now.pasteOpen !== next.pasteOpen)
+    if (Object.keys(FRESH).some((key) => now[key as keyof TypingState] !== next[key as keyof TypingState]))
       typingStates.note(address(), next);
   },
 });

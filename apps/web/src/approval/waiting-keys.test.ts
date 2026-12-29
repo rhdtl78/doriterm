@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { Terminal } from "@doriface/protocol";
 import type { HcConnection } from "@doriface/client";
 import type { ConnectionState } from "../connection/store.ts";
-import { latestPress, linkUp, promptLine, promptStore, waitsOnKeys } from "./waiting-keys.ts";
+import { latestPress, linkUp, promptLine, promptStore, WAITING_KEYS, waitsOnKeys } from "./waiting-keys.ts";
 
 type Status = NonNullable<Terminal["status"]>;
 
@@ -116,6 +116,22 @@ describe("the line a waiting agent asks on, as its card shows it (#3269)", () =>
     ).toBeUndefined();
     expect(promptLine(["❯"].join("\n"), 0)).toBeUndefined();
   });
+
+  test("stops at a composer's top border carrying a live status label (#5572)", () => {
+    const status = `── • Working (4s • esc to interrupt) ${"─".repeat(60)}`;
+    const editorScreen = [
+      "? Question pending (1 unanswered)",
+      "  Header - Which option should I use?",
+      "  [ A ]  [ B ]  [ own answer… ]",
+      "",
+      status,
+      "❯ ",
+      "─".repeat(status.length),
+      "Pursuing goal (3d 16h 12m)",
+    ].join("\n");
+    expect(promptLine(editorScreen, 5)).toBeUndefined();
+    expect(promptLine(editorScreen, 4)).toBeUndefined();
+  });
 });
 
 /** A press whose call is settled by hand, and the failure flags the tracker reported, in order. */
@@ -174,6 +190,7 @@ test("a streaming prompt samples at most three rows per window and cancels pendi
         writes.add(listener);
         return () => writes.delete(listener);
       },
+      type: () => false,
     },
     (run) => {
       scheduled.add(run);
@@ -200,4 +217,8 @@ test("a streaming prompt samples at most three rows per window and cancels pendi
   stop();
   expect(scheduled.size).toBe(0);
   expect(writes.size).toBe(0);
+});
+
+test("the card's keys back out or move the cursor: none of them accepts", () => {
+  expect(WAITING_KEYS.map(({ key }) => key)).toEqual(["esc", "up", "down"]);
 });

@@ -4,11 +4,13 @@
 // SDK where omo unpacks its runtime. The stand-in's send() records its arguments and lands as the
 // engine records a delivery, unless HOME holds `swallow` (delivered, never recorded), `hold` (held
 // behind the person's hold) or `refuse`;
-// its list() answers the threads in HOME/threads.json, or refuses when HOME holds `unlisted`.
+// its list() answers the threads in HOME/threads.json (at first the session, held by an engine that
+// takes an answer), or refuses when HOME holds `unlisted`.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { waitingApi } from "../../src/agents-waiting.ts";
+import { ANSWER_ENGINE_SINCE } from "../../src/omo-engine.ts";
 import { coreError, DoritermError } from "../../src/errors.ts";
 import { fromBase64, rawOf, text, toBase64, type Raw } from "../../src/json.ts";
 import type { Rpc } from "../../src/rpc.ts";
@@ -113,6 +115,9 @@ export const waitingMachine = (terms: readonly Term[] = []) => {
   const sdkDir = join(home, ".omo", "binary-runtime", "9.9.9", "plugin", "runtime", "thread-sdk");
   mkdirSync(sdkDir, { recursive: true });
   writeFileSync(join(sdkDir, "sdk.js"), THREAD_SDK);
+  const lists = (...threads: readonly Raw[]): void =>
+    writeFileSync(join(home, "threads.json"), JSON.stringify(threads));
+  lists({ thread: THREAD, state: "idle", engine_version: ANSWER_ENGINE_SINCE });
   const typed: string[] = [];
   const live = new Map(terms.map((each) => [each.address, each]));
   const rpc: Rpc = async (method, params = {}) => {
@@ -154,6 +159,7 @@ export const waitingMachine = (terms: readonly Term[] = []) => {
     record,
     typed,
     api,
+    lists,
     firstRow: async () => {
       const [row] = (await api.waiting()).rows;
       if (row === undefined) throw new Error("nothing waits");

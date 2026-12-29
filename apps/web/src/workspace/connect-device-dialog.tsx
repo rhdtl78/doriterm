@@ -9,6 +9,7 @@ import { qrModules } from "../pair/qr.ts";
 import { AgentInvite } from "../settings/agent-invite.tsx";
 import { JoinCommandBlock } from "./join-command-block.tsx";
 import { useJoinOffer, webInviteLink } from "./join-command.ts";
+import { WaitingAnswer } from "./waiting-answer.tsx";
 import type { MachineEntry } from "../roster/machine-entries.ts";
 import { useMachines } from "../roster/use-machines.ts";
 import { useWidthTier } from "../layout/width-tier.ts";
@@ -173,7 +174,10 @@ export function ConnectDeviceDialog({ open, tab = "phone", onClose, connection, 
       <div className="flex flex-col gap-5">
         <SegmentedControl label="What to connect" options={KINDS} value={shown} onValueChange={setShown} />
         {shown === "phone" ? (
-          <PhoneInvite connection={connection} open={open} />
+          <>
+            <WaitingAnswer connection={connection} kind="client" />
+            <PhoneInvite connection={connection} open={open} />
+          </>
         ) : shown === "computer" ? (
           <>
             <JoinCommandBlock connection={connection} open={open} machines={machines} />
@@ -185,7 +189,10 @@ export function ConnectDeviceDialog({ open, tab = "phone", onClose, connection, 
             </section>
           </>
         ) : pair !== null && settings.mode === "loopback" ? (
-          <AgentInvite pair={pair} open={open} />
+          <>
+            <WaitingAnswer connection={connection} kind="agent" />
+            <AgentInvite pair={pair} open={open} />
+          </>
         ) : (
           <p className="text-prose text-pretty text-muted-foreground">
             Open Doriterm on the computer your agent runs on, then come back to this tab there.

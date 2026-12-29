@@ -49,6 +49,7 @@ export {
   type StoredPass,
 } from "./pass-book.ts";
 export { SessionLink, type SessionTransport } from "./session-link.ts";
+export type { SendWindowStalls } from "./send-window.ts";
 export { ed25519Signer, generateSigningKey, type HostSigner } from "./signer.ts";
 export { type CreateSocket, relaySocketUrl } from "./socket.ts";
 export {
