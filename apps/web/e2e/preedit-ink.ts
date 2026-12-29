@@ -21,6 +21,18 @@ export async function drawWithWebgl(page: Page): Promise<void> {
   });
 }
 
+/** Draws terminals with the DOM whatever GPU the browser reports: WebKit has WebGL2 even where Chromium has none. */
+export async function drawWithDom(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const context = OffscreenCanvas.prototype.getContext;
+    Object.defineProperty(OffscreenCanvas.prototype, "getContext", {
+      value(this: OffscreenCanvas, kind: "2d", options?: CanvasRenderingContext2DSettings) {
+        return String(kind) === "webgl2" ? null : context.call(this, kind, options);
+      },
+    });
+  });
+}
+
 export interface Cells {
   readonly x: number;
   readonly y: number;

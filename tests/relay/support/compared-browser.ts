@@ -1,7 +1,7 @@
 import { buildPairingUrl, type StaticKey } from "@doriface/crypto";
-import { isJsonObject } from "@doriface/protocol";
 import { requestControl } from "../../../apps/host/src/control.ts";
 import { pendingFromWire } from "../../../apps/host/src/state/pairing.ts";
+import { ownerTypes } from "../../../apps/host/src/testing/owner.ts";
 import { SuitePins } from "../../../apps/web/src/connection/suite-pins.ts";
 import { joinMesh } from "../../../apps/web/src/mesh/join.ts";
 import type { BrowserJoined, BrowserJoinerDeps } from "../../../apps/web/src/mesh/joiner.ts";
@@ -55,26 +55,6 @@ export function joinComparedBrowser(
   });
 }
 
-/**
- * The inviting person's half of the comparison: approves the pending join on `inviter` when it shows `code` (and, given
- * one, is the join for `nonce`); throws when the two sides did not display the same code.
- */
-export async function approveOnInviter(inviter: MeshHost, code: string, nonce?: string): Promise<true> {
-  const pending = await requestControl(inviter.stateDir, { op: "mesh-pending" });
-  if (
-    !isJsonObject(pending) ||
-    pending["code"] !== code ||
-    typeof pending["nonce"] !== "string" ||
-    (nonce !== undefined && pending["nonce"] !== nonce)
-  ) {
-    throw new Error("the two sides did not display the same join code");
-  }
-  const reply = await requestControl(inviter.stateDir, {
-    op: "mesh-approve",
-    nonce: pending["nonce"],
-    approve: true,
-    code,
-  });
-  if (!isJsonObject(reply) || reply["decided"] !== true) throw new Error("the inviting person did not approve");
-  return true;
-}
+/** The inviting person's half: types `code`, which the joining side shows, for the join pending on `inviter`. */
+export const approveOnInviter = (inviter: MeshHost, code: string, nonce?: string): Promise<true> =>
+  ownerTypes(inviter.stateDir, code, nonce);

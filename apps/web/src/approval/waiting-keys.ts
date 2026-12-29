@@ -5,18 +5,18 @@ import type { ConnectionState } from "../connection/store.ts";
 
 /**
  * Where a terminal's prompt card stands: up, its screen still being read for one (#192 reads Claude Code's and Codex's
- * dialogs), or none coming.
+ * dialogs), none coming, or none because the agent drew only part of its dialog on a screen too small for it.
  */
-export type CardState = "shown" | "reading" | "none";
+export type CardState = "shown" | "reading" | "none" | "part";
 
 /**
  * A live agent blocked on a person with no card up (#1527, #1555): a plain "continue?", a menu, a confirm, an agent this
- * client cannot read, or a Claude Code or Codex screen its reader found no dialog on. It is answered with the agent's own
- * keys, one tap each. While a card may still come from the screen being read, nothing shows, so the strip never flashes
+ * client cannot read, or a Claude Code or Codex screen its reader found no dialog on. It is answered in the terminal; the
+ * card offers the keys that accept nothing, one tap each. While a card may still come from the screen being read, nothing shows, so the strip never flashes
  * ahead of the card.
  */
 export function waitsOnKeys(terminal: Terminal, card: CardState): boolean {
-  return terminal.state === "live" && terminal.status?.state === "blocked" && card === "none";
+  return terminal.state === "live" && terminal.status?.state === "blocked" && (card === "none" || card === "part");
 }
 
 /**
@@ -31,11 +31,14 @@ export function linkUp(entries: readonly { readonly state: ConnectionState }[], 
 }
 
 /** What the pane's polite live region says as the strip appears. */
-export const WAITING_ANNOUNCEMENT = "The agent is waiting for input. Enter, Escape and the arrow keys answer it.";
+export const WAITING_ANNOUNCEMENT =
+  "The agent is waiting for input. Read its question in the terminal and answer it there.";
 
-/** The keys offered, in the order a person answers with them: accept, back out, then move a menu's cursor. */
+/**
+ * The keys offered: back out, and move a menu's cursor. None that accepts: this card does not know what is asked, so the
+ * person answers in the terminal, where the question stands.
+ */
 export const WAITING_KEYS = [
-  { key: "enter", label: "Enter", name: "Enter" },
   { key: "esc", label: "Esc", name: "Escape" },
   { key: "up", label: "↑", name: "Arrow up" },
   { key: "down", label: "↓", name: "Arrow down" },
@@ -49,19 +52,25 @@ const PROMPT_MAX = 160;
 const BARE_PROMPT_SIGIL = /^[❯›>$%#»]$/;
 /** A horizontal box rule (`────`, `━━━━`, `╌╌╌╌`) bounds a composer/box rather than holding prompt text. */
 const BOX_RULE = /^[─━╌]{10,}$/;
+/**
+ * A composer's top border carrying a label or spinner between rules (`── • Working (4s • esc to interrupt) ────`,
+ * omo's editor border) bounds the composer just as a plain box rule does.
+ */
+const LABELED_BOX_RULE = /^[─━╌]{2,}[^─━╌].*[─━╌]+$/;
 
 /**
  * The line a waiting agent asks on (#3269): the cursor's row, or the nearest non-blank one just above it, trimmed.
  * Bare prompt sigils are skipped so the card never displays a lone `>` as a question, and a horizontal rule stops the
- * upward scan so output above a framed composer is not mistaken for a prompt. None when the screen has no cursor,
- * nothing meaningful sits within reach, or the line is too long to be a question.
+ * upward scan so output above a framed composer is not mistaken for a prompt; a composer's top border with its own
+ * label inside stops it just the same (#5572). None when the screen has no cursor, nothing meaningful sits within
+ * reach, or the line is too long to be a question.
  */
 export function promptLine(screen: string, cursorRow: number | undefined): string | undefined {
   if (cursorRow === undefined) return undefined;
   const rows = screen.split("\n");
   for (let row = cursorRow; row >= Math.max(0, cursorRow - PROMPT_REACH); row -= 1) {
     const line = rows[row]?.trim() ?? "";
-    if (BOX_RULE.test(line)) break;
+    if (BOX_RULE.test(line) || LABELED_BOX_RULE.test(line)) break;
     if (line === "" || BARE_PROMPT_SIGIL.test(line)) continue;
     return line.length > PROMPT_MAX ? undefined : line;
   }

@@ -114,3 +114,25 @@ async function attemptPublish(
     return attemptPublish(store, name, current, self, attempt + 1);
   }
 }
+
+/**
+ * Changes a document another host writes, only where `patch` answers something else than it holds. A document that is
+ * not an object (none yet, or cleared) is left to its writer.
+ */
+export async function patchDoc(
+  store: DocStore,
+  name: string,
+  patch: (value: Readonly<Record<string, JsonValue | undefined>>) => JsonValue,
+  attempt: number = 1,
+): Promise<void> {
+  const doc = await store.get(name);
+  if (!isJsonObject(doc.value)) return;
+  const next = patch(doc.value);
+  if (Bun.deepEquals(doc.value, next)) return;
+  try {
+    await store.set(name, next, doc.version);
+  } catch (error) {
+    if (!isConflict(error) || attempt >= ATTEMPTS) throw error;
+    await patchDoc(store, name, patch, attempt + 1);
+  }
+}

@@ -1,10 +1,12 @@
 import { DEFAULT_PUSH_PREFS, muteKey } from "@doriface/protocol";
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   CLAUDE_AFTER_SCREEN,
   CLAUDE_PROMPT_SCREEN,
 } from "../../../../packages/protocol/src/testing/approval-screens.ts";
 import {
+  CLAUDE_EDIT_SCREEN,
   CLAUDE_MULTI_SCREEN,
   CLAUDE_QUESTION_SCREEN,
   CLAUDE_STEPS_SCREEN,
@@ -27,6 +29,11 @@ async function subscribed(owner = "device-a", endpoint = ENDPOINT): Promise<Rig>
   return r;
 }
 
+/** A screen of Claude Code as recorded. */
+const CLAUDE = (name: string) =>
+  readFileSync(`${import.meta.dir}/../../../../packages/protocol/src/testing/claude-screens/${name}`, "utf8");
+const NO = { label: "No", declines: true };
+
 const SECRET = {
   state: "blocked",
   kind: "permission",
@@ -44,7 +51,7 @@ describe("a notice's payload", () => {
     const r = await subscribed();
     r.core.terminals.set(`${MACHINE}/${TERMINAL}`, terminal(`${MACHINE}/${TERMINAL}`, SECRET));
     await r.service.event(statusEvent(TERMINAL, SECRET, MACHINE));
-    expect(await r.notices()).toEqual([{ v: 1, n: expect.stringMatching(/^[\w-]{22}$/), k: "permission", h: HOST_ID }]);
+    expect(await r.notices()).toEqual([{ v: 1, n: expect.stringMatching(/^[\w-]{22}$/), k: "input", h: HOST_ID }]);
     const posted = r.posted[0];
     expect(Object.keys(posted?.headers ?? {}).toSorted()).toEqual([
       "authorization",
@@ -286,7 +293,10 @@ describe("a notice's own rows (#669)", () => {
   const PERMISSION = { state: "blocked", kind: "permission", app: "claude-code" };
   const QUESTION = { state: "blocked", kind: "question", app: "claude-code" };
 
-  async function noticed(status: typeof PERMISSION, screen: string): Promise<{ r: Rig; id: string }> {
+  async function noticed(
+    status: typeof PERMISSION & { readonly msg?: string; readonly title?: string },
+    screen: string,
+  ): Promise<{ r: Rig; id: string }> {
     const r = await subscribed();
     r.core.terminals.set("t3", terminal("t3", status));
     r.core.screens.set("t3", screen);
@@ -304,6 +314,60 @@ describe("a notice's own rows (#669)", () => {
       { id: "3", label: "Yes, and switch to auto mode · auto mode handles these prompts for you", declines: false },
       { id: "4", label: "No", declines: true },
     ]);
+  });
+
+  test("a notice that shows the whole command of a current Claude Code names every row", async () => {
+    const { r, id } = await noticed(PERMISSION, CLAUDE("2.1.356-200x120-bash-1lines-no-phone-yet.txt"));
+    expect(r.service.prompt(r.service.resolve(id))?.options.map((row) => row.id)).toEqual(["1", "2", "3", "4"]);
+    expect(await r.service.answer(id, "allow", "device-a")).toEqual({ t: "answered", terminal: "t3" });
+    expect(r.core.sent).toEqual([{ terminal: "t3", keys: ["1"] }]);
+  });
+
+  test.each([
+    ["a command longer than the notice", CLAUDE("2.1.356-200x120-bash-30lines-no-phone-yet.txt"), "4"],
+    ["an edit, whose change the notice does not show", CLAUDE_EDIT_SCREEN, "3"],
+  ])("%s: only the agent's No is named, and nothing else is pressed", async (_what, screen, no) => {
+    const { r, id } = await noticed(PERMISSION, screen);
+    expect(r.service.prompt(r.service.resolve(id))?.options).toEqual([{ ...NO, id: no }]);
+    expect(await r.service.answer(id, "allow", "device-a")).toEqual({ t: "stale", terminal: "t3" });
+    expect(await r.service.choose(id, "1", "device-a")).toEqual({ t: "stale", terminal: "t3" });
+    expect(r.core.sent).toEqual([]);
+    expect(await r.service.answer(id, "deny", "device-a")).toEqual({ t: "answered", terminal: "t3" });
+  });
+
+  test("a permission on another machine is a notice without answers of its own: the app answers it", async () => {
+    const r = await subscribed();
+    r.core.terminals.set("box/t3", terminal("box/t3", PERMISSION));
+    r.core.screens.set("box/t3", CLAUDE_PROMPT_SCREEN);
+    await r.service.event(statusEvent("t3", PERMISSION, "box"));
+    const [notice] = await r.notices();
+    expect(notice).toMatchObject({ k: "input" });
+    const id = String(Reflect.get(Object(notice), "n"));
+    expect(r.service.resolve(id)).toMatchObject({ kind: "input", terminal: "box/t3" });
+    expect(r.service.prompt(r.service.resolve(id))).toBeUndefined();
+    const failed = { t: "failed" as const, terminal: "box/t3", reason: expect.stringContaining("in the app") };
+    expect(await r.service.answer(id, "allow", "device-a")).toEqual(failed);
+    expect(await r.service.answer(id, "deny", "device-a")).toEqual(failed);
+    expect(await r.service.choose(id, "1", "device-a")).toEqual(failed);
+    expect(r.core.sent).toEqual([]);
+  });
+
+  test("a question drawn only in part names no rows, and an Allow presses nothing", async () => {
+    const { r, id } = await noticed(PERMISSION, CLAUDE("2.1.356-36x23-bash-30lines-question-first.txt"));
+    expect(r.service.prompt(r.service.resolve(id))).toBeUndefined();
+    expect(await r.service.answer(id, "allow", "device-a")).toEqual({ t: "stale", terminal: "t3" });
+    expect(r.core.sent).toEqual([]);
+  });
+
+  test("a sign-in's notice says where it waits and nothing it shows or says", async () => {
+    const secret = "WXYZ-1234";
+    const auth = { state: "blocked", kind: "auth", app: "codex", msg: `Enter ${secret}`, title: `code ${secret}` };
+    const { r, id } = await noticed(auth, `Enter this code: ${secret}\n${CLAUDE_PROMPT_SCREEN}`);
+    const entry = r.service.resolve(id);
+    expect(entry?.kind).toBe("input");
+    expect(entry?.mark).toBeUndefined();
+    expect(entry?.context).toEqual({ machine: "build-box", space: "work", agent: "codex" });
+    expect(JSON.stringify([entry, r.logs])).not.toContain(secret);
   });
 
   test("a single question is an input notice that names its rows, leaving out the typed one", async () => {

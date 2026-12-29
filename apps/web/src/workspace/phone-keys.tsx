@@ -11,6 +11,7 @@ import type { HostPlatform } from "../terminal/keys.ts";
 import type { TerminalPort } from "../terminal/terminal-port.ts";
 import { InputBox } from "./input-box.tsx";
 import { machineOf, type Session, terminalTitle } from "./model.ts";
+import { sendDraft } from "./send-draft.ts";
 import { useRideMotion } from "./use-ride-motion.ts";
 import { useShown } from "./use-shown.ts";
 import type { StickyKeys } from "./use-sticky-keys.ts";
@@ -240,7 +241,7 @@ export function PhoneKeys(props: PhoneKeysProps) {
   const visible = open || docked !== null;
   // One element in both places, so the Type field keeps its focus and draft as the keyboard comes and goes (#2499).
   const place: { className: string; style: CSSProperties } = open
-    ? { className: "absolute inset-x-0 z-10", style: { bottom } }
+    ? { className: "absolute right-(--safe-right) left-(--safe-left) z-10", style: { bottom } }
     : { className: "relative z-10 shrink-0", style: { paddingBottom: docked ?? undefined } };
   return (
     <>
@@ -257,7 +258,7 @@ export function PhoneKeys(props: PhoneKeysProps) {
                 accessory={mic}
                 className="w-full"
                 draftKey={current}
-                onSend={(text) => port.current?.send(`${text}\r`)}
+                onSend={(text, sent) => sendDraft(port.current, text, sent, () => cardField.current?.focus())}
               />
             </div>
           ) : null}

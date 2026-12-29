@@ -1,6 +1,7 @@
 import type { WTerm } from "@wterm/react";
 import { useEffect } from "react";
 import { longPressed } from "./long-press.ts";
+import { shownCellWidth } from "./pty-fit-scale.ts";
 
 /**
  * A one-finger swipe on the alternate screen turns the wheel (#1996). The grid has nothing to scroll there, so a swipe
@@ -48,7 +49,7 @@ export function attachTouchWheel(wt: Pick<WTerm, "element" | "bridge">): () => v
     if (event.cancelable) event.preventDefault();
     const row = element.querySelector(".term-row:not(.term-scrollback-row)")?.getBoundingClientRect();
     const rowHeight = row?.height ?? 0;
-    const cellWidth = Number.parseFloat(element.style.getPropertyValue("--term-cell-width"));
+    const cellWidth = shownCellWidth(element);
     if (row === undefined || rowHeight <= 0 || !(cellWidth > 0)) return;
     const notches = Math.trunc((finger.clientY - lastY) / rowHeight);
     if (notches === 0) return;

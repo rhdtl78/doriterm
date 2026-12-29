@@ -1,8 +1,12 @@
 import {
+  closeSync,
+  constants,
   existsSync,
+  fsyncSync,
   linkSync,
   lstatSync,
   mkdirSync,
+  openSync,
   readdirSync,
   readFileSync,
   renameSync,
@@ -14,11 +18,15 @@ import { dirname, join } from "node:path";
 
 export const DEFAULT_LOCK_TIMEOUT_MS = 2000;
 const RETRY_MS = 5;
-/** An empty lock can only be left by a writer from before locks were published whole; past this age it is abandoned. */
+/**
+ * A lock that names no pid is empty, left by a writer from before locks were published whole, or lost its data to a power
+ * loss, all of it (only NUL bytes) or a part (#5555); past this age it is abandoned.
+ */
 const EMPTY_LOCK_STALE_MS = 5000;
 /** What a release publishes as the next generation: no holder. */
 const FREE = "free";
 const GENERATION = /^[1-9][0-9]{0,14}$/;
+const PID = /^[1-9][0-9]{0,14}$/;
 /** How many times a release links its free generation before it gives up. */
 const RELEASE_TRIES = 3;
 /** The exit status of a process whose release could not link: its generation names it until it exits. */
@@ -180,13 +188,14 @@ export function pidIsLive(pid: number): boolean {
 }
 
 /**
- * Whether the lock with this content may still be held. Anything that does not name a dead pid counts as held. A pid
- * that is running but started at another time than the holder wrote is a dead holder's, reused by another process
+ * Whether the lock with this content may still be held. One that names no pid (empty, or its data lost in a power
+ * loss) counts as held only while it is fresh; any other that does not name a dead pid counts as held. A pid that is
+ * running but started at another time than the holder wrote is a dead holder's, reused by another process
  * (#276); a holder that wrote no start time (an older host, or a platform without one) is known by its pid alone.
  */
 function isHeld(path: string, content: string): boolean {
-  if (content.trim() === "") return emptyLockIsFresh(path);
-  const [pidText, , start] = content.trim().split(" ");
+  const [pidText = "", , start] = content.trim().split(" ");
+  if (!PID.test(pidText)) return emptyLockIsFresh(path);
   const pid = Number(pidText);
   if (!pidIsLive(pid)) return false;
   if (start === undefined) return true;
@@ -194,11 +203,21 @@ function isHeld(path: string, content: string): boolean {
   return current === undefined || current === start;
 }
 
-/** Writes `content` to a new temp file beside `path`, named with this pid so a sweep keeps it while this process lives. */
-function writeTemporary(path: string, content: string): string {
+/**
+ * Writes `content` to a new temp file beside `path`, named with this pid so a sweep keeps it while this process lives, and
+ * flushes it to disk when `durable`, so a link to it never outlives its content in a power failure (#5555).
+ */
+function writeTemporary(path: string, content: string, durable: boolean): string {
   const temporary = `${path}.${process.pid}.${crypto.randomUUID()}.tmp`;
+  const fd = openSync(temporary, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600);
   try {
-    writeFileSync(temporary, content, { mode: 0o600, flag: "wx" });
+    // Closed before the removal below: Windows refuses to delete an open file.
+    try {
+      writeFileSync(fd, content);
+      if (durable) fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
   } catch (error) {
     rmSync(temporary, { force: true });
     throw error;
@@ -217,8 +236,8 @@ function publish(temporary: string, path: string, link: ReleaseIo["link"] = link
   }
 }
 
-function tryAcquire(path: string, content: string): boolean {
-  const temporary = writeTemporary(path, content);
+function tryAcquire(path: string, content: string, durable = true): boolean {
+  const temporary = writeTemporary(path, content, durable);
   try {
     return publish(temporary, path);
   } finally {
@@ -298,7 +317,7 @@ function sweep(dir: string, mine: number): void {
  * One try at publishing the generation after the highest one: the generation now held, `wait` while a live process
  * holds the highest one, or `retry` after losing a race to a process that has moved the lock on.
  */
-function attempt(dir: string, content: string, step: LockStepHook): number | "wait" | "retry" {
+function attempt(dir: string, content: string, step: LockStepHook, durable: boolean): number | "wait" | "retry" {
   const inDir = highest(dir);
   // A lock directory made after a retired one numbers its generations above it; the retired one itself holds nothing.
   const top = Math.max(inDir, floorOf(dir));
@@ -312,7 +331,7 @@ function attempt(dir: string, content: string, step: LockStepHook): number | "wa
   }
   step("observed", top);
   const mine = top + 1;
-  if (!tryAcquire(join(dir, String(mine)), content)) return "retry";
+  if (!tryAcquire(join(dir, String(mine)), content, durable)) return "retry";
   step("published", mine);
   if (highest(dir) !== mine) {
     removeLockFile(join(dir, String(mine)));
@@ -341,7 +360,8 @@ function attempt(dir: string, content: string, step: LockStepHook): number | "wa
  * The free generation a release publishes is written before the lock is taken, so a release only links and unlinks:
  * a write that fails (a full disk) can never leave this process's generation, naming a live pid, the highest one.
  *
- * `step` is called at each step of the protocol; tests use it to stop a process there.
+ * `step` is called at each step of the protocol; tests use it to stop a process there. `durable: false` skips the flushes
+ * to disk, only for state whose crash safety is not what a test checks (#91).
  */
 export function withStateLock<T>(
   stateDir: string,
@@ -349,8 +369,9 @@ export function withStateLock<T>(
   timeoutMs = DEFAULT_LOCK_TIMEOUT_MS,
   step: LockStepHook = () => {},
   io: ReleaseIo = DEFAULT_RELEASE_IO,
+  durable = true,
 ): T {
-  return locked(stateDir, fn, timeoutMs, step, io, false);
+  return locked(stateDir, fn, timeoutMs, step, io, false, durable);
 }
 
 /**
@@ -365,7 +386,7 @@ export function retireStateLock(
   timeoutMs = DEFAULT_LOCK_TIMEOUT_MS,
   step: LockStepHook = () => {},
 ): void {
-  locked(stateDir, () => undefined, timeoutMs, step, DEFAULT_RELEASE_IO, true);
+  locked(stateDir, () => undefined, timeoutMs, step, DEFAULT_RELEASE_IO, true, true);
 }
 
 function locked<T>(
@@ -375,6 +396,7 @@ function locked<T>(
   step: LockStepHook,
   io: ReleaseIo,
   retire: boolean,
+  durable: boolean,
 ): T {
   const dir = join(stateDir, "state.lock");
   const content = holderContent();
@@ -387,8 +409,8 @@ function locked<T>(
         if (ensureLockDir(dir)) {
           // A free generation written in a directory since retired went with it.
           if (free !== undefined && !existsSync(free)) free = undefined;
-          free ??= writeTemporary(join(dir, FREE), FREE);
-          mine = attempt(dir, content, step);
+          free ??= writeTemporary(join(dir, FREE), FREE, durable);
+          mine = attempt(dir, content, step, durable);
         }
       } catch (error) {
         // The directory was retired under this take (a host stopped): its written free generation went with it.

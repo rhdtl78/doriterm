@@ -17,6 +17,7 @@ import { LiveTerminalsContext } from "../roster/live-terminals.ts";
 import { isBrowsing } from "./browse-mode.ts";
 import { confirmed, FileChecks } from "./file-links.ts";
 import { type CellAt, type CellSource, linkAt, showsOtherTarget, type TerminalLink } from "./links.ts";
+import { shownCellWidth } from "./pty-fit-scale.ts";
 
 /** The key that makes a click open a link, as in Ghostty: Cmd on a Mac, Ctrl elsewhere. */
 const opensLinks = (event: MouseEvent | KeyboardEvent): boolean =>
@@ -28,7 +29,7 @@ function cellAt(wt: WTerm, x: number, y: number): CellAt | null {
   const grid = wt.element.querySelector<HTMLElement>(".term-row:not(.term-scrollback-row)");
   if (bridge === null || grid === null) return null;
   const box = grid.getBoundingClientRect();
-  const cellWidth = parseFloat(getComputedStyle(wt.element).getPropertyValue("--term-cell-width")) || 0;
+  const cellWidth = shownCellWidth(wt.element) || 0;
   if (cellWidth <= 0 || box.height <= 0) return null;
   const col = Math.floor((x - box.left) / cellWidth);
   if (col < 0 || col >= wt.cols) return null;
@@ -53,7 +54,7 @@ function underlines(wt: WTerm, link: TerminalLink): { left: number; top: number;
   if (bridge === null || grid === null || wrapper === null) return [];
   const box = grid.getBoundingClientRect();
   const origin = wrapper.getBoundingClientRect();
-  const cellWidth = parseFloat(getComputedStyle(wt.element).getPropertyValue("--term-cell-width")) || 0;
+  const cellWidth = shownCellWidth(wt.element) || 0;
   const history = bridge.getScrollbackCount();
   return link.runs.map((run) => ({
     left: box.left - origin.left + run.start * cellWidth,

@@ -1,4 +1,5 @@
 import { pairingSlotOf } from "@doriface/crypto";
+import type { UnaskedPass } from "./state/first-device.ts";
 import { codeRetired, type PairingStore, type PendingPairing } from "./state/pairing.ts";
 import type { Scope } from "./state/scopes.ts";
 
@@ -70,10 +71,11 @@ export class PairingSlots {
     scope?: string,
     before: () => void = () => {},
     mcp?: readonly Scope[],
+    unasked?: UnaskedPass,
   ): Promise<PendingPairing> {
     const opened = this.#opening.then(() => {
       before();
-      return this.#open(mesh, agent, ttlMs, scope, mcp);
+      return this.#open(mesh, agent, ttlMs, scope, mcp, unasked);
     });
     this.#opening = opened.then(
       () => undefined,
@@ -88,8 +90,9 @@ export class PairingSlots {
     ttlMs: number | undefined,
     scope?: string,
     mcp?: readonly Scope[],
+    unasked?: UnaskedPass,
   ): Promise<PendingPairing> {
-    const offer = this.#store.offer(Date.now(), mesh, agent, ttlMs, scope, mcp);
+    const offer = this.#store.offer(Date.now(), mesh, agent, ttlMs, scope, mcp, unasked);
     this.sync();
     await this.#running;
     return this.#store.read() ?? offer;

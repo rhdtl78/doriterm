@@ -21,6 +21,7 @@ export * from "./push-mutes.ts";
 export * from "./notice-text.ts";
 export * from "./space-name.ts";
 export { isMeshName, meshRevokeCommand } from "./mesh-name.ts";
+export { meshLeaveWords, type MeshLeaveWords } from "./mesh-leave-words.ts";
 export { parseMeshStatus, parseSoloJoins } from "./mesh-status-parse.ts";
 export {
   formatBytes,
@@ -39,9 +40,12 @@ export {
   parsePairedDevicesDoc,
   type PairedDeviceEntry,
   type PairedDevicesDoc,
+  type RecentPairing,
 } from "./paired-devices.ts";
 export { isTerminal } from "./event-guards.ts";
 export {
+  cutShort,
+  drawnInPart,
   hasPromptReader,
   readScreenPrompt,
   type ApprovalAnswer,
@@ -68,7 +72,8 @@ export {
   type ApprovalCheck,
   type ApprovalMark,
 } from "./approval-prompt.ts";
-export { livePrompt, readApproval, type ApprovalCore } from "./approval-live.ts";
+export { livePrompt, liveScreen, readApproval, type ApprovalCore } from "./approval-live.ts";
+export { personAsked, terminalAsksPerson } from "./person-asked.ts";
 export { readTodoProgress, readsTodos, type TodoProgress } from "./todo-screen.ts";
 export {
   answerApproval,

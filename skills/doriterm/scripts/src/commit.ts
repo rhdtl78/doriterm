@@ -1,9 +1,11 @@
+import { checkHandedPanes } from "./handed-pages.ts";
 import { untilWritten } from "./doc-write.ts";
 import { readDoc, viewOf, writeDoc, type AppDoc, type SpaceView } from "./doc.ts";
 import { DoritermError, hasCode } from "./errors.ts";
 import type { Journal, Written } from "./journal.ts";
 import type { Raw } from "./json.ts";
 import { syncLabels } from "./labels.ts";
+import { needText } from "./op-text.ts";
 import { apply, terminalsTouched, type Op } from "./ops.ts";
 import { stepsOf } from "./replay.ts";
 import type { Rpc } from "./rpc.ts";
@@ -81,6 +83,7 @@ type Applied = {
 
 const applyStep = (from: Applied, step: readonly Op[]): Applied =>
   step.reduce((state, op) => {
+    needText(op);
     const done = apply(state.value, op);
     return { ...state, value: done.value, ops: [...state.ops, done.op] };
   }, from);
@@ -148,6 +151,7 @@ export const change = async (deps: Deps, request: Request): Promise<Change> => {
     const planned = request.plan(snap);
     const applied = applyAll(doc.value, planned.ops, request.tolerant === true);
     const plan = { notes: planned.notes, next: applied };
+    await checkHandedPanes(deps.rpc, machine, { before: doc.value, after: applied.value });
     if (request.dryRun === true || applied.ops.length === 0) return { ...plan, wrote: undefined };
     const sentAt = Date.now();
     const version = await writeDoc(deps.rpc, machine, {

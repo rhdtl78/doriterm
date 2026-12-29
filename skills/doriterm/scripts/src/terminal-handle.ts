@@ -1,5 +1,6 @@
 // A terminal handle: read it, talk to it, wait on it, and end it. Every call that changes a
 // terminal refuses one a person opened (terminals.ts, openerOf).
+import { checkConversation, readConversation, type Conversation } from "./conversation.ts";
 import { checkOptions } from "./dialect/refusals.ts";
 import { DoritermError, fail, NEXT_STEP } from "./errors.ts";
 import { compact, count, flag, rawOf, text } from "./json.ts";
@@ -57,6 +58,8 @@ export type TerminalHandle = {
   readonly address: string;
   get(): Promise<Terminal>;
   read(lines?: number): Promise<string>;
+  /** The conversation its agent is in now, or why that cannot be known; its id goes in a send's `expect`. */
+  conversation(): Promise<Conversation>;
   send(message: string, options?: SendOptions): Promise<SendOutcome>;
   keys(...keys: readonly string[]): Promise<void>;
   interrupt(): Promise<string>;
@@ -80,7 +83,12 @@ const waitOutcome = (value: unknown): WaitOutcome => {
   };
 };
 
-const ownedOrRefuse = async (rpc: Rpc, address: string, action: string): Promise<Terminal> => {
+/** The terminal at `address`; refused when a person opened it. */
+export const ownedOrRefuse = async (
+  rpc: Rpc,
+  address: string,
+  action: string,
+): Promise<Terminal> => {
   const terminal = await getTerminal(rpc, address);
   if (isProtected(terminal)) {
     const who = terminal.name ?? "unnamed";
@@ -100,6 +108,7 @@ export const terminalHandle = (rpc: Rpc, address: string, caller?: string): Term
     get: () => getTerminal(rpc, address),
     read: async (lines = 0) =>
       text(rawOf(await rpc("terminal.read", { ...target, lines })), "text") ?? "",
+    conversation: () => readConversation(rpc, address),
     send: async (message, options = {}) => {
       checkOptions(fail, "send", options, [
         "wait",
@@ -126,11 +135,19 @@ export const terminalHandle = (rpc: Rpc, address: string, caller?: string): Term
         timeout: options.timeoutSeconds,
         caller,
       });
+      let asked = false;
+      const type = async (): Promise<unknown> => {
+        // Last, right before the text goes: hc cannot check it, so a switch from here on is not seen.
+        const conversation = options.expect?.conversation;
+        if (conversation !== undefined) await checkConversation(rpc, address, conversation);
+        asked = true;
+        return rpc("terminal.send", params);
+      };
       const reply = rawOf(
-        await rpc("terminal.send", params).catch(async (error: unknown) => {
+        await type().catch(async (error: unknown) => {
           // A send whose outcome is lost keeps its key, so it is read, not resent.
           // A key that cannot be freed stays taken; why the send was refused says more than that does.
-          if (claim !== undefined && typedNothing(error))
+          if (claim !== undefined && (!asked || typedNothing(error)))
             await releaseKey(rpc, terminal, claim).catch(() => undefined);
           throw error;
         }),

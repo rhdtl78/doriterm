@@ -1,27 +1,22 @@
-import { bytesToHex } from "@noble/hashes/utils.js";
-import {
-  type Envelope,
-  type EntryPayload,
-  type Field,
-  parseEntryName,
-  toBase64,
-  TypeVaultError,
-  verifyEnvelope,
-} from "typevault/core";
+import { type EntryPayload, type Field, parseEntryName, toBase64, TypeVaultError } from "typevault/core";
 import type { VaultContext } from "./context.ts";
 import type { VaultDoc } from "./doc.ts";
-import { stateFor, TIER, type TierHandle } from "./keyholder.ts";
-import { pruneOlder, pruneOutsiders, STRANGER_GRACE_MS } from "./prune.ts";
-import { readDevice, readTier, recordId, type SignedWrap, signRecord, wrapDigest } from "./records.ts";
 import {
-  memberWraps,
-  openersOf,
-  type ResolvedTier,
-  type ResolvedVault,
-  resolveVault,
-  TIER_MARK,
-  unlockTier,
-} from "./resolve.ts";
+  entryMark,
+  live,
+  named,
+  newEntryId,
+  type Opened,
+  openEvery,
+  reseal,
+  SUPERSEDED,
+  withEntry,
+} from "./entries.ts";
+import { TIER, type TierHandle } from "./keyholder.ts";
+import { pruneCarried, pruneOutsiders, STRANGER_GRACE_MS } from "./prune.ts";
+import { readDevice, readTier, recordId, type SignedWrap, signRecord, wrapDigest } from "./records.ts";
+import { memberWraps, openersOf, type ResolvedVault, resolveVault, TIER_MARK, unlockTier } from "./resolve.ts";
+import { elsewhere, takeOver } from "./take-over.ts";
 
 export { resolveVault } from "./resolve.ts";
 
@@ -33,65 +28,22 @@ export type EntryRead =
   /** The copy handed over is older than one this device has already seen. */
   | { readonly kind: "rolled-back" };
 
-const entryMark = (id: string): string => `entry:${id}`;
-
-type Opened = { readonly envelope: Envelope; readonly payload: EntryPayload };
-
-/** Every entry the current tier key signed that opens, with its payload. */
-async function openAll(doc: VaultDoc, tier: ResolvedTier, handle: TierHandle): Promise<readonly Opened[]> {
-  const state = stateFor(tier.gen, tier.publicKey);
-  const current = Object.values(doc.entries).flatMap((byTier) => {
-    const envelope = byTier[tier.id];
-    return envelope !== undefined && verifyEnvelope(envelope, state) === undefined ? [envelope] : [];
-  });
-  const opened = await Promise.all(
-    current.map(async (envelope) => ({ envelope, payload: await handle.open(envelope) })),
-  );
-  return opened.filter((item): item is Opened => item.payload !== undefined && !item.payload.tags.includes(SUPERSEDED));
-}
-
-/**
- * Sealed tag on an entry retired in favour of a same-name twin. Two devices that write one new name from the same base
- * copy each mint an entry, and the merge (a ciphertext union with no key) keeps both; only a device that opens them can
- * see they share a name, so the duplicate is settled here, inside the sealed data, and nothing name-derived is stored.
- */
-const SUPERSEDED = "vault:superseded";
-
-const earlier = (a: Opened, b: Opened): Opened =>
-  a.payload.created === b.payload.created
-    ? a.envelope.id <= b.envelope.id
-      ? a
-      : b
-    : a.payload.created < b.payload.created
-      ? a
-      : b;
-
-/** The entry every device reads for `name` (first created, then lowest id), and the same-name twins it supersedes. */
-function named(items: readonly Opened[], name: string): { winner?: Opened; twins: readonly Opened[] } {
-  const same = items.filter((item) => item.payload.name === name);
-  if (same.length === 0) return { twins: [] };
-  const winner = same.reduce(earlier);
-  return { winner, twins: same.filter((item) => item !== winner) };
-}
-
 export async function readEntry(doc: VaultDoc, ctx: VaultContext, name: string): Promise<EntryRead> {
   const { tier } = resolveVault(doc, ctx);
   if (tier === undefined) return { kind: "missing" };
   const handle = await unlockTier(doc, ctx, tier);
   if (handle === undefined) return Object.keys(doc.entries).length > 0 ? { kind: "locked" } : { kind: "missing" };
-  const match = named(await openAll(doc, tier, handle), name).winner;
+  const every = await openEvery(doc, tier, handle);
+  // What was replaced stays replaced on this device: an older copy handed over cannot bring its value back.
+  for (const { envelope, payload } of every)
+    if (payload.name === name && payload.tags.includes(SUPERSEDED))
+      ctx.ledger.accept(entryMark(envelope.id), envelope.rev);
+  const match = named(live(await openEvery(doc, tier, handle, {})), name).winner;
   if (match === undefined) return { kind: "missing" };
   const { id, rev } = match.envelope;
   if (!ctx.ledger.accept(entryMark(id), rev)) return { kind: "rolled-back" };
   return { kind: "open", id, rev, payload: match.payload };
 }
-
-const newEntryId = (): string => `${TIER}.${bytesToHex(crypto.getRandomValues(new Uint8Array(16)))}`;
-
-const withEntry = (doc: VaultDoc, tierId: string, envelope: Envelope): VaultDoc => ({
-  ...doc,
-  entries: { ...doc.entries, [envelope.id]: { ...doc.entries[envelope.id], [tierId]: envelope } },
-});
 
 export async function writeEntry(
   doc: VaultDoc,
@@ -103,17 +55,20 @@ export async function writeEntry(
   const handle = tier === undefined ? undefined : await unlockTier(doc, ctx, tier);
   if (tier === undefined || handle === undefined)
     throw new TypeVaultError("denied", "the mesh vault is locked on this device");
-  const { winner: existing, twins } = named(await openAll(doc, tier, handle), name);
+  const { winner: existing, twins } = named(live(await openEvery(doc, tier, handle)), name);
   const at = ctx.now();
-  const id = existing?.envelope.id ?? newEntryId();
   const rev = (existing?.envelope.rev ?? 0) + 1;
+  const id = newEntryId(rev);
   const created = existing?.payload.created ?? at;
   const payload: EntryPayload = { v: 1, name: parseEntryName(name), fields, tags: [], created, rotated: at };
   const envelope = await handle.seal({ id, rev, at, payload });
   ctx.ledger.accept(entryMark(id), rev);
   let next = withEntry(doc, tier.id, envelope);
-  // Each twin is retired at a higher revision, so the merge keeps the retirement over any copy that still holds it.
-  for (const twin of twins) {
+  // Every key it replaces, in another vault too, is retired at a higher revision, so the merge keeps the retirement over
+  // any copy that still holds it. This is the only place that retires one.
+  const apart = (await elsewhere(doc, ctx, tier)).flatMap(({ items }) => live(items));
+  const replaced = [...(existing === undefined ? [] : [existing]), ...twins];
+  for (const twin of [...replaced, ...apart.filter((item) => item.payload.name === name)]) {
     const retired = { ...twin.payload, fields: {}, tags: [SUPERSEDED], rotated: at };
     const draft = { id: twin.envelope.id, rev: twin.envelope.rev + 1, at, payload: retired };
     // oxlint-disable-next-line no-await-in-loop -- each twin is folded into the document in turn
@@ -190,17 +145,9 @@ async function newGeneration(doc: VaultDoc, ctx: VaultContext, resolved: Resolve
   );
   const tierId = recordId(record);
   let next: VaultDoc = { ...doc, tiers: { ...doc.tiers, [tierId]: record } };
-  for (const { envelope, payload } of carried) {
-    const flagged = Object.values(payload.fields).some((field) => field.type === "secret");
-    const draft = {
-      id: envelope.id,
-      rev: envelope.rev + 1,
-      at: ctx.now(),
-      payload: { ...payload, ...(flagged ? { needsRotation: true } : {}) },
-    };
+  for (const item of carried) {
     // oxlint-disable-next-line no-await-in-loop -- each entry is folded into the document in turn
-    next = withEntry(next, tierId, await handle.seal(draft));
-    ctx.ledger.accept(entryMark(envelope.id), draft.rev);
+    next = await reseal(next, ctx, { id: tierId, handle }, item, true);
   }
   ctx.ledger.accept(TIER_MARK, gen);
   ctx.memory.remember(tierId, resolved.devices.keys());
@@ -230,21 +177,28 @@ function strangerTiers(doc: VaultDoc, ctx: VaultContext): boolean {
   return Date.parse(ctx.now()) - since <= STRANGER_GRACE_MS;
 }
 
-export async function maintain(doc: VaultDoc, ctx: VaultContext): Promise<VaultDoc> {
+/** `maintain` without starting a generation: brings over what is missing, and leaves the rest to the next round. */
+export const settle = (doc: VaultDoc, ctx: VaultContext): Promise<VaultDoc> => maintain(doc, ctx, false);
+
+export async function maintain(doc: VaultDoc, ctx: VaultContext, starts = true): Promise<VaultDoc> {
   if (!ctx.members.has(ctx.self.signPub)) return doc;
   const announced = await announce(pruneOutsiders(doc, ctx), ctx);
   const resolved = resolveVault(announced, ctx);
   const { tier, devices } = resolved;
   if (tier === undefined)
-    return resolved.stale || strangerTiers(announced, ctx) ? announced : newGeneration(announced, ctx, resolved, []);
+    return !starts || resolved.stale || strangerTiers(announced, ctx)
+      ? announced
+      : newGeneration(announced, ctx, resolved, []);
   const wraps = memberWraps(announced, ctx, tier.id);
   const openers = openersOf(announced, ctx, resolved);
   const handle = await unlockTier(announced, ctx, tier);
-  if (handle === undefined) return openers.size > 0 ? announced : newGeneration(announced, ctx, resolved, []);
-  const kept = pruneOlder(announced, tier, ctx);
+  if (handle === undefined)
+    return !starts || openers.size > 0 ? announced : newGeneration(announced, ctx, resolved, []);
+  const own = pruneCarried(announced, tier, ctx);
   ctx.memory.remember(tier.id, wraps.keys());
   if ([...ctx.memory.holders(tier.id)].some((holder) => !ctx.members.has(holder)))
-    return newGeneration(kept, ctx, resolved, await openAll(kept, tier, handle));
+    return !starts ? own : newGeneration(own, ctx, resolved, await openEvery(own, tier, handle));
+  const kept = pruneCarried(await takeOver(own, ctx, tier, handle), tier, ctx);
   const missing = new Map([...devices].filter(([holder]) => !openers.has(holder)));
   if (missing.size === 0) return kept;
   const added = await signedWraps(ctx, tier.id, handle, missing);

@@ -56,6 +56,10 @@ function generation(content: string): void {
   writeFileSync(join(dir, "state.lock", "1"), content);
 }
 
+const wedged = (error: unknown): never => {
+  throw error;
+};
+
 describe("state lock, a dead holder whose pid was reused (#276)", () => {
   test("a generation naming a live pid that started at another time is a dead holder's: it is taken, not waited for", () => {
     // The holder died and its pid now belongs to a live process, this one, which did not start when the holder did.
@@ -66,6 +70,69 @@ describe("state lock, a dead holder whose pid was reused (#276)", () => {
   test("a generation naming a live pid with no start time, as older hosts write it, is still waited for", () => {
     generation(`${process.pid} ${crypto.randomUUID()}`);
     expect(() => withStateLock(dir, () => "taken", 50)).toThrow("locked by another process");
+  });
+});
+
+describe("state lock, a generation whose data a power loss left as NUL bytes (#5555)", () => {
+  test("an old one is abandoned: it is taken, not waited for", () => {
+    generation("\0\0\0\0");
+    fs.utimesSync(join(dir, "state.lock", "1"), 0, 0);
+    expect(withStateLock(dir, () => "taken", 500)).toBe("taken");
+  });
+
+  test("a fresh one is still waited for", () => {
+    generation("\0\0\0\0");
+    expect(() => withStateLock(dir, () => "taken", 50)).toThrow("locked by another process");
+  });
+});
+
+describe("state lock, a generation that names no pid (#5557)", () => {
+  const unreadable = ["not-a-pid", "0", "-1", "12\0\0 token", "\0\0\0\0 token start"];
+
+  test.each(unreadable)("one left long ago is abandoned: %j is taken over", (content) => {
+    generation(content);
+    const hourAgo = new Date(Date.now() - 3_600_000);
+    fs.utimesSync(join(dir, "state.lock", "1"), hourAgo, hourAgo);
+    expect(withStateLock(dir, () => "taken", 50)).toBe("taken");
+  });
+
+  test.each(unreadable)("one just written is waited for: %j", (content) => {
+    generation(content);
+    expect(() => withStateLock(dir, () => "taken", 50)).toThrow("locked by another process");
+  });
+});
+
+describe("state lock, flushed to disk before it is published (#5557)", () => {
+  test("what a holder and its release publish is flushed to disk, whole, before the link that publishes it", () => {
+    const { fsyncSync, linkSync } = fs;
+    const flushed = new Map<number, string>();
+    const published: string[] = [];
+    spyOn(fs, "fsyncSync").mockImplementation((fd) => {
+      fsyncSync(fd);
+      const { ino } = fs.fstatSync(fd);
+      const names = fs.readdirSync(join(dir, "state.lock")).map((name) => join(dir, "state.lock", name));
+      flushed.set(ino, readFileSync(names.find((name) => fs.statSync(name).ino === ino) ?? "", "utf8"));
+    });
+    const link = (from: string, to: string) => {
+      const content = readFileSync(from, "utf8");
+      expect(flushed.get(fs.statSync(from).ino)).toBe(content);
+      published.push(content.split(" ")[0] ?? "");
+      linkSync(from, to);
+    };
+    spyOn(fs, "linkSync").mockImplementation((from, to) => link(String(from), String(to)));
+    expect(withStateLock(dir, () => "taken", 1_000, undefined, { link, wedged })).toBe("taken");
+    expect(published).toEqual([String(process.pid), "free"]);
+  });
+
+  test("a flush that fails takes no lock and leaves no temporary file", () => {
+    spyOn(fs, "fsyncSync").mockImplementationOnce(() => {
+      throw Object.assign(new Error("EIO: injected"), { code: "EIO" });
+    });
+    let ran = false;
+    expect(() => withStateLock(dir, () => (ran = true), 50)).toThrow("EIO");
+    expect(ran).toBe(false);
+    expect(fs.readdirSync(join(dir, "state.lock"))).toEqual([]);
+    expect(withStateLock(dir, () => "taken", 0)).toBe("taken");
   });
 });
 

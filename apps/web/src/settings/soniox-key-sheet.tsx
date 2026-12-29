@@ -7,6 +7,8 @@ import { isSonioxHost } from "../voice/soniox-recognizer.ts";
 import { meshVault } from "../vault/use-mesh-vault.ts";
 
 interface SonioxFields {
+  /** A key is saved already, so saving another one replaces it. */
+  readonly replaces: boolean;
   readonly model: string;
   readonly baseUrl: string;
   readonly members: readonly VaultMember[];
@@ -60,7 +62,15 @@ interface SonioxFormProps extends SonioxFields {
   readonly close: () => void;
 }
 
-function SonioxForm({ model: savedModel, baseUrl: savedBaseUrl, members, saving, setSaving, close }: SonioxFormProps) {
+function SonioxForm({
+  replaces,
+  model: savedModel,
+  baseUrl: savedBaseUrl,
+  members,
+  saving,
+  setSaving,
+  close,
+}: SonioxFormProps) {
   // A pending write can finish while the new form is disabled. Once editing starts, keep that draft together.
   const [draft, setDraft] = useState<SonioxKey>();
   const fields = draft ?? { apiKey: "", model: savedModel, baseUrl: savedBaseUrl };
@@ -125,6 +135,11 @@ function SonioxForm({ model: savedModel, baseUrl: savedBaseUrl, members, saving,
           }}
         />
       </Field>
+      {replaces ? (
+        <p className="text-prose text-pretty text-muted-foreground">
+          Be sure to revoke the previous key with your provider.
+        </p>
+      ) : null}
       <Field label="Model" htmlFor={modelId}>
         <Input
           id={modelId}

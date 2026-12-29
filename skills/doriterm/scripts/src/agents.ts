@@ -32,11 +32,35 @@ const OSC_STATES: Readonly<Record<string, AgentStatus>> = {
   idle: "idle",
 };
 
+/** All that is told of a sign-in: its words can hold a code or an address that is the person's alone. */
+export const SIGN_IN = "waits for a sign-in, which a person does in the app";
+
+/** What a program said of itself, with only `SIGN_IN` for one that waits for a sign-in. */
+export const toldBy = (said: Raw): string | undefined =>
+  text(said, "kind") === "auth" ? SIGN_IN : text(said, "msg");
+
+/**
+ * Whether `dt.agents.answer()` may answer an agent that waits for `why`. A permission and a sign-in are a person's, in
+ * the app; so is the answer where the program named no reason, or one unknown here.
+ */
+export const answeredByCall = (why: string | undefined): boolean => why === "question";
+
+/** The agents whose question can be read from their screen. */
+const READ_ON_SCREEN: ReadonlySet<AgentKind | null> = new Set<AgentKind | null>([
+  "claude",
+  "codex",
+]);
+
+/** Whether `dt.agents.answer()` may answer in this terminal: any other agent's question there is a person's. */
+export const answeredInTerminal = (raw: Raw): boolean =>
+  answeredByCall(text(rawOf(raw["status"]), "kind")) &&
+  READ_ON_SCREEN.has(agentKind(runningOf(raw)));
+
 export type AgentRow = {
   readonly terminal: Terminal;
   readonly kind: AgentKind | null;
   readonly status: AgentStatus;
-  /** What a blocked program said it waits on (permission, question or auth) and its words. */
+  /** What a blocked program said it waits on (permission, question or auth) and its words, but not a sign-in's. */
   readonly why: string | undefined;
   readonly message: string | undefined;
   /** The most urgent of this row and its live descendants. */
@@ -195,7 +219,7 @@ export const agentTree = (reply: unknown): readonly AgentRow[] => {
     kind: row.kind,
     status: row.report.status,
     why: text(row.report.said, "kind"),
-    message: text(row.report.said, "msg"),
+    message: toldBy(row.report.said),
     urgency: urgency[index] ?? "unknown",
     depth: row.depth,
     parent: parentAt(index),

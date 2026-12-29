@@ -10,6 +10,8 @@ export interface PtyFitMetrics {
 }
 
 interface AppliedPtyFit {
+  readonly wt: WTerm;
+  readonly scale: number;
   readonly grid: HTMLElement;
   readonly width: string;
   readonly transform: string;
@@ -35,11 +37,22 @@ export function computePtyFitScale(contentWidth: number, cols: number, charWidth
 
 const px = (value: string): number => Number.parseFloat(value) || 0;
 
+/** The scale `.term-grid` is shown at inside `element`: 1 unless it follows a wider PTY. */
+export const ptyFitScaleOf = (element: HTMLElement): number => appliedFits.get(element)?.scale ?? 1;
+
+/**
+ * The width a cell takes on screen, for whatever is placed or hit-tested over the grid from outside it. wterm writes the
+ * cell's own width on the terminal's style, so this is read without a style flush; NaN before it has measured one.
+ */
+export const shownCellWidth = (element: HTMLElement): number =>
+  Number.parseFloat(element.style.getPropertyValue("--term-cell-width")) * ptyFitScaleOf(element);
+
 /** Clears any fit-to-width transform from `.term-grid` so wterm measures and draws at native 1:1 scale. */
 export function clearPtyFitScale(element: HTMLElement): void {
   const prev = appliedFits.get(element);
   const hasDataset = element.dataset["ptyFitScale"] !== undefined;
   if (prev === undefined && !hasDataset) return;
+  prev?.wt.setFitScale(1);
   appliedFits.delete(element);
   if (hasDataset) delete element.dataset["ptyFitScale"];
   const grid = prev?.grid ?? element.querySelector<HTMLElement>(".term-grid");
@@ -59,7 +72,8 @@ function unscaledCharWidth(element: HTMLElement): number {
 
 /**
  * Fits `.term-grid` (both DOM rows and the WebGL `.term-gpu-canvas` inside it) into the terminal's inner content box
- * when following a wider PTY (#3406), compensating vertical layout height so scroll ends at the bottom row.
+ * when following a wider PTY (#3406), compensating vertical layout height so scroll ends at the bottom row. wterm is told
+ * the scale before the transform changes, so the history it draws, its scrolling and its input field match (#5564).
  */
 export function applyPtyFitScale(wt: WTerm): void {
   const element = wt.element;
@@ -89,6 +103,7 @@ export function applyPtyFitScale(wt: WTerm): void {
   if (sameGrid && prev.width === width && prev.transform === transform && prev.marginBottom === marginBottom) {
     return;
   }
+  wt.setFitScale(scale);
   if (!sameGrid || prev.width !== width) grid.style.width = width;
   if (!sameGrid) grid.style.transformOrigin = "top left";
   if (!sameGrid || prev.transform !== transform) grid.style.transform = transform;
@@ -96,7 +111,7 @@ export function applyPtyFitScale(wt: WTerm): void {
     if (marginBottom !== "" || grid.style.marginBottom !== "") grid.style.marginBottom = marginBottom;
   }
   if (!sameGrid || prev.fitScale !== fitScale) element.dataset["ptyFitScale"] = fitScale;
-  appliedFits.set(element, { grid, width, transform, marginBottom, fitScale });
+  appliedFits.set(element, { wt, scale, grid, width, transform, marginBottom, fitScale });
 }
 
 /**

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { coreWriters, deviceOfferOpen, stopWriter } from "./host-writers.ts";
+import { coreWriters, deviceOfferOpen, stopWriter, waitsForOwner } from "./host-writers.ts";
 import { PairingStore } from "./state/pairing.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -78,9 +78,10 @@ describe("stopWriter (#441)", () => {
 });
 
 test("a client that arrives once the host is stopping starts no writer", async () => {
+  const logs: string[] = [];
   const writers = coreWriters({
     core: { hc: "hc-that-is-never-run" },
-    options: { listen: { hostname: "127.0.0.1", port: 0 }, token: "", hc: "", log: () => undefined },
+    options: { listen: { hostname: "127.0.0.1", port: 0 }, token: "", hc: "", log: (line) => logs.push(line) },
     e2ee: undefined,
     meshStatus: undefined,
     refreshMeshLines: () => Promise.resolve(),
@@ -89,7 +90,8 @@ test("a client that arrives once the host is stopping starts no writer", async (
   });
   await writers.stopMeshDoc();
   writers.start();
-  expect(writers.started()).toBe(false);
+  await writers.hostInfoSettled();
+  expect(logs).toEqual([]);
 });
 
 /** A pending offer as the host's pairing store writes it. */
@@ -114,5 +116,15 @@ describe("a client's own invite request and an open device offer (#3520)", () =>
     const device = offerIn(false, now);
     expect(deviceOfferOpen(device, device.expiresAt)).toBe(false);
     expect(deviceOfferOpen(undefined, now)).toBe(false);
+  });
+
+  test("a device, an assistant or a machine that waits for the owner stays; the app's own attempt before does not count", () => {
+    expect((["device", "agent", "machine", "client"] as const).map((kind) => waitsForOwner([{ kind }]))).toEqual([
+      true,
+      true,
+      true,
+      false,
+    ]);
+    expect(waitsForOwner([])).toBe(false);
   });
 });

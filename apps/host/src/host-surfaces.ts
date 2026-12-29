@@ -3,6 +3,7 @@ import type { MeshStatus } from "@doriface/protocol";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { auditCallerOf } from "./audit/audit-caller.ts";
+import { copyAuditLogOnce } from "./audit/audit-copy.ts";
 import { AuditLog } from "./audit/audit-log.ts";
 import { mcpAudit } from "./audit/mcp-audit.ts";
 import { DeviceSurface } from "./device-surface.ts";
@@ -11,6 +12,7 @@ import type { e2eeDeps } from "./host-e2ee.ts";
 import { HOST_VERSION, type HostOptions } from "./host-types.ts";
 import { hcCli } from "./mcp/hc-cli.ts";
 import { meshToolDeps } from "./mcp/mesh-deps.ts";
+import { coreStateDirOf } from "./mcp/private-paths.ts";
 import { serveMcpLines } from "./mcp/serve.ts";
 import { McpSurface } from "./mcp-surface.ts";
 import { openOnCore, spawnHcLink } from "./mesh/hc-machines.ts";
@@ -62,6 +64,7 @@ export function ownerSurfaces({
         });
   // An outside agent's sessions and tool calls count toward the day: how many, never what they ran.
   const usage = e2ee?.events?.usage ?? NO_USAGE;
+  if (options.stateDir !== undefined && process.platform === "win32") copyAuditLogOnce(options.stateDir, options.log);
   // One audit log per host: every remote session's calls (the gateway's hc sessions and MCP tool calls) go to it.
   const audit = options.stateDir === undefined ? undefined : new AuditLog(options.stateDir, { log: options.log });
   return {
@@ -83,6 +86,7 @@ export function ownerSurfaces({
             ...(options.stateDir === undefined ? [] : [resolve(options.stateDir)]),
             join(homedir(), ".local", "state", "doriface-host"),
           ],
+          coreStateDir: coreStateDirOf(process.platform, options.env ?? process.env, homedir()),
           home: homedir(),
           cwd: process.cwd(),
         },
@@ -124,8 +128,9 @@ export function ownerSurfaces({
             identity: e2ee.identity,
             pairing: e2ee.pairing,
             devices: e2ee.devices,
-            open: (agent, ttlMs) => e2ee.hostMesh.pairDevice(agent, ttlMs),
+            open: (agent, ttlMs) => e2ee.hostMesh.pairDevice({ agent, ttlMs }),
             agentWaiting: () => e2ee.hostMesh.pending.list().some((waiting) => waiting.kind === "agent"),
+            deviceWaiting: () => e2ee.hostMesh.pending.list().some((waiting) => waiting.kind === "device"),
             relayUrl: options.relay?.url ?? DEFAULT_RELAY_URL,
           }),
     // The app's own host joins another host's mesh as a machine: `mesh join --yes` with a one-line invite (#3416).
@@ -133,13 +138,11 @@ export function ownerSurfaces({
       e2ee === undefined
         ? undefined
         : {
-            join: async (link: string, name: string | undefined) => {
-              const joined = await e2ee.hostMesh.join({
-                target: link,
-                fingerprint: undefined,
-                name,
-                relay: undefined,
-                yes: true,
+            join: async (link: string, name: string | undefined, show?: (digits: string) => void) => {
+              const request = { target: link, fingerprint: undefined, name, relay: undefined, yes: true };
+              const joined = await e2ee.hostMesh.join({ ...request, ask: show !== undefined }, async (digits) => {
+                show?.(digits);
+                return true;
               });
               meshJoined();
               return joined;

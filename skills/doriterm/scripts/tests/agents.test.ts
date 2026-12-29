@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { agentsApi, agentTree } from "../src/agents.ts";
+import { agentsApi, agentTree, SIGN_IN } from "../src/agents.ts";
 import { coreError, DoritermError } from "../src/errors.ts";
 import { text, type Raw } from "../src/json.ts";
 import type { Rpc } from "../src/rpc.ts";
@@ -128,6 +128,14 @@ describe("an agent's status is the app's", () => {
     );
 
     expect(row).toMatchObject({ why: "permission", message: "Run it?" });
+  });
+
+  test("of a sign-in only that it waits is told, whichever program waits for it", () => {
+    const auth = { state: "blocked", kind: "auth", msg: "enter code 4821" };
+    const rows = agentTree(reply([{ address: "t1", status: "idle", records: { tool: auth } }]));
+
+    expect(rows[0]).toMatchObject({ status: "blocked", why: "auth", message: SIGN_IN });
+    expect(JSON.stringify(rows.map(({ message }) => message))).not.toContain("4821");
   });
 });
 

@@ -1,7 +1,7 @@
+import { type Generation, notCarried } from "./carried.ts";
 import type { VaultContext } from "./context.ts";
 import type { VaultDoc } from "./doc.ts";
 import { readTier } from "./records.ts";
-import type { ResolvedTier } from "./resolve.ts";
 
 type Nested<T> = Readonly<Record<string, Readonly<Record<string, T>>>>;
 
@@ -19,13 +19,18 @@ function dropTiers(doc: VaultDoc, tiers: ReadonlySet<string>): VaultDoc {
   return { ...doc, tiers: without(doc.tiers, tiers), wraps: without(doc.wraps, tiers), entries };
 }
 
-/** Generations older than the current one, with their wraps and entries: the ledger refuses them anyway. */
-export function pruneOlder(doc: VaultDoc, tier: ResolvedTier, ctx: VaultContext): VaultDoc {
-  const older = Object.entries(doc.tiers).flatMap(([id, record]) => {
-    const gen = readTier(record, ctx.mesh)?.gen ?? 0;
-    return gen < tier.gen && id !== tier.id ? [id] : [];
+/**
+ * Generations every entry of which the current one holds at a higher revision, with their wraps and entries. One that
+ * holds anything else stays, whatever its number, until a device that opens it has brought that over.
+ */
+export function pruneCarried(doc: VaultDoc, current: Generation, ctx: VaultContext): VaultDoc {
+  const carried = Object.entries(doc.tiers).flatMap(([id, record]) => {
+    const body = readTier(record, ctx.mesh);
+    if (body === undefined || id === current.id || body.gen > current.gen) return [];
+    if (body.gen === current.gen && !ctx.members.has(body.by)) return [];
+    return notCarried(doc, { ...body, id }, current).length === 0 ? [id] : [];
   });
-  return dropTiers(doc, new Set(older));
+  return dropTiers(doc, new Set(carried));
 }
 
 /** How long an unknown signer's items are kept: long enough for every device's mesh records to learn a new member. */

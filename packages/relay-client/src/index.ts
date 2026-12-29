@@ -15,6 +15,8 @@ export {
   RELAY_BEST_OF_PORTS,
   takeDialFallbacks,
 } from "./connector.ts";
+export { FirstLink, openWithFirst } from "./first-link.ts";
+export type { FirstMessages } from "./first-message.ts";
 export { createDialMemory, type DialMemory } from "./dial-memory.ts";
 export { MAX_ACTIVE_SESSIONS, MAX_PENDING_SESSIONS, MAX_SESSION_SEND_BYTES, RELAY_MESSAGE_CAP } from "./limits.ts";
 export {
@@ -47,6 +49,7 @@ export {
   type StoredPass,
 } from "./pass-book.ts";
 export { SessionLink, type SessionTransport } from "./session-link.ts";
+export type { SendWindowStalls } from "./send-window.ts";
 export { ed25519Signer, generateSigningKey, type HostSigner } from "./signer.ts";
 export { type CreateSocket, relaySocketUrl } from "./socket.ts";
 export {

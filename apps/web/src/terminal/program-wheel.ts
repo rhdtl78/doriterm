@@ -1,6 +1,7 @@
 import { scrollsByPixels } from "@doriface/ui";
 import type { WTerm } from "@wterm/react";
 import { useEffect } from "react";
+import { shownCellWidth } from "./pty-fit-scale.ts";
 
 /**
  * Chromium's pixels for one line of a notched wheel. On macOS it multiplies the system's accelerated line count by 40
@@ -63,7 +64,7 @@ function reportedRow(
   const max = element.scrollHeight - element.clientHeight;
   if (max > 0 && (event.shiftKey || max - element.scrollTop > LIVE_END_TOLERANCE)) return null;
   const row = element.querySelector(".term-row:not(.term-scrollback-row)")?.getBoundingClientRect();
-  const cellWidth = Number.parseFloat(element.style.getPropertyValue("--term-cell-width"));
+  const cellWidth = shownCellWidth(element);
   if (row === undefined || !(cellWidth > 0)) return null;
   const x = event.clientX - row.left;
   const y = event.clientY - row.top;

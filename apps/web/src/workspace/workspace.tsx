@@ -4,19 +4,21 @@ import { useCallback, useMemo, useState } from "react";
 import { connectionStore } from "../connection/store.ts";
 import { useActionHandler } from "../keys/dispatcher.ts";
 import { ShortcutsHelp } from "../keys/shortcuts-dialog.tsx";
-import { closesTab, type TerminalEnd } from "../terminal/terminal-end.ts";
+import { closesTab, type TerminalEnd, type TerminalEndFacts } from "../terminal/terminal-end.ts";
 import { ConnectDeviceDialog } from "./connect-device-dialog.tsx";
 import { AgentFocusNotice } from "./agent-focus-notice.tsx";
 import { DesktopShell } from "./desktop-shell.tsx";
 import { showPalette, togglePalette } from "./palette-store.ts";
 import { SessionContext, type SessionAsk } from "./session-context.ts";
 import { SpaceClose } from "./space-close-dialog.tsx";
+import type { SpaceAsk } from "./space-close-dialog.tsx";
 import { SpaceRename } from "./space-rename-dialog.tsx";
 import { PhoneShell } from "./phone-shell.tsx";
 import type { SessionVerb } from "./use-app-actions.ts";
 import { PIN_LABEL } from "./sidebar-model.ts";
 import { PinContext, type PinTerminal } from "./use-pin.ts";
 import { MachinesContext } from "../roster/use-machines.ts";
+import { recordFinished } from "./ended-notice.ts";
 import { afterEnd, expectToGo } from "./session-actions.ts";
 import { afterGrace } from "./use-dead-panes.ts";
 import { GitFactsContext } from "./git-facts.ts";
@@ -25,6 +27,7 @@ import { TodoProgressContext } from "./todo-progress.ts";
 import { layoutSpaces, spaceOfAddress } from "./model.ts";
 import { SpaceSelectionContext } from "./space-selection.ts";
 import { CountsReadContext } from "../devices/use-machine-counts.ts";
+import { useLateReturns } from "./use-late-returns.ts";
 import { useAttention } from "./use-attention.ts";
 import { LiveTerminalsContext } from "../roster/live-terminals.ts";
 import { LinesContext } from "../roster/line-wait.ts";
@@ -33,6 +36,7 @@ import { useSteady } from "./steady.ts";
 import { useNoticeOpen } from "../push/notice-open.ts";
 import { usePushPresence } from "../push/use-push-presence.ts";
 import { PromptAnswerBanner } from "../push/prompt-answer-banner.tsx";
+import { PersonAsk } from "./person-ask.tsx";
 import { useTabClosing } from "./use-tab-closing.ts";
 import { CATCHER_ATTRIBUTES } from "./use-type-ahead.ts";
 import { useWorkspaceState, useWorkspaceRoute } from "./use-workspace-state.ts";
@@ -82,7 +86,7 @@ function WorkspaceScreen({ connection }: WorkspaceProps) {
   const { phone, phoneOpen, showOnPhone, phonePanes, phoneTitle, panelActions } = route;
   const [ask, setAsk] = useState<SessionAsk | null>(null);
   const [spaceAsk, setSpaceAsk] = useState<string | null>(null);
-  const [spaceClosing, setSpaceClosing] = useState<string | null>(null);
+  const [spaceClosing, setSpaceClosing] = useState<SpaceAsk | null>(null);
   useActionHandler("app", (action) => {
     if (action !== "app.palette") return false;
     togglePalette();
@@ -92,7 +96,7 @@ function WorkspaceScreen({ connection }: WorkspaceProps) {
   const { typeAhead, opened, runs, inView } = launch;
   const closingActions = useTabClosing(layout, terminals, setAsk, runs.opening, told);
   const { afterClose, closeTab, closeTabs, closePane, holding } = closingActions;
-  const onEnd = (address: string, end: TerminalEnd, started: boolean): void => {
+  const onEnd = (address: string, end: TerminalEnd, started: boolean, facts?: TerminalEndFacts): void => {
     // An End of this session drops its pane only once it has removed the terminal (see afterEnd), and a program that
     // ended in its first seconds before it started keeps its pane for the just-born grace, so its failure shows
     // (afterGrace); a shell the person used goes at once, whatever its exit status (#3844).
@@ -100,13 +104,15 @@ function WorkspaceScreen({ connection }: WorkspaceProps) {
     if (end !== "finished") expectToGo(address);
     // The person closed the view that said it ended: its pane goes now, whatever an earlier drop met (#2986).
     if (end === "closed") return dropClosed(address);
+    if (end === "finished") recordFinished(connection, address, facts);
     const created = terminals.find((terminal) => terminal.address === address)?.created_ms;
     afterGrace(created, started, () => afterEnd(address, () => dropEnded(address)));
   };
   usePushPresence(inView);
   useNoticeOpen(connectionStore.settings.mode === "relay" ? connectionStore.settings.hostId : undefined, opened);
   // What this screen reads for attention: a finish it has looked at reads idle here, and only here (#611).
-  const sessions = useAttention(terminals, layout, narrow ? phoneOpen : null);
+  const sessions = useAttention(terminals, layouts, layout, narrow ? phoneOpen : null);
+  useLateReturns(layouts);
   const spaces = useSteady(useMemo(() => layoutSpaces(layouts, sessions, gitOf), [layouts, sessions, gitOf]));
   const { newTerminal, newTabIn, split, splitBelow, newWaiting } = terminalCommands(workspace, launch, spaces);
   const onSession: SessionVerb = (verb) => {
@@ -143,6 +149,11 @@ function WorkspaceScreen({ connection }: WorkspaceProps) {
     spaces,
     sessions,
   );
+  // The space with no tab the person picked: the workspace over the panes starts a shell in it (#5378).
+  const emptySpace =
+    layout.selectedSpace === null || layout.active !== null
+      ? undefined
+      : spaces.find((each) => each.id === layout.selectedSpace);
   const { listedSpace, phoneSpace, phoneUi, phoneRecent, openOnPhone } = usePhoneSpace(
     workspace,
     route,
@@ -239,6 +250,7 @@ function WorkspaceScreen({ connection }: WorkspaceProps) {
                               ids={ids}
                               loaded={fed.loaded}
                               layout={layout}
+                              selectedSpace={emptySpace}
                               spaceKeys={spaceKeys}
                               onSelectSpace={selectSpace}
                               onNew={() => newTerminal()}
@@ -262,6 +274,7 @@ function WorkspaceScreen({ connection }: WorkspaceProps) {
                     </SessionContext>
                   </PinContext>
                   <PromptAnswerBanner />
+                  <PersonAsk connection={connection} />
                   <textarea
                     ref={typeAhead.catcher}
                     {...CATCHER_ATTRIBUTES}

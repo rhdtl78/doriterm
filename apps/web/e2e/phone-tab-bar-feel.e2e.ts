@@ -366,8 +366,10 @@ for (const [phoneName, device] of Object.entries(PHONES)) {
       const start = await iconCentre(page, "Agents");
       const spaces = await iconCentre(page, "Spaces");
       const read = await samplePill(page, 40);
+      // The page looks before the tap: on a slow runner the tap can come back after the pill has arrived.
+      const pressing = pressWhenPast(page, start + 0.4 * (spaces - start), "Devices");
       await tabNamed(page, "Spaces").tap();
-      const pressed = await pressWhenPast(page, start + 0.4 * (spaces - start), "Devices");
+      const pressed = await pressing;
       expect(
         Math.abs(pressed.from - pressed.was),
         `the move to Devices starts where the pill was: ${JSON.stringify(pressed)}`,
@@ -395,8 +397,10 @@ for (const [phoneName, device] of Object.entries(PHONES)) {
       const start = await iconCentre(page, "Agents");
       const spaces = await iconCentre(page, "Spaces");
       const read = await samplePill(page, 40);
+      // The page looks before the tap: on a slow runner the tap can come back after the pill has arrived.
+      const pressing = pressWhenPast(page, start + 0.4 * (spaces - start), "Agents");
       await tabNamed(page, "Spaces").tap();
-      const pressed = await pressWhenPast(page, start + 0.4 * (spaces - start), "Agents");
+      const pressed = await pressing;
       expect(
         Math.abs(pressed.from - pressed.was),
         `the way back starts where the pill was: ${JSON.stringify(pressed)}`,

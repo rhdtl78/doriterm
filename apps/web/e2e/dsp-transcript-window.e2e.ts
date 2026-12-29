@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { expect, openNewTerminal, test } from "./fixtures.ts";
+import { openPhoneTerminal, PHONE } from "./phone-key-bar.ts";
 
 // A long transcript draws only the rows near the screen, follows new output while it is at its end, and offers a
 // button back to the end while it is not.
@@ -85,15 +86,19 @@ const SCRIPT = [
   "wait_for Z",
 ];
 
+function script(): string {
+  const path = test.info().outputPath("transcript.sh");
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, `${SCRIPT.join("\n")}\n`);
+  return path;
+}
+
 async function start(page: Page): Promise<{ terminal: Locator; surface: Locator; jump: Locator }> {
   await page.addInitScript((key) => localStorage.setItem(key, "on"), SETTING);
   await page.goto("/");
   const terminal = await openNewTerminal(page);
-  const path = test.info().outputPath("transcript.sh");
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, `${SCRIPT.join("\n")}\n`);
   await terminal.getByRole("textbox").focus();
-  await page.keyboard.type(`bash ${path}`);
+  await page.keyboard.type(`bash ${script()}`);
   await page.keyboard.press("Enter");
   const surface = page.locator("[data-dsp-surface]");
   await expect(surface.getByText("answer 200. part 4")).toBeInViewport({ timeout: 20_000 });
@@ -148,13 +153,21 @@ test("the button goes back to the end, marks output that came meanwhile, and lea
   await expect(jump).toHaveCount(0);
 });
 
+/** The label of the tool calls' fold in turn `n`. */
+const foldOf = (surface: Locator, n: number): Locator =>
+  surface
+    .locator("details", { hasText: `tool ${n}.` })
+    .first()
+    .locator("summary")
+    .first();
+
 test("a fold opened at the end grows downward, and is still open after scrolling away and back", async ({ page }) => {
   const { surface, jump } = await start(page);
-  const fold = surface.locator('[data-row-key="main/200/aside1"] summary').first();
-  const before = await top(fold);
-  await fold.click();
+  const label = foldOf(surface, 200);
+  const before = await top(label);
+  await label.click();
   await expect(surface.getByText("tool 200.")).toBeVisible();
-  expect(Math.abs((await top(fold)) - before)).toBeLessThan(2);
+  expect(Math.abs((await top(label)) - before)).toBeLessThan(2);
 
   await wheelTo(page, surface, "question 190.", -400);
   await expect(jump).toBeVisible();
@@ -184,12 +197,47 @@ test("a fold above the screen that takes the keyboard is shown, and the end does
 }) => {
   const { surface, jump } = await start(page);
   await page.setViewportSize({ width: 1280, height: 420 });
-  const fold = surface.locator('[data-row-key="main/199/aside1"] summary').first();
-  await expect(fold).not.toBeInViewport();
-  await fold.focus();
+  const label = foldOf(surface, 199);
+  await expect(label).not.toBeInViewport();
+  await label.focus();
   await expect(jump).toBeVisible();
-  await expect(fold).toBeInViewport();
+  await expect(label).toBeInViewport();
   await page.keyboard.press("Enter");
   await expect(surface.getByText("tool 199.")).toBeInViewport();
   await expect(jump).toBeVisible();
+});
+
+test.describe("on a phone", () => {
+  test.use(PHONE);
+
+  test("a tap on the button leaves the keyboard as it was, open or closed", async ({ page }) => {
+    await page.addInitScript((key) => localStorage.setItem(key, "on"), SETTING);
+    const terminal = await openPhoneTerminal(page);
+    await page.keyboard.type(`bash ${script()}`);
+    await page.keyboard.press("Enter");
+    const surface = page.locator("[data-dsp-surface]");
+    const last = surface.getByText("answer 200. part 4");
+    const jump = surface.locator("[data-jump-to-bottom]");
+    const input = terminal.getByRole("textbox");
+    await expect(last).toBeInViewport({ timeout: 20_000 });
+    for (const open of [true, false]) {
+      // oxlint-disable-next-line no-await-in-loop -- one state of the keyboard after the other
+      await (open ? input.focus() : input.blur());
+      // Moved by its scroller: a row far above is not drawn to scroll to.
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      await last.evaluate((row) => {
+        let view = row.parentElement;
+        while (view !== null && view.scrollHeight <= view.clientHeight) view = view.parentElement;
+        view?.scrollBy(0, -1500);
+      });
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      await expect(jump).toBeVisible();
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      await jump.tap();
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      await expect(last).toBeInViewport();
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      await (open ? expect(input).toBeFocused() : expect(input).not.toBeFocused());
+    }
+  });
 });

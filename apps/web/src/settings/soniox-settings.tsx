@@ -84,6 +84,7 @@ export function SonioxSettings() {
       <SonioxKeySheet
         open={sheetOpen}
         onOpenChange={setSheetOpen}
+        replaces={saved !== null}
         model={model}
         baseUrl={baseUrl}
         members={snapshot.members}

@@ -13,6 +13,7 @@ test("a recorded command takes two bytes without a newline, gives them back, and
   const core = liveCore();
   const dial = recorderDial(core.roots, realClock, 8_000);
   const ops = recordedTerminalOps({
+    mayType: async () => true,
     hc: core.hc,
     roots: core.roots,
     bun: process.execPath,

@@ -10,6 +10,7 @@ export interface EditorUiSurface {
 
 export interface FocusedTuiSurface {
   readonly getFocusedComponent?: () => unknown;
+  readonly requestRender?: () => void;
 }
 
 export interface CursorResolveInput {

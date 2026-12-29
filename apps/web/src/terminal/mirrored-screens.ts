@@ -11,6 +11,11 @@ export interface MirroredScreen {
   readonly idle: (signal?: AbortSignal) => Promise<void>;
   /** Runs `listener` after each batch of output is written; returns how to stop. */
   readonly onWritten: (listener: () => void) => () => void;
+  /**
+   * Types into the program at once, through the terminal this page has open, as the person's own keyboard does; false,
+   * with nothing typed or kept for later, while its line is not up.
+   */
+  readonly type: (data: string, as: "keys" | "paste") => boolean;
 }
 
 const mirrored = new Map<string, MirroredScreen>();

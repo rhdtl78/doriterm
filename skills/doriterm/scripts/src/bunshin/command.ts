@@ -1,5 +1,7 @@
 import { hasCode } from "../errors.ts";
 import { checkUntil, lostIfGone, type Guard } from "./command-guard.ts";
+import { pauseFor, realSchedule } from "../schedule.ts";
+import { DRAW_MS } from "../type-guard.ts";
 import { stdinWriter } from "./command-stdin.ts";
 import {
   ended,
@@ -200,6 +202,7 @@ export const commandHandle = (
     killed: () => killed,
     refuse,
     waitSlice,
+    drawn: () => pauseFor(remote.schedule ?? realSchedule, DRAW_MS, remote.signal),
     markNow: async () => {
       const cursor = cursorAt();
       await observe(cursor);

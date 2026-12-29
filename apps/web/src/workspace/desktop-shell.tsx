@@ -31,18 +31,18 @@ import { DictateButton } from "../voice/dictate-button.tsx";
 import { useDictation } from "../voice/use-dictation.ts";
 import { VoiceDock } from "../voice/voice-dock.tsx";
 import { nextNeedingYou, waitingBesides } from "./attention.ts";
-import { machineOf, type Session, tabTitleKey } from "./model.ts";
+import { machineOf, type ListedSpace, type Session, tabTitleKey } from "./model.ts";
 import { NewTabMenu } from "./new-tab-menu.tsx";
 import { FirstRunGuideCard } from "../pair/first-run-guide-card.tsx";
 import { guideStore } from "../pair/first-run-guide.ts";
 import { trackFeatureUsed } from "../telemetry/track.ts";
 import { LayoutUnread } from "./layout-unread.tsx";
 import { NoTerminal } from "./no-terminal.tsx";
+import { EmptySpace } from "./empty-space.tsx";
 import { QuietBusy } from "../terminal/quiet-busy.tsx";
 import { usePaneSends } from "./pane-sends.ts";
 import { SplitPanes } from "./split-panes.tsx";
 import { useTabRename } from "./tab-rename.tsx";
-import { useRenameMigration } from "./rename-migration.ts";
 import { DesktopStatusBar } from "./desktop-status-bar.tsx";
 import { resolveMediumPanels } from "./medium-drawers.ts";
 import { TabletKeys } from "./tablet-keys.tsx";
@@ -63,13 +63,13 @@ import { useArrivalReady, workspaceSettled } from "./use-arrival-ready.ts";
 import { behindModal, useFocusSidebar } from "./use-focus-sidebar.ts";
 import { focusInPlace, SIDEBAR_TARGET, TERMINAL_TARGET } from "./focus-targets.ts";
 import { useSidebarShown, useSidebarSize } from "./layout-store.ts";
-import { findTerminal } from "./layout-model.ts";
+import { findTerminal, tabInstance } from "./layout-model.ts";
 import type { MachineIds } from "../layout/tab-keys.ts";
 import { readDisplay } from "../terminal/display.ts";
 import { attachAhead, openingCallsOf } from "../terminal/opening-attach.ts";
 import type { Axis } from "@doriface/protocol/layout";
 import type { Layout, PaneTarget } from "./use-layout.ts";
-import type { TerminalEnd } from "../terminal/terminal-end.ts";
+import type { TerminalEnd, TerminalEndFacts } from "../terminal/terminal-end.ts";
 import { SpaceDragProvider } from "./space-drop.tsx";
 import { TerminalDragProvider } from "./terminal-drag.tsx";
 import { WorkspaceTabBar } from "./workspace-tab-bar.tsx";
@@ -91,6 +91,8 @@ export interface DesktopShellProps {
   /** False until the core has listed its terminals; the count would read 0 until then. */
   readonly loaded: boolean;
   readonly layout: Layout;
+  /** The space with no tab, when the person picked one: the empty workspace starts a shell in it (#5378). */
+  readonly selectedSpace?: ListedSpace | undefined;
   /** Every space in the order the sidebar lists them (`spaceKey`s), for the space keys. */
   readonly spaceKeys: readonly string[];
   readonly onSelectSpace: (key: string) => void;
@@ -107,7 +109,7 @@ export interface DesktopShellProps {
   readonly onClosePane: (address: string) => void;
   /** The terminal whose close waits for its tab to be placed: its tab shows the close as taken (#2913). */
   readonly closeWaiting?: string | null;
-  readonly onEnd: (address: string, end: TerminalEnd, started: boolean) => void;
+  readonly onEnd: (address: string, end: TerminalEnd, started: boolean, facts?: TerminalEndFacts) => void;
   readonly onPalette: () => void;
   /** Lists the space's files (+ File, Open file) or its changed files (+ Diff) to open one as a pane. */
   readonly onQuickOpen: (mode: "files" | "changes") => void;
@@ -139,6 +141,7 @@ export function DesktopShell(props: DesktopShellProps) {
     onEnd,
     onPalette,
     onSession,
+    selectedSpace,
   } = props;
   const toasts = useToastManager();
   const [sidebar, setSidebar] = useSidebarShown();
@@ -302,7 +305,6 @@ export function DesktopShell(props: DesktopShellProps) {
     openTerminal(address);
     closeDrawer();
   };
-  useRenameMigration(loaded && layout.restored, layout.tabs, terminals, connection);
   useArrivalReady(
     workspaceSettled(loaded, { open: layout.tabs.map((tab) => tab.key), restored: layout.restored }, live.length),
   );
@@ -498,7 +500,7 @@ export function DesktopShell(props: DesktopShellProps) {
             <WorkspaceTabBar
               layout={layout}
               tabs={tabList}
-              activeId={layout.active?.key ?? ""}
+              activeId={layout.active === null ? "" : tabInstance(layout.active)}
               {...(newTabKeys === undefined ? {} : { newTabKeys })}
               onSelect={layout.selectTab}
               onClose={onCloseTab}
@@ -576,9 +578,15 @@ export function DesktopShell(props: DesktopShellProps) {
             <UpdateBannerSlot />
             {/* The page's one main landmark: the panes, between the tab strip and the status bar (#1378). */}
             <main id={TERMINAL_TARGET} className="flex min-h-0 min-w-0 flex-1 flex-col">
-              {layout.tabs.length > 0 ? null : layout.unread !== null ? (
-                <LayoutUnread reason={layout.unread} />
-              ) : nothingOpen ? (
+              {layout.active === null && selectedSpace !== undefined ? (
+                <EmptySpace space={selectedSpace} onNew={onNew} />
+              ) : layout.unread.length > 0 ? (
+                <LayoutUnread
+                  unread={layout.unread}
+                  standalone={layout.tabs.length === 0}
+                  delayed={layout.tabs.length > 0}
+                />
+              ) : layout.tabs.length > 0 ? null : nothingOpen ? (
                 <NoTerminal onNew={onNew} waiting={props.newWaiting} />
               ) : (
                 <QuietBusy label="Restoring your tabs" text="Restoring your tabs…" className="flex-1" />

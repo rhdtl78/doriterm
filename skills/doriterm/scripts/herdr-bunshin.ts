@@ -9,6 +9,7 @@ import { fail } from "./src/bunshin/errors.ts";
 import { checkOptions } from "./src/dialect/refusals.ts";
 import { hcClient } from "./src/hc/client.ts";
 import { hcRpc, type HcOptions, type Rpc } from "./src/rpc.ts";
+import { lookBeforeTyping } from "./src/type-guard.ts";
 
 export {
   AmbiguousMachineLookupError,
@@ -105,7 +106,7 @@ const CONNECT_OPTIONS = [
 
 export const connect = (options: ConnectOptions = {}) => {
   checkOptions(fail, "connect", options, CONNECT_OPTIONS);
-  return bunshinClient(hcClient(options.rpc ?? hcRpc(options.hc)), {
+  return bunshinClient(hcClient(options.rpc ?? lookBeforeTyping(hcRpc(options.hc))), {
     ...(options.eventQueueLimit === undefined ? {} : { eventQueueLimit: options.eventQueueLimit }),
     ...(options.now === undefined ? {} : { now: options.now }),
     ...(options.schedule === undefined ? {} : { schedule: options.schedule }),

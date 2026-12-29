@@ -113,3 +113,75 @@ test("one started while a stored terminal is attached is watched, without waitin
   await watched("t1");
   expect(stored(dir).toSorted()).toEqual(["t1", "t2"]);
 });
+
+/** The lines a watch opens, one after another, each on a core that answers. */
+function reopening(): {
+  readonly resume: ResumeWatch;
+  readonly lines: AnsweringCore[];
+  readonly opened: (n: number) => Promise<void>;
+} {
+  const dir = mkdtempSync(join(tmpdir(), "resume-watch-reopening-"));
+  const lines: AnsweringCore[] = [];
+  const reached = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  const resume = resumeWatch({
+    core: { hc: "hc" },
+    stateDir: dir,
+    program: "doriterm-host",
+    log: () => undefined,
+    link: () => {
+      const at = lines.length;
+      const core = new AnsweringCore({
+        "events.subscribe": { channel: 5, seq: 0, terminals: [] },
+        "terminal.list": () => {
+          reached[at]?.resolve();
+          return { terminals: [] };
+        },
+        "server.status": {},
+      });
+      lines.push(core);
+      return core;
+    },
+  });
+  cleanups.push(async () => {
+    await resume.stop();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  return { resume, lines, opened: (n) => reached[n - 1]?.promise ?? Promise.reject(new Error(`no line ${n}`)) };
+}
+
+test("a core that still answers a client while it ends is looked for again once its line closes (#2996)", async () => {
+  const { resume, lines, opened } = reopening();
+  await resume.ensure();
+  // A client came back, and the core that is going away answered for itself.
+  await resume.ensure();
+  lines[0]?.close();
+  await opened(2);
+  expect(lines).toHaveLength(2);
+});
+
+test("one answer is good for one new line: a core that comes up and falls again is not dialed over and over", async () => {
+  const { resume, lines, opened } = reopening();
+  await resume.ensure();
+  await resume.ensure();
+  lines[0]?.close();
+  await opened(2);
+  // While the second line opens this only waits for it, and asks it nothing: it has given no answer of its own.
+  await resume.ensure();
+  // It closes as well. A third line would be opened within a few turns.
+  lines[1]?.close();
+  for (let turn = 0; turn < 20; turn += 1) {
+    // oxlint-disable-next-line no-await-in-loop -- turn after turn
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  expect(lines).toHaveLength(2);
+});
+
+test("a line that closes with no client since is not opened again by itself", async () => {
+  const { resume, lines } = reopening();
+  await resume.ensure();
+  lines[0]?.close();
+  await Promise.resolve();
+  expect(lines).toHaveLength(1);
+  await resume.ensure();
+  expect(lines).toHaveLength(2);
+});

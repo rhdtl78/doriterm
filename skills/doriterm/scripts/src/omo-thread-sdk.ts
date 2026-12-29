@@ -95,12 +95,15 @@ export const sendToThread = async (
   );
 };
 
-/** The ids of the threads omo's thread SDK lists from `machine` (every workspace, every device). */
+/**
+ * The threads omo's thread SDK lists from `machine` (every workspace, every device), each with the version of the
+ * engine that holds it there: none for a thread no engine holds, or one of another device.
+ */
 export const listedThreads = async (
   rpc: Rpc,
   caller: string | undefined,
   machine: string,
-): Promise<ReadonlySet<string>> => {
+): Promise<ReadonlyMap<string, string | undefined>> => {
   const { ok, result, why } = await call(rpc, caller, machine, { DT_OP: "list" });
   if (!ok) {
     throw new DoritermError(
@@ -111,5 +114,10 @@ export const listedThreads = async (
         : "whether each session is still listed is unknown; read the thread before answering it",
     );
   }
-  return new Set(list(result, "threads").flatMap((each) => text(rawOf(each), "thread") ?? []));
+  const threads = new Map<string, string | undefined>();
+  for (const each of list(result, "threads").map(rawOf)) {
+    const thread = text(each, "thread");
+    if (thread !== undefined) threads.set(thread, text(each, "engine_version"));
+  }
+  return threads;
 };

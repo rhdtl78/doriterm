@@ -1,17 +1,20 @@
 import { fromBase64, type PublicKey } from "typevault/core";
+import type { Generation } from "./carried.ts";
 import type { VaultContext } from "./context.ts";
 import type { VaultDoc } from "./doc.ts";
 import { TIER, type TierHandle } from "./keyholder.ts";
-import { type DeviceBody, readDevice, readTier, readWrap, recordId, type TierBody, type WrapBody } from "./records.ts";
+import { type DeviceBody, readDevice, readTier, readWrap, recordId, type WrapBody } from "./records.ts";
 
 export const TIER_MARK = `tier:${TIER}`;
 
-export interface ResolvedTier {
-  readonly id: string;
-  readonly gen: number;
-  readonly by: string;
+export interface ResolvedTier extends Generation {
   readonly publicKey: PublicKey;
 }
+
+export const asResolved = (tier: Generation): ResolvedTier => ({
+  ...tier,
+  publicKey: { recipient: tier.recipient, signPublic: tier.signPublic },
+});
 
 export interface ResolvedVault {
   /** Announced vault keys of current members only. */
@@ -38,7 +41,7 @@ export function resolveVault(doc: VaultDoc, ctx: VaultContext): ResolvedVault {
     ctx.pins.propose(signPub, body.recipient);
     devices.set(signPub, recipient === body.recipient ? body : { ...body, recipient });
   }
-  let tier: (TierBody & { readonly id: string }) | undefined;
+  let tier: Generation | undefined;
   let highestGen = 0;
   let stale = false;
   for (const record of Object.values(doc.tiers)) {
@@ -56,15 +59,7 @@ export function resolveVault(doc: VaultDoc, ctx: VaultContext): ResolvedVault {
     devices,
     highestGen,
     stale: stale && tier === undefined,
-    tier:
-      tier === undefined
-        ? undefined
-        : {
-            id: tier.id,
-            gen: tier.gen,
-            by: tier.by,
-            publicKey: { recipient: tier.recipient, signPublic: tier.signPublic },
-          },
+    tier: tier === undefined ? undefined : asResolved(tier),
   };
 }
 
@@ -101,19 +96,23 @@ export function openersOf(doc: VaultDoc, ctx: VaultContext, resolved: ResolvedVa
   );
 }
 
-/** Opens this device's wrap of the current tier inside the keyholder: undefined when none is the signed tier key. */
+/** Opens this device's wrap of `tier` inside the keyholder: undefined when none is the signed tier key. */
+export async function openTier(doc: VaultDoc, ctx: VaultContext, tier: ResolvedTier): Promise<TierHandle | undefined> {
+  for (const { wrap } of memberWraps(doc, ctx, tier.id).get(ctx.self.signPub) ?? []) {
+    // oxlint-disable-next-line no-await-in-loop -- tried in turn: the first wrap that opens is enough
+    const handle = await ctx.key.unwrap(fromBase64(wrap), tier.gen, tier.publicKey);
+    if (handle !== undefined) return handle;
+  }
+  return undefined;
+}
+
+/** `openTier` for the current generation: from then on this device takes no lower one. */
 export async function unlockTier(
   doc: VaultDoc,
   ctx: VaultContext,
   tier: ResolvedTier,
 ): Promise<TierHandle | undefined> {
-  for (const { wrap } of memberWraps(doc, ctx, tier.id).get(ctx.self.signPub) ?? []) {
-    // oxlint-disable-next-line no-await-in-loop -- tried in turn: the first wrap that opens is enough
-    const handle = await ctx.key.unwrap(fromBase64(wrap), tier.gen, tier.publicKey);
-    if (handle !== undefined) {
-      ctx.ledger.accept(TIER_MARK, tier.gen);
-      return handle;
-    }
-  }
-  return undefined;
+  const handle = await openTier(doc, ctx, tier);
+  if (handle !== undefined) ctx.ledger.accept(TIER_MARK, tier.gen);
+  return handle;
 }

@@ -1,4 +1,4 @@
-import { CloseCode, encodeResumeRequest, resumeKeys } from "@doriface/crypto";
+import { base64urlEncode, CloseCode, encodeResumeRequest, resumeKeys } from "@doriface/crypto";
 import { memoryLinkPair } from "@doriface/crypto/testing";
 import { afterEach, describe, expect, test } from "bun:test";
 import type { E2eeTransport } from "./accept.ts";
@@ -45,6 +45,23 @@ describe("an hc session whose link drops", () => {
     },
   );
 
+  test("is taken up again only by a device that is still paired, and nothing it typed meanwhile goes on", async () => {
+    const h = host();
+    const { client, clientEnd, hostEnd, received } = await h.connect();
+    clientEnd.end(dropped());
+    hostEnd.end(dropped());
+    await flush();
+    client.send(typed("two\n"));
+    // As `devices revoke` does from another process: the host has not looked since.
+    expect(h.devices.revoke(base64urlEncode(h.device.publicKey))).toHaveLength(1);
+    const again = h.redial();
+    await expect(client.resume(again.clientEnd)).rejects.toThrow();
+    await again.served;
+    await flush();
+    expect(texts(received)).toEqual([]);
+    expect(h.logs).not.toContain("session resumed on a new link");
+  });
+
   test("keeps its hc connect when the link drops under a write, and the resume brings that output once", async () => {
     const h = host();
     let drop: (() => void) | undefined;
@@ -72,6 +89,30 @@ describe("an hc session whose link drops", () => {
     await flush();
     expect(texts(received).join("")).toBe("one\ntwo\nthree\n");
     expect(h.children.length).toBe(1);
+  });
+
+  test("a client that must not send the rest any more: what stands before it reaches the hc connect, which then ends", async () => {
+    const h = host();
+    const { client, clientEnd, hostEnd } = await h.connect();
+    const child = h.children[0];
+    const before = child?.state.received ?? 0;
+    clientEnd.end(dropped());
+    hostEnd.end(dropped());
+    await flush();
+    const until = client.counters.sent + 1;
+    client.allowResume({ endsAt: () => until });
+    client.send(typed("a paste\n"));
+    client.send(typed("a key typed too long ago\n"));
+    // As on a socket, what was sent before a close arrives before it.
+    const [nextClient, nextHost] = memoryLinkPair(true);
+    const served = h.gateway.serveE2ee(wireOf(nextHost), { kind: "relay" });
+    await expect(client.resume(nextClient)).rejects.toMatchObject({ code: CloseCode.ResumeRefused });
+    await served;
+    await flush();
+    expect((child?.state.received ?? 0) - before).toBe(typed("a paste\n").byteLength);
+    expect(child?.state.closed).toBe(true);
+    // Not kept for a resume: nothing of it can arrive later.
+    expect(h.logs.filter((line) => line.startsWith("session detached"))).toHaveLength(1);
   });
 
   test("ends, hc connect with it, once the resume window passed; a resume after that is refused with 4413", async () => {

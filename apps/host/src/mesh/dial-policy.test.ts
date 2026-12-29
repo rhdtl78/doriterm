@@ -247,6 +247,48 @@ describe("settle after this host's own outage (S-6)", () => {
   });
 });
 
+describe("the budget after this host's own outage (#5584)", () => {
+  const members = Array.from({ length: 8 }, (_, i) => `machine${i}`);
+
+  test("dials that failed while this host was offline leave the window: every line is granted after the settle", async () => {
+    const { clock, dials } = policy();
+    for (const member of members) dials.report(member, "connected");
+    const downSince = clock.now();
+    // Each lost line is redialed at once, after 2 s and when the 5 s grace ends, and every one of those fails.
+    const redial = (): void => {
+      for (const member of members) {
+        void dials.acquire(member, "line", { waitMs: DIAL_LIMITS.lineWaitMs }).then((grant) => {
+          if (grant.ok) dials.report(member, 4404);
+          return grant;
+        });
+      }
+    };
+    redial();
+    await clock.advance(2_000);
+    redial();
+    await clock.advance(3_000);
+    redial();
+    await clock.advance(DIAL_LIMITS.lineWaitMs);
+
+    dials.uplinkReturned(() => members, downSince);
+    await clock.advance(DIAL_LIMITS.settleMaxMs);
+    const lines: Grant[] = [];
+    for (const member of members) void dials.acquire(member, "line").then((grant) => lines.push(grant));
+    await clock.advance(0);
+    expect(lines.filter(granted)).toHaveLength(members.length);
+  });
+
+  test("what was dialed before the drop still counts", async () => {
+    const { clock, dials } = policy();
+    await fill(dials, 12);
+    await clock.advance(1_000);
+    dials.uplinkReturned(() => [], clock.now());
+    const next = dials.acquire("late", "push", { waitMs: 1_000 });
+    await clock.advance(1_000);
+    expect(await next).toEqual({ ok: false, reason: "budget" });
+  });
+});
+
 describe("a line refused for the budget (section 8.2, H-D1)", () => {
   test("is due again when the window frees, not on a later probe", async () => {
     const { clock, dials, due } = policy();

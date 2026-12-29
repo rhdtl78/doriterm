@@ -6,9 +6,12 @@ import { copiedText } from "./copied-text.ts";
 import { copySelectionText, pulseCopy } from "./copy-pulse.ts";
 import { heldSelection } from "./held-selection.ts";
 import { choosePaste, filesOf } from "./paste-files.ts";
+import { takeAfterPaste } from "./terminal-port.ts";
 
 export interface PendingPaste {
   readonly text: string;
+  /** What waits on the paste (`TerminalPort.paste`'s `after`): run once the paste is let through, dropped with it. */
+  readonly after?: () => void;
 }
 
 function listenOn(element: HTMLElement, signal: AbortSignal) {
@@ -65,13 +68,14 @@ export function useBehaviors(
       // A shift-drag's selection is the view's own (use-shift-drag-select.ts), not wterm's.
       const copySelected = (): void =>
         copySelectionText(element, wt.getSelectionText() ?? heldSelection(element)?.text ?? "", trimCopy);
-      // At the release a double or triple click still has the browser's own word; wterm selects the terminal's word or
-      // line on the click that follows, in a listener added before this one.
+      // A double or triple click is held from its press (use-multi-click-select.ts), and the browser may send no click
+      // for it. One it left to wterm still has the browser's own word at the release: wterm selects the terminal's on the
+      // click that follows, in a listener added before this one.
       on("mouseup", (event) => {
-        if (event.button === 0 && event.detail < 2) copySelected();
+        if (event.button === 0 && (event.detail < 2 || heldSelection(element) !== null)) copySelected();
       });
       on("click", (event) => {
-        if (event.button === 0 && event.detail >= 2) copySelected();
+        if (event.button === 0 && event.detail >= 2 && heldSelection(element) === null) copySelected();
       });
     }
     if (trimCopy) {
@@ -102,7 +106,8 @@ export function useBehaviors(
           if (bracketed || !/[\r\n]/.test(text.replace(/[\r\n]+$/, ""))) return;
           event.preventDefault();
           event.stopImmediatePropagation();
-          onUnsafePaste({ text });
+          const after = takeAfterPaste(event);
+          onUnsafePaste(after === undefined ? { text } : { text, after });
         },
         true,
       );

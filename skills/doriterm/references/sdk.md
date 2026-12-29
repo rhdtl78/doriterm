@@ -11,8 +11,10 @@ await using bunshin = connectFleet();
 
 Transport: JSON-RPC over unix sockets (hc: core socket; host: `host.sock` in its state dir). Starts NO `hc`, `doriface-host`, ssh or tar.
 
+- Runs on macOS and Linux. A Windows computer is reached only as a machine of the mesh, from one of those (sisyphuslabs/doriterm#5534).
 - Core socket order: `socket` option, `$HC_SOCKET`, `socket` key in `~/.config/herdr-core/config.toml`, hc's session default. `session` option: that session's own socket, skipping the middle two.
 - Second client (test core, other home, other host state dir): `connect({ hc: { socket, session }, rpc, events, caller, home, hostStateDir, skillStateDir })`.
+- Core or host restarts: a read, `dt.hc.doc.set` at a version and a keyed send's claim wait up to 10 s for the same socket and are sent again (`connect({ restartWaitSeconds })`; 0 = fail at once). Every other write goes out at most once: code `hc_unreachable` = nothing was sent, call again; kind `outcome_unknown` = the hint names the read that shows it.
 - Undo journal `journal.json`: in `skillStateDir`, else `$DORITERM_SKILL_STATE`, else `~/.local/state/doriterm`. Host state dir order: `mesh.md`.
 - Names: `box` = `await dt.machines.get(name)`; `term` = `dt.terminal(address)`; `m` = `await bunshin.machines.get(name)` (herdr-bunshin). `box` and `m` share one dialect: `exec`, `spawn`, `files.*`.
 - Other files: `window.md`, `browser.md` (browsers, ports), `references/bunshin.md`, `gui.md` (remote GUI apps).
@@ -91,8 +93,15 @@ Fanout:
   - Signal-ended (interrupt, kill): no `exitCode`; `signal` = number (2 after `term.interrupt()`), `signalName` = name (`SIGINT`) for the shared numbers (1, 2, 3, 6, 9, 14, 15); `reason` still `"exit"`.
 - Act: `term.send(text, { wait, force, ifStatus, timeoutSeconds, expect, key })`, `term.keys(...names)` (`"down", "enter"` — variadic key names, never an array or ANSI escape), `term.interrupt()`, `term.label(labels)`.
   - `send` → `{ started, turn, wait, duplicate }`.
-  - `expect: { name, labels, pid }` = the occupant you recorded. Any difference: `wrong_state` (code `occupant_mismatch`), nothing typed. hc keeps no agent session id: the launch `pid` tells a relaunched occupant from the recorded one.
-  - `key` = deliver once. A claim label `dori.sent.<key>/<id>` lands BEFORE typing; a repeat or racing send → `duplicate: true`, nothing typed, even after a lost reply. `duplicate` = key taken, NOT proof of delivery (its sender may have been refused or died first): `term.read()`, and if the text is missing send under a new key. hc refused the send (`blocked`, `status_mismatch`, `finished`, `still_starting`): key free again. `still_starting` (`busy`): the program's first output has not settled in 5 s; wait for its ready line, then send again. 1 to 64 letters, digits, `.`, `_`, `:`, `-` (`<task>.<attempt>` works). Refused on the person's own terminal (never relabelled).
+  - **`send` and `keys` look at the terminal first. Where a person is asked (a permission question, a plan, a sign-in, or anything that cannot be told from one), nothing is typed: `wrong_state` (code `person_only`).** `force` does not change that. Tell the person which terminal waits, do NOT try it another way (`exec`, `run`, a script, `hc`), and call again once they answered. A whole question of Claude Code or Codex to choose from takes `keys` and `send`. `term.interrupt()` always goes through. Several names in one `keys` call go in one by one, each after its own look: a refusal midway says how many went in, so read the screen before you press the rest. No look possible: `unreachable` (code `screen_unread`), nothing typed, call again.
+    - `connect({ rpc })` (your own core connection, for tests) is used as it is, WITHOUT this look, on the fleet client too. Never pass one to reach a real core.
+    - NOT recognized: a password, passphrase or code that another program asks for (`sudo`, `ssh`, `gh auth login`, a database client). Read the screen before you type into a shell; such a prompt is a person's, so type nothing and tell them.
+  - `expect: { name, labels, pid }` = the occupant you recorded. Any difference: `wrong_state` (code `occupant_mismatch`), nothing typed. The launch `pid` tells a relaunched occupant from the recorded one, but stays the same over `/new`, `/clear` and `/resume`: for those, `expect.conversation`.
+  - `term.conversation()` → `{ state: "known", agent, id }` or `{ state: "unknown", agent, reason }`. Read it when you choose the terminal; pass its `id` as `expect: { conversation: id }`. Another conversation: `wrong_state` (code `conversation_changed`). Not knowable: `wrong_state` (code `conversation_unknown`), never a pass. Both: nothing typed, key free. A missing `id`: `usage`.
+    - Known for `claude` and `omo`; for `codex` only when started with `-c 'tui.terminal_title=["thread-id"]'`. Unknown: other agents, a claude once its agents view was opened, an agent run inside ssh, a container or tmux, or with its own config folder. Read on the terminal's machine, so another machine works too (not Windows).
+    - Not closed: hc cannot check and type in one step. A switch after the check, or in its last ~10 ms, is not seen, and hc may hold the text while a person has a draft (`draft_wait`, 60 s by default). `ifStatus` does not help: a new conversation is `idle` too.
+  - CLI and MCP: `terminals conversation --address t3`, `terminals send --address t3 --text "..." --expect '{"conversation":"<id>"}'`.
+  - `key` = deliver once. A claim label `dori.sent.<key>/<id>` lands BEFORE typing; a repeat or racing send → `duplicate: true`, nothing typed, even after a lost reply. `duplicate` = key taken, NOT proof of delivery (its sender may have been refused or died first): `term.read()`, and if the text is missing send under a new key. Refused before typing (`blocked`, `status_mismatch`, `finished`, `still_starting`, `person_only`, `screen_unread`): key free again. `still_starting` (`busy`): the program's first output has not settled in 5 s; wait for its ready line, then send again. 1 to 64 letters, digits, `.`, `_`, `:`, `-` (`<task>.<attempt>` works). Refused on the person's own terminal (never relabelled).
 - End: `term.kill()` ends the program, keeps the row. `term.remove()` drops an ended terminal's row (kills nothing; on a running one: `wrong_state`, nothing sent). `term.close()` = kill if running, then remove. Neither ends a child that left the terminal's session (`setsid`, a daemon): stop it by its pid.
 - Every act and end call checks first and refuses the person's own (`protected`), finished or not.
 
@@ -145,8 +154,18 @@ The app's Agents list nests each agent under its starter, as hc records. `parent
   - `status`: the program's own report as the app reads it: `working`, `blocked` (also for `error`), `done`, `idle`. A tool or sub-agent it reports on raises it to `blocked`, or from `idle` to `working`. Never reported: `unknown` for an agent (`kind`), `idle` for anything else (a plain `sleep`).
   - `urgency`: most urgent of the row and its live descendants; a child's `done` counts as idle.
   - `opener`: `person` (the Doriterm app opened it) or `agent` (an agent or program started it). `protected` = `opener` is `person`.
-  - `blocked` rows add `why` (`permission`, `question`, `auth`, when the program said) and `message`, its own words.
+  - `blocked` rows add `why` (`permission`, `question`, `auth`, when the program said) and `message`, its own words (not a sign-in's).
 - `dt.agents.children(address, { deep })` → direct sub-agents; `deep`: whole subtree.
+- `dt.agents.start(agent, task, { args, timeoutSeconds, ...run options })` → `{ terminal, delivered, reason, message, next }`.
+  - `agent`: `claude`, `codex` or `omo` (the task goes on the command line, `args` before it), or an hc template on the machine it runs on (no `args`).
+  - `delivered`: true only when the agent was seen at work. Else `reason`: `blocked` (it asks a person first and has the task: do not resend), `error`, `exited`, `not_sent` (hc did not type a template's task), `not_seen` (no sign of work within `timeoutSeconds`, 60 by default; it runs on).
+  - Give it a `name`: a second start with that name is refused while the first is live, so a lost answer never starts two.
+- `dt.agents.wait({ for, of, since, timeoutSeconds, signal })` → `{ ended, reason, children, cursor }`. Waits on the calling terminal's children on every machine, or on the addresses in `of`.
+  - `for: "any"`: until one has news. `"all"`: until none has work under way (`finished`); an agent idle before its first turn, and a program that reports no status, count as working.
+  - Row: `address`, `name`, `happened` (`turn_ended`, `blocked`, `error`, `exited`, `lost`, `removed`), `status`, `message`, `turn`, `exitCode`, `signalName`, `next`. A `timeout` or `message` answer adds `working` and `unreadable` (its machine is away) rows, which are no news.
+  - `reason`: `news`, `finished`, `message` (someone wrote to the calling terminal), `timeout` (a check-in, `ended` false; 180 s by default), `no_children` (nothing is left to wait on).
+  - `cursor`: pass it as `since` once its rows are handled. Without `since`, all that ever happened to a child still listed is news. Name a child in `of` when it may be removed, or its machine away, before any cursor holds it.
+  - It leaves hc's own seen mark alone, so hc still types its notes about children; `notify: false` at the start turns those off.
 - `dt.agents.stop(address)` ends it and every sub-agent, a depth at a time, deepest first. Refused before anything ends if one is the person's own.
 - `dt.agents.waiting({ on, days })` → `{ rows, failed }`: every agent waiting on a person, on the machines `on` names (default all).
   - Terminal row (live terminal whose program said `blocked`): `terminal`, `why`, `text`.
@@ -156,14 +175,55 @@ The app's Agents list nests each agent under its starter, as hc records. `parent
   - Every row: `machine`, `opener` (`person` or `agent`; a session counts as `person` when a person-opened terminal runs in its folder), `protected`.
   - `failed`: machines whose records were unreadable (`machine`, `code`, `message`, `hint`), never an empty list. Without omo, `hint` says why the call needs it (`omo.md`).
   - **STALE = thread not listed, or its seat or lane has a newer session. DO NOT ANSWER A STALE REQUEST.**
-- `dt.agents.answer(target, answer, { comment, asked })` answers exactly ONE waiting request and reads back that it closed → `{ delivered, closed, message }`.
+- `dt.agents.answer(target, answer, { comment, asked })` answers exactly ONE waiting question and reads back that it closed → `{ delivered, closed, message }`.
+  - **A person answers a permission question or a sign-in in the app, never this call.** The same holds wherever `why` is not `question`: the program named no reason. `asked` does not change that. Tell the person which terminal waits.
+  - Of a sign-in, `wait`, `tree`, `waiting` and `start` say only that it waits, never the program's words. Do NOT `term.read()` its screen, and pass nothing of it on: a code or an address on it is the person's alone.
+  - In a terminal it answers only what it can read from the screen: a question of Claude Code or Codex. Any other agent's question there is a person's, in the app. An omo session's question is answered by its request id or thread, below, never by its terminal; only what omo's own question tool asked counts as one.
+  - A login code, a password or the choice of an account is a person's also where a program reports it as `question`: do not answer it and pass nothing of it on.
   - `target`: a row, terminal address, thread id or 8+ character prefix, or request id.
   - `answer`: option label, several labels, or free text; several questions: `{ <header>: answer }`.
+  - A session is answered only while omo's thread list names the engine that holds it, 2026.12.18 or later. An older one, one that is not named, a session no engine holds: `person_only`.
   - Sessions go through omo's thread SDK, once per request id (`omo.md`): after a fresh read shows the request still open, the session gets the message its engine writes for a later answer, via `omo thread send` keyed by the request id.
-  - Refusals: `not_open` (answered, left or asking something else by now; nothing sent), `unknown_target` (nothing waits there), `protected` (the person's own without `asked`: their words, logged with the grants), `not_delivered` (the thread SDK's own refusal code), `held` (delivered but behind the person's hold, e.g. a paused goal on an unattended session; open until they release it: NEVER resend), `not_closed` (delivered but still reads open: read the session before anything else).
+  - Refusals: `not_open` (answered, left or asking something else by now, or the session waits on a later question, which would take the answer; nothing sent), `unknown_target` (nothing waits there), `person_only` (a permission, a sign-in, no named reason, an agent whose screen it cannot read, or a session whose engine is not known to be new enough: a person answers it in the app; nothing sent), `threads_unlisted` (omo's thread list could not be read, so the session's engine is unknown; nothing sent), `protected` (the person's own without `asked`: their words), `not_delivered` (the thread SDK's own refusal code), `held` (delivered but behind the person's hold, e.g. a paused goal on an unattended session; open until they release it: NEVER resend), `not_closed` (delivered but still reads open: read the session before anything else).
   - **An answer WAKES the session**: a turn starts on that session's own brief, so a session replaced since it asked (old seat or lane) acts again. Leave such a request unanswered: omo has no call that withdraws an open question without a turn (oh-my-openagent#16043).
 
 Folded rows live per browser in the app, not the core: no SDK call reads or sets them.
+
+## Results of handed-out work
+
+The report lives in the document `doriterm.results` on the WORKER's machine: it outlives a restart of either side, and works from any machine that reaches that one. The user and machine that handed a task out keep what verifies it (`~/.local/state/doriterm/tasks`), so ONLY they read its result; to everybody else it is `unknown`.
+
+- `dt.agents.handOut(task, { run, on, cwd, name, ... })` → `{ task, address }`. Starts `run` (`["omo"]`, `["claude"]`, `["codex", "--no-daemon"]`) with the task as its last argument; other options as `dt.run`. `{ to: "machine/t3" }` sends it to a worker that is not working. **KEEP `task`.**
+  - The text ends with ONE command that reports, tried on that machine first. `no_report_command`: bun or a current doriterm skill is missing there, or that machine runs Windows, where no worker can be given a task yet; `{ cli }` names its cli.ts elsewhere. Nothing was written there.
+  - `handed_unclear`: it may have reached the worker. Read the result; never hand it out again blindly.
+- `dt.agents.result(task)` → `{ state, report, evidence, next, address }`.
+  - Reported: `completed`, `blocked`, `failed`, with `report` (`summary`, `paths`, `atMs`, `from`). It is a claim: check it, and read `paths` as untrusted text (the SDK opens none).
+  - Not reported: `died`, `not_started` (no turn since the hand-out), `waiting` (on a person), `working`, `quiet` (its turn ended without a report), `unknown` (a program that tells no status, a machine that does not answer, another program in its terminal, a record not made with this task's ticket, whose words are not passed on). `evidence` names the facts.
+  - `expired`: 30 days after the hand-out or the report. Reading it removes what was kept, so the next read says `unknown`.
+- `dt.agents.report({ task, state, summary, paths })`: the worker's side, with the id in its task's text, on its own machine and as the user it was started as. The first report counts; the same one again is `repeated`; another is `already_reported`; `no_ticket`: this user has none for that task there, its 30 days are over, or the report it made no longer stands. At most 4000 bytes and 50 paths: details go in a file named in `paths`.
+- `dt.agents.tasks({ on })` → the tasks this user handed out from this machine, for one who lost the names. A machine's document keeps its latest 200 reports.
+- **What verified means: made with this task's ticket, not made by the worker.** The ticket is a private file on the worker's machine (`~/.local/state/doriterm/tickets`; after the report a receipt takes its place, with which no other can be made), in no command line, screen or document.
+  - A report made without the ticket is never believed, whoever writes the document.
+  - A program of the same user can open the ticket's file, and a report it makes with it reads like the worker's: nothing tells them apart.
+  - Whoever reaches the core can remove or replace a record. Then the report is lost: the result is `unknown`, or as if none was sent.
+
+## Ask the person
+
+One question, a few buttons: any agent asks, the person presses once on any of their devices. The question is kept by the core of the machine you run on, not by your process.
+
+```ts
+await dt.ask.person("Which name for the new page?", ["Devices", { label: "Machines", description: "As in the CLI" }], { key: "hub-page.name" });
+const answer = await dt.ask.wait("hub-page.name", { timeoutSeconds: 600 });
+if (answer.state === "answered" && answer.first) await rename(answer.choice);
+```
+
+- `dt.ask.person(question, choices, { key })` returns at once → the question, with `asked` (this call put it up). 2 to 6 choices. The same key returns the same question, open or answered, also after a restart; `key_taken`: that key is another question's. A new question takes a new key, with your task in it.
+- `dt.ask.wait(key, { timeoutSeconds, signal })` → `state`: `answered` (`choice`, `device`), `withdrawn`, or `open` when the time (default 180 s) is over: call it again. `first` is true in the one wait that takes the answer. False: an earlier wait had it, so check what was done before you act.
+- `dt.ask.withdraw(key)` takes the card away; no later press counts, and the key may ask again. `answered` back: the press came first and stands.
+- `dt.ask.get(key)`, `dt.ask.list({ state })` read without taking an answer. The core keeps the last 100 closed questions, and at most 32 open ones (`too_many_asks`).
+- **NEVER AN APPROVAL.** The answer says what was chosen, not who chose it: any program that reaches the core can write it, `device` too. Do not delete, pay, publish, send, merge or grant anything on it. For such an action let the person confirm it where it is done, in the app's or the program's own confirmation dialog. The card tells the person that their press approves nothing.
+
+CLI: `ask person|wait|withdraw|get|list`. MCP: `ask_*`; keep `timeoutSeconds` under your client's limit for one call.
 
 ## Files pasted on another machine
 
@@ -208,7 +268,7 @@ Each SDK throws one class (`DoritermError`, `BunshinError`): `kind`, `code`, `me
 | `name_taken` | pick another name |
 | `not_ours` | exists, but this SDK did not create it: leave it alone |
 | `protected` | a person opened it: do not touch |
-| `auth` | credential missing or refused |
+| `auth` | credential missing or refused, or this process may not open the socket (`hc_denied`, `host_denied`): nothing was sent, starting a server does not help |
 | `quota` | a limit: reuse something or wait |
 | `busy` | another operation is running: wait and retry (`exec_slots_full`: meanwhile use a call that takes no exec slot) |
 | `wrong_state` | change the state first; the hint names the call |
@@ -235,10 +295,11 @@ Every error has a non-empty `hint` naming what to call or check next; a core err
 `scripts/cli.ts` is built from one definition (`scripts/surface/`): command line, MCP tools and SDK cannot drift apart. The SDK itself never listens or starts a process; only `cli.ts` does, when asked.
 
 - hc methods: every method in `schema/hc.openrpc.json` is a command (`hc terminal list`) and a tool (`hc_terminal_list`) taking the method's params. Left out: the streams (terminal.attach, events.subscribe), `server.stop`, `server.restart`, `hello`, `rpc.discover`.
-- SDK-logic calls: `machines list`, `machines exec`, `machines stats` (fan-outs shaped like `dt.machines.fanout`, each value under `value`, each error as its message); every `workspace` call with `dryRun` and undo, but not `workspace.open`; `panes`, `sessions` and per-kind pane calls; `host status`, `host devices`; `mesh status`, `mesh member`, `mesh invite` (hands out a join link), `mesh join` (also as `join`).
+- SDK-logic calls: `machines list`, `machines exec`, `machines stats` (fan-outs shaped like `dt.machines.fanout`, each value under `value`, each error as its message); every `workspace` call with `dryRun` and undo, but not `workspace.open`; `panes`, `sessions` and per-kind pane calls; `host status`, `host devices`; `mesh status`, `mesh member`, `mesh invite` (writes a join link to a private file and names it), `mesh join` (also as `join`).
 - **No approval step stands before the join-link tools.** To serve without them: `--exclude 'mesh_invite,mesh_join,join'`.
 - SDK-only: mesh calls that cannot be taken back (`revoke`, `leave`).
 - The guard runs under all of it: the person's terminals are `protected` here too.
+- `guide` (tool `guide`): lists the topics and groups of calls. `guide <topic>` prints that reference file, `guide <group>` its calls, `guide <group>.<call>` one call with its input, an example and the lines of the guides that name it. An SDK-only call is found too (`guide dt.browser.connect`). It reads the installed files and needs no core.
 - Command line: `bun cli.ts <group> <command> --flag value`.
   - Commands and flags are kebab-case (`workspace ensure-space --dry-run`; its MCP tool stays `workspace_ensureSpace`). A camelCase command is refused with a hint naming the kebab form.
   - List flag repeats (`--tabs a --tabs b`). Whole input: `--json '{...}'` or `--input file` (`-` = stdin), except where a command has its own `--input` (`hc machine exec`: base64 stdin). `--help` works at every level and names each command's MCP tool.

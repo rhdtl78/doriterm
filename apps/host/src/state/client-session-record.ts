@@ -1,7 +1,7 @@
 import { AuthorizeIndex } from "../mesh/authorize-index.ts";
-import { writePrivateJson } from "./files.ts";
+import { MESH_FILE, writePrivateJson } from "./files.ts";
 import { withStateLock } from "./lock.ts";
-import { MESH_FILE, type MeshFile, meshFileJson } from "./mesh-file.ts";
+import { type MeshFile, meshFileJson } from "./mesh-file.ts";
 
 const CLIENT_SESSION_WRITE_INTERVAL_MS = 5 * 60_000;
 
@@ -42,6 +42,9 @@ export function recordClientSession(mesh: ClientSessionFile, devicePub: string, 
         writePrivateJson(mesh.path, meshFileJson({ ...file, index: { ...index, members } }), mesh.durable);
       },
       0,
+      undefined,
+      undefined,
+      mesh.durable,
     );
   } catch (error) {
     mesh.log(`mesh: cannot record client session: ${error instanceof Error ? error.message : String(error)}`);

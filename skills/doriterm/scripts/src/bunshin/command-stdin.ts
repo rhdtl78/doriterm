@@ -1,5 +1,6 @@
-import { hasCode } from "../errors.ts";
+import { DoritermError, hasCode } from "../errors.ts";
 import type { Hc } from "../hc/client.ts";
+import { NOTHING } from "../type-guard.ts";
 import type { Guard } from "./command-guard.ts";
 import type { Cursor } from "./command-output.ts";
 import type { CommandStatus, CommandWriteResult } from "./command-types.ts";
@@ -12,6 +13,15 @@ import {
 
 const ACTIVITY_MS = { min: 250, max: 10_000 } as const;
 
+/** A failure at a later line: what went in before it must not be typed again. */
+const afterSome = (error: unknown, some: string): unknown => {
+  if (!(error instanceof DoritermError)) return error;
+  const why = error.message.replace(`; ${NOTHING}`, "");
+  const hint = "read its screen before you type the rest";
+  const next = hasCode(error, "person_only") ? `${error.hint}; then ${hint}` : hint;
+  return new DoritermError(error.code, `${why}; ${some} went in before this one`, next, error.kind);
+};
+
 export type StdinDeps = {
   readonly hc: Hc;
   readonly handleId: string;
@@ -20,6 +30,8 @@ export type StdinDeps = {
   /** Throws once the handle's machine may no longer start a call. */
   readonly refuse: () => void;
   readonly waitSlice: (seconds: number) => Promise<unknown>;
+  /** Waits until the program had time to draw what a line did. */
+  readonly drawn: () => Promise<void>;
   /** A private cursor at what the terminal shows now. */
   readonly markNow: () => Promise<Cursor>;
   /** Reads past `cursor` and answers it as a status; `running` says the command still runs. */
@@ -42,9 +54,12 @@ export const stdinWriter = (deps: StdinDeps) => {
         "hc submits whole lines: end the data with a newline",
       );
     }
-    for (const line of lines) {
+    for (const [done, line] of lines.entries()) {
+      // A line can make the program ask a person: the look before the next send must see that.
+      if (done > 0) await deps.drawn();
       await deps.hc.terminal.send({ ...target, text: line }).catch((error: unknown) => {
-        throw hasCode(error, "not_found") ? new CommandHandleLostError(deps.handleId) : error;
+        if (hasCode(error, "not_found")) throw new CommandHandleLostError(deps.handleId);
+        throw done === 0 ? error : afterSome(error, `${done} of ${lines.length} lines`);
       });
     }
     return Buffer.byteLength(data);

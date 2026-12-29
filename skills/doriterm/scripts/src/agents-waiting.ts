@@ -88,7 +88,7 @@ export const waitingApi = (rpc: Rpc, caller: string | undefined, deps: WaitingDe
     const threadsOn = async (
       machine: string,
       records: number,
-    ): Promise<ReadonlySet<string> | undefined> => {
+    ): Promise<ReadonlyMap<string, unknown> | undefined> => {
       if (records === 0) return undefined;
       try {
         return await listedThreads(rpc, caller, machine);

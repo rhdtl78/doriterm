@@ -56,6 +56,22 @@ function revealCurrent(popup: HTMLElement | null): void {
   popup?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" });
 }
 
+/**
+ * Rendered in every menu's popup: the popup takes the keyboard as it is drawn. Base UI moves the focus in only on the
+ * next frame, and a key pressed before that frame still went to what had the focus: a terminal keeps Escape for its
+ * program, so the menu never heard it and stayed open (#3946). A microtask, so Base UI has first noted, in this commit's
+ * layout effects, where the focus was and goes back to. A focus already inside the popup stays.
+ */
+function TakeKeyboard({ popup }: { readonly popup: RefObject<HTMLElement | null> }): null {
+  useLayoutEffect(() => {
+    queueMicrotask(() => {
+      const element = popup.current;
+      if (element !== null && !element.contains(document.activeElement)) element.focus({ preventScroll: true });
+    });
+  }, [popup]);
+  return null;
+}
+
 /** Closes the Menu an item is in, for a submenu's row that acts on a click as well as opening its submenu. */
 const CloseMenu = createContext<() => void>(() => {});
 
@@ -116,6 +132,7 @@ export function Menu(props: MenuProps) {
             {...(finalFocus === undefined ? {} : { finalFocus })}
             className={cn(overlaySurface, "min-w-48 p-1", bounded, className)}
           >
+            <TakeKeyboard popup={popup} />
             <CloseMenu.Provider value={close}>{children}</CloseMenu.Provider>
           </BaseMenu.Popup>
         </BaseMenu.Positioner>
@@ -139,7 +156,9 @@ export interface ContextMenuProps {
 
 export function ContextMenu({ trigger, children, open, onOpenChange, finalFocus, popupRef }: ContextMenuProps) {
   const anchor = useRef<HTMLDivElement>(null);
-  const surface = useSurfaceRef("floating", popupRef, anchor);
+  const ownPopup = useRef<HTMLDivElement | null>(null);
+  const popup = popupRef ?? ownPopup;
+  const surface = useSurfaceRef("floating", popup, anchor);
   return (
     <BaseContextMenu.Root
       {...(open === undefined ? {} : { open })}
@@ -153,6 +172,7 @@ export function ContextMenu({ trigger, children, open, onOpenChange, finalFocus,
             {...(finalFocus === undefined ? {} : { finalFocus })}
             className={cn(overlaySurface, "min-w-48 p-1", bounded)}
           >
+            <TakeKeyboard popup={popup} />
             {children}
           </BaseContextMenu.Popup>
         </BaseContextMenu.Positioner>
@@ -196,7 +216,8 @@ interface MountedPointMenuProps extends PointMenuProps {
 }
 
 function MountedPointMenu({ at, onClose, children, label, bottom, mounted, setMounted }: MountedPointMenuProps) {
-  const surface = useSurfaceRef("floating");
+  const popup = useRef<HTMLDivElement | null>(null);
+  const surface = useSurfaceRef("floating", popup);
   const open = at !== null;
   useLayoutEffect(() => setMounted(true), [setMounted]);
   const anchor =
@@ -216,6 +237,7 @@ function MountedPointMenu({ at, onClose, children, label, bottom, mounted, setMo
           className={modalLayer}
         >
           <BaseMenu.Popup ref={surface} aria-label={label} className={cn(overlaySurface, "min-w-48 p-1", bounded)}>
+            <TakeKeyboard popup={popup} />
             {children}
           </BaseMenu.Popup>
         </BaseMenu.Positioner>

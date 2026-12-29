@@ -19,6 +19,8 @@ import type { RunStarted } from "./run-tokens.ts";
 const FINAL: ReadonlySet<string> = new Set(["exited", "killed"]);
 /** How long an owner may be gone before its record goes: one that exited as the terminal ended still resumes. */
 export const OWNER_EXIT_GRACE_MS = 2_000;
+/** A line that closes this soon after it answered for a client had a core that was ending: the watch looks again. */
+const LAST_ANSWER_MS = 2_000;
 
 export interface ResumeWatchOptions {
   readonly core: HcTarget;
@@ -154,6 +156,13 @@ export function resumeWatch(options: ResumeWatchOptions): ResumeWatch {
       if (child === next) childOpen = false;
       closed.resolve();
     });
+    // Once every listener has heard of the close, so the connection counts as closed.
+    void closed.promise.then(() => {
+      if (child !== next || performance.now() - answeredAt >= LAST_ANSWER_MS) return undefined;
+      // One answer is good for one new line: a core that comes up and falls again is not dialed over and over.
+      answeredAt = Number.NEGATIVE_INFINITY;
+      return reopen();
+    });
     child = next;
     childOpen = true;
     exited = closed.promise;
@@ -177,10 +186,13 @@ export function resumeWatch(options: ResumeWatchOptions): ResumeWatch {
 
   /** A check that the open watch still reaches its core, while one is under way. */
   let checking: Promise<void> | undefined;
+  /** When the open watch last answered such a check. */
+  let answeredAt = Number.NEGATIVE_INFINITY;
 
   /**
    * A client that connects just after the core went away can come before this watch has seen its own connection close:
    * an open watch must answer one round trip to count, else it is closed and opened again, which resumes what was lost.
+   * A core answers until its very end, so one whose line closes soon after its answer is looked for again too (#2996).
    */
   const ensure = (): Promise<void> => {
     if (stopped) return Promise.resolve();
@@ -189,7 +201,7 @@ export function resumeWatch(options: ResumeWatchOptions): ResumeWatch {
     checking ??= current
       .call("server.status")
       .then(
-        () => undefined,
+        () => void (answeredAt = performance.now()),
         () => {
           current.close();
           return reopen();

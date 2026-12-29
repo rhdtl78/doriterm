@@ -10,6 +10,7 @@ import {
   parseSoloJoins,
   SOLO_JOINS_DOC,
 } from "@doriface/protocol";
+import type { Schedule } from "../roster/feed.ts";
 import { isOwnJoin } from "./own-join.ts";
 
 export type Verdict = "approve" | "deny";
@@ -23,7 +24,7 @@ export type HostOutcome =
   | { readonly kind: "sent" }
   | { readonly kind: "taken" }
   | { readonly kind: "gone" }
-  | { readonly kind: "refused"; readonly reason: string };
+  | { readonly kind: "refused"; readonly reason: string; readonly triesLeft?: number };
 
 export interface Answered {
   readonly nonce: string;
@@ -69,7 +70,9 @@ export interface MeshCalls {
 
 function outcomeIn(value: { readonly [key: string]: JsonValue }): HostOutcome {
   const error = value["error"];
-  if (typeof error === "string") return { kind: "refused", reason: error };
+  const triesLeft = value["triesLeft"];
+  if (typeof error === "string")
+    return { kind: "refused", reason: error, ...(typeof triesLeft === "number" ? { triesLeft } : {}) };
   const decided = value["decided"];
   if (decided === true) return { kind: "taken" };
   if (decided === false) return { kind: "gone" };
@@ -90,15 +93,47 @@ const failedRead = (error: unknown): MeshRead => ({
   message: error instanceof Error ? error.message : String(error),
 });
 
+/** Whether this answer ended a waiting device's request for good: it was denied, or its last try was wrong. */
+const ended = ({ verdict, outcome }: Answered): boolean =>
+  (verdict === "deny" && outcome.kind === "taken") || (outcome.kind === "refused" && outcome.triesLeft === 0);
+
+/**
+ * An answer the host took holds until the request leaves its document: for a machine or a browser that is once the other
+ * side has confirmed as well, and by then the document may name the answer to another request.
+ */
+const takenBefore = (
+  asked: readonly JoinRequest[],
+  nonce: string,
+  machine: MachineView | null,
+): Answered | undefined => {
+  const answered = asked.find(({ join, machine: on }) => join.nonce === nonce && on?.name === machine?.name)?.answered;
+  return answered?.outcome.kind === "taken" ? answered : undefined;
+};
+
+/**
+ * `asked` are the requests this app answered by their digits: the host drops an ended request from its document at once, and the person
+ * who ended it still has to read that it is over.
+ */
 const requestsIn = (
   pending: readonly MeshPendingJoin[],
   machine: MachineView | null,
   answer: JsonValue,
+  asked: readonly JoinRequest[],
 ): JoinRequest[] => {
   const answered = answeredIn(answer);
-  return pending
+  const held = pending
     .filter((join) => !isOwnJoin(join))
-    .map((join) => ({ join, machine, answered: answered?.nonce === join.nonce ? answered : undefined }));
+    .map((join) => ({
+      join,
+      machine,
+      answered: answered?.nonce === join.nonce ? answered : takenBefore(asked, join.nonce, machine),
+    }));
+  if (answered === undefined || !ended(answered)) return held;
+  const over = asked.find(
+    ({ join, machine: on }) =>
+      join.nonce === answered.nonce && on?.name === machine?.name && !pending.some((each) => each.nonce === join.nonce),
+  );
+  return over === undefined ? held : [...held, { ...over, answered }];
 };
 
 /** How long another machine's mesh documents may take before the read goes on without them (and names it unread). */
@@ -124,27 +159,28 @@ export const boundBy =
 const sameMesh = (ours: MeshStatus, theirs: MeshStatus): boolean =>
   theirs.meshId === ours.meshId && ours.members.some((member) => member.hostId === theirs.self);
 
-/** The joins of this mesh waiting on one other machine; undefined when its documents cannot be read in time. */
-async function machineRequests(
-  calls: MeshCalls,
+/** Another machine's status and approval documents. */
+type RemoteDocs = readonly [{ readonly value: JsonValue }, { readonly value: JsonValue }];
+/** Undefined when they cannot be read in time. */
+interface Remote {
+  /** A machine's documents, undefined when they cannot be read in time. */
+  readonly of: (machine: MachineView) => Promise<RemoteDocs | undefined>;
+  /** Forgets every machine but these: one that left the list or lost its line is read again when it is back. */
+  readonly keep: (connected: readonly MachineView[]) => void;
+}
+
+/** The joins of this mesh waiting on one other machine; undefined when its documents cannot be read or parsed. */
+function machineRequests(
+  docs: RemoteDocs,
   machine: MachineView,
   ours: MeshStatus,
-  bound: ReadBound,
-): Promise<JoinRequest[] | undefined> {
-  let read: readonly [{ readonly value: JsonValue }, { readonly value: JsonValue }] | undefined;
-  try {
-    read = await bound(
-      Promise.all([calls.doc(MESH_STATUS_DOC, machine.name), calls.doc(MESH_APPROVAL_DOC, machine.name)]),
-    );
-  } catch {
-    return undefined;
-  }
-  if (read === undefined) return undefined;
-  const [doc, answer] = read;
+  asked: readonly JoinRequest[],
+): JoinRequest[] | undefined {
+  const [doc, answer] = docs;
   if (doc.value === null) return [];
   const theirs = parseMeshStatus(doc.value);
   if (theirs === undefined) return undefined;
-  return sameMesh(ours, theirs) ? requestsIn(theirs.pending, machine, answer.value) : [];
+  return sameMesh(ours, theirs) ? requestsIn(theirs.pending, machine, answer.value, asked) : [];
 }
 
 /** The name a join's holder goes by: the machine as machine.list names it, or this host by its mesh name. */
@@ -153,7 +189,7 @@ export function holderOf(request: JoinRequest, status: MeshStatus): string {
   return status.members.find((member) => member.hostId === status.self)?.name ?? status.self;
 }
 
-async function readMesh(calls: MeshCalls, bound: ReadBound): Promise<MeshRead> {
+async function readMesh(calls: MeshCalls, remote: Remote, asked: readonly JoinRequest[]): Promise<MeshRead> {
   const [doc, machines, answer, solo] = await Promise.all([
     calls.doc(MESH_STATUS_DOC),
     calls.machines(),
@@ -162,13 +198,19 @@ async function readMesh(calls: MeshCalls, bound: ReadBound): Promise<MeshRead> {
   ]);
   if (doc.value === null) {
     const joins = parseSoloJoins(solo.value);
-    return { phase: "none", requests: joins === undefined ? [] : requestsIn(joins.pending, null, answer.value) };
+    return { phase: "none", requests: requestsIn(joins?.pending ?? [], null, answer.value, asked) };
   }
   const status = parseMeshStatus(doc.value);
   if (status === undefined) return { phase: "unreadable" };
   const connected = machines.filter((machine) => machine.state === "connected");
-  const elsewhere = await Promise.all(connected.map((machine) => machineRequests(calls, machine, status, bound)));
-  const requests = requestsIn(status.pending, null, answer.value);
+  remote.keep(connected);
+  const elsewhere = await Promise.all(
+    connected.map(async (machine) => {
+      const docs = await remote.of(machine);
+      return docs === undefined ? undefined : machineRequests(docs, machine, status, asked);
+    }),
+  );
+  const requests = requestsIn(status.pending, null, answer.value, asked);
   const held = new Set(requests.map((request) => request.join.nonce));
   for (const found of elsewhere) {
     for (const request of found ?? []) {
@@ -182,41 +224,117 @@ async function readMesh(calls: MeshCalls, bound: ReadBound): Promise<MeshRead> {
 }
 
 /**
+ * After a change started a read, further changes wait this long and are read together: a document rewritten many times a
+ * second costs one read per window (#5583).
+ */
+export const CHANGE_BATCH_MS = 1_000;
+
+const onTimer: Schedule = (run, ms) => {
+  const timer = setTimeout(run, ms);
+  return () => clearTimeout(timer);
+};
+
+/**
  * Reads the `doriface-mesh` document with machine.list and the approval document beside it, and answers joins. The
  * core answers calls concurrently, so reads can land out of order: a read is shown only if no read started after it
  * has been shown. When `refresh` settles, its own read or a newer one is on screen.
+ *
+ * Another machine's documents are kept once read: a change reads again only the machine it names (`changed`), and
+ * `refresh` reads every machine again.
  */
 export class MeshReader {
   readonly #calls: MeshCalls;
   readonly #bound: ReadBound;
   #onRead: ((read: MeshRead) => void) | undefined;
+  #asked: readonly JoinRequest[] = [];
   #started = 0;
   #shown = 0;
+  readonly #schedule: Schedule;
+  /** Each machine's documents as last asked for, by its name; a read still in flight is shared. */
+  readonly #remote = new Map<string, Promise<RemoteDocs | undefined>>();
+  #window: (() => void) | undefined;
+  #changedSince = false;
 
-  constructor(calls: MeshCalls, bound: ReadBound = boundBy(REMOTE_READ_MS)) {
+  constructor(calls: MeshCalls, bound: ReadBound = boundBy(REMOTE_READ_MS), schedule: Schedule = onTimer) {
     this.#calls = calls;
     this.#bound = bound;
+    this.#schedule = schedule;
   }
 
   /** Shows each read to `onRead` until the returned stop is called. */
   subscribe(onRead: (read: MeshRead) => void): () => void {
     this.#onRead = onRead;
     return () => {
-      if (this.#onRead === onRead) this.#onRead = undefined;
+      if (this.#onRead !== onRead) return;
+      this.#onRead = undefined;
+      this.#window?.();
+      this.#window = undefined;
     };
   }
 
-  async refresh(): Promise<void> {
+  /** Reads everything again. */
+  refresh(): Promise<void> {
+    this.#remote.clear();
+    return this.#read();
+  }
+
+  /** A mesh document changed, here (null) or on the machine of that name. */
+  changed(machine: string | null): void {
+    if (machine !== null) this.#remote.delete(machine);
+    if (this.#window === undefined) this.#readChanged();
+    else this.#changedSince = true;
+  }
+
+  #readChanged(): void {
+    this.#changedSince = false;
+    this.#window = this.#schedule(() => {
+      this.#window = undefined;
+      if (this.#changedSince) this.#readChanged();
+    }, CHANGE_BATCH_MS);
+    void this.#read();
+  }
+
+  #docsOf(machine: MachineView): Promise<RemoteDocs | undefined> {
+    const { name } = machine;
+    const kept = this.#remote.get(name);
+    if (kept !== undefined) return kept;
+    const asked: Promise<RemoteDocs | undefined> = this.#bound(
+      Promise.all([this.#calls.doc(MESH_STATUS_DOC, name), this.#calls.doc(MESH_APPROVAL_DOC, name)]),
+    )
+      .catch(() => undefined)
+      .then((docs) => {
+        // A machine that did not answer is asked again by the next read.
+        if (docs === undefined && this.#remote.get(name) === asked) this.#remote.delete(name);
+        return docs;
+      });
+    this.#remote.set(name, asked);
+    return asked;
+  }
+
+  async #read(): Promise<void> {
     const read = ++this.#started;
-    const next = await readMesh(this.#calls, this.#bound).catch(failedRead);
+    const remote: Remote = {
+      of: (machine) => this.#docsOf(machine),
+      keep: (connected) => {
+        const names = new Set(connected.map(({ name }) => name));
+        for (const name of this.#remote.keys()) if (!names.has(name)) this.#remote.delete(name);
+      },
+    };
+    const next = await readMesh(this.#calls, remote, this.#asked).catch(failedRead);
     if (read <= this.#shown) return;
     this.#shown = read;
+    if (next.phase === "ready" || next.phase === "none")
+      this.#asked = this.#asked.map(
+        (asked) => next.requests.find(({ join }) => join.nonce === asked.join.nonce) ?? asked,
+      );
     this.#onRead?.(next);
   }
 
   /** Answers a join on the machine that holds it, through that machine's approval document. */
-  async answer(request: JoinRequest, verdict: Verdict): Promise<void> {
-    const { nonce, code } = request.join;
+  async answer(request: JoinRequest, verdict: Verdict, digits?: string): Promise<void> {
+    const { nonce, kind, code = digits } = request.join;
+    if (kind === "device" || request.join.code === undefined)
+      this.#asked = [...this.#asked.filter(({ join }) => join.nonce !== nonce), request];
     if (verdict === "approve" && (code === undefined || !/^\d{3} \d{3}$/.test(code))) {
       throw new Error("Update this client to approve with the join code.");
     }

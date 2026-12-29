@@ -1,5 +1,6 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { type PendingJoin, PendingJoins } from "./pending-joins.ts";
+import { passOf } from "../testing/passes.ts";
 
 const join = (nonce: string): PendingJoin => ({
   nonce,
@@ -38,7 +39,7 @@ test("missing and wrong approval codes cannot approve, while denial needs none",
 
 test("auto never approves a client and no pending join can lack its code", async () => {
   const pending = new PendingJoins();
-  pending.setAuto(Date.now() + 60_000);
+  pending.setAuto(passOf("script-machine"), Date.now() + 60_000);
   const asked = pending.ask({ ...join("client"), kind: "client" });
   pending.confirm("client");
   expect(pending.list()).toHaveLength(1);
@@ -47,15 +48,16 @@ test("auto never approves a client and no pending join can lack its code", async
   expect(await asked).toBe("denied");
 });
 
-test("an --auto window approves a machine's join and never an agent's (#2993)", async () => {
+test("whoever waits here waits for an answer, on an --auto offer too: a machine's join and an agent's (#2993)", async () => {
   const pending = new PendingJoins();
-  pending.setAuto(Date.now() + 60_000);
+  pending.setAuto(passOf("script-machine"), Date.now() + 60_000);
   const machine = pending.ask(join("machine"));
   const agent = pending.ask({ ...join("agent"), kind: "agent", joinerConfirmed: true });
   pending.confirm("machine");
   pending.confirm("agent");
+  expect(pending.list().map((waiting) => waiting.nonce)).toEqual(["machine", "agent"]);
+  pending.decide("machine", true, "123 456");
   expect(await machine).toBe("approved");
-  expect(pending.list().map((waiting) => waiting.nonce)).toEqual(["agent"]);
   pending.decide("agent", false);
   expect(await agent).toBe("denied");
 });

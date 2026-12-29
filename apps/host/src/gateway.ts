@@ -22,12 +22,13 @@ import { firstLineRefusal, gateHello } from "./e2ee/first-line.ts";
 import { type E2eeWire, plaintextLink, WsByteLink } from "./e2ee/links.ts";
 import { helloAlone, helloOnly } from "./e2ee/pairing-session.ts";
 import { PeekedWire } from "./e2ee/peeked-wire.ts";
+import { comparedHello } from "./e2ee/prepared-hello.ts";
 import { ResumableSessions } from "./e2ee/resumes.ts";
 import { classOfSession } from "./e2ee/session-class.ts";
-import { withoutFirstLine } from "./e2ee/speculative-hello.ts";
 import { withoutLateInput } from "./late-input/late-input.ts";
 import type { Link } from "./link.ts";
 import type { AuthorizeIndex } from "./mesh/authorize-index.ts";
+import { memberLink } from "./member-link.ts";
 import { mountOwnerRoutes } from "./owner-routes.ts";
 import { LOOPBACK_OWNER } from "./push/subscriptions.ts";
 import { hostGate, originAllowed } from "./request-guard.ts";
@@ -124,7 +125,12 @@ export function createGateway(options: GatewayOptions): Gateway {
     if (pipe === undefined) return closeClient(1001, "host shutting down");
     const exited = pipe.exited.finally(() => children.delete(exited));
     children.add(exited);
-    const core = attachAfterRun(pipe, options.runTokens?.(), options.home);
+    const whole = attachAfterRun(pipe, options.runTokens?.(), options.home);
+    // Under the audit log, which keeps the refused call and its answer.
+    const core =
+      options.memberRules === undefined || audited?.caller.kind !== "member"
+        ? whole
+        : memberLink(whole, options.memberRules, log);
     const sink = options.audit;
     void bridge(
       link,
@@ -174,8 +180,8 @@ export function createGateway(options: GatewayOptions): Gateway {
       return;
     }
     // While the round runs, no hello is answered early: whose session it is, and whether it waits, is known only after.
-    const speculative = e2ee.meshRound?.running === true ? undefined : options.speculative;
-    const secure = await acceptE2ee(wire, { ...e2ee, speculative }, transport);
+    const preparedHello = e2ee.meshRound?.running === true ? undefined : options.preparedHello;
+    const secure = await acceptE2ee(wire, { ...e2ee, preparedHello }, transport);
     if (secure === undefined) return;
     raw.peerKnown?.(secure);
     await roundOver(secure);
@@ -220,9 +226,14 @@ export function createGateway(options: GatewayOptions): Gateway {
     // An hc session outlives its socket: a client whose link drops comes back to it instead of attaching anew.
     resumes.register(secure);
     const link = gated.gate(plaintextLink(secure, wire));
-    const answered = options.speculative?.settle(secure) === "answered";
-    const hc = e2ee.sessions.guardHc(secure, answered ? withoutFirstLine(link) : link);
     const close = (code: number, reason: string): void => secure.close(code, reason);
+    const answered = options.preparedHello?.taken(secure);
+    const compared = (line: Uint8Array): Link =>
+      comparedHello(link, line, (code, reason) => {
+        if (code === CloseCode.StaleHello) options.preparedHello?.wrong(line);
+        close(code, reason);
+      });
+    const hc = e2ee.sessions.guardHc(secure, answered === undefined ? link : compared(answered));
     const maxOutputBytes = secure.recordBatching ? MAX_BATCH_PLAINTEXT : undefined;
     if (room === undefined || room.allowed) return pipeTo(hc, close, maxOutputBytes, audited);
     log(`plan: a pairing session ends after its hello: ${room.message}`);

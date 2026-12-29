@@ -1,7 +1,7 @@
-import { DoritermError, hasCode, REPORT_HC } from "./errors.ts";
+import { DoritermError, REPORT_HC } from "./errors.ts";
 import { hcSocketPath, processWhere, type HcOptions, type HcWhere } from "./hc-socket.ts";
 import { isRaw, rawOf, type Raw } from "./json.ts";
-import { openLines, reasonOf, wireLine, type Line } from "./lines.ts";
+import { isSocketError, openLines, reasonOf, wireLine, type Line } from "./lines.ts";
 import { hcAddress, hcUnreachable, replyError } from "./rpc.ts";
 import { realSchedule, type Schedule } from "./schedule.ts";
 import type { Labels } from "./terminals.ts";
@@ -199,7 +199,7 @@ export const hcEvents = (
         },
         (error: unknown) => {
           if (own !== generation) return;
-          if (hasCode(error, "socket_unreachable")) fail(hcUnreachable(error));
+          if (isSocketError(error)) fail(hcUnreachable(error));
           else
             fail(
               error instanceof Error

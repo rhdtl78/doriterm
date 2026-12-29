@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { toBase64 } from "typevault/core";
 import { EMPTY_VAULT, mergeVaults, parseVaultDoc, type VaultDoc } from "./doc.ts";
-import { maintain, readEntry, resolveVault, writeEntry } from "./vault.ts";
+import { maintain, readEntry, resolveVault, settle, writeEntry } from "./vault.ts";
 import { signRecord, wrapDigest } from "./records.ts";
 import { contextOf, MESH, NOW, testDevice } from "./testing.ts";
 
@@ -28,6 +28,32 @@ describe("a two-device mesh", () => {
     doc = await writeEntry(doc, contextOf(laptop, [laptop]), SONIOX, fields("sk-plaintext-marker"));
     expect(JSON.stringify(doc)).not.toContain("sk-plaintext-marker");
     expect(JSON.stringify(doc)).not.toContain(SONIOX);
+  });
+});
+
+describe("settling starts no generation", () => {
+  test("in a mesh without a vault", async () => {
+    const laptop = await testDevice();
+    expect((await settle(EMPTY_VAULT, contextOf(laptop, [laptop]))).tiers).toEqual({});
+  });
+
+  test("when no device can open the one in use", async () => {
+    const [laptop, phone] = [await testDevice(), await testDevice()];
+    const members = [laptop, phone];
+    const doc = { ...(await maintain(EMPTY_VAULT, contextOf(laptop, members))), wraps: {} };
+    expect((await settle(doc, contextOf(phone, members))).tiers).toEqual(doc.tiers);
+  });
+
+  test("when a removed device holds a key to the one in use", async () => {
+    const [laptop, phone] = [await testDevice(), await testDevice()];
+    const members = [laptop, phone];
+    let doc = await maintain(EMPTY_VAULT, contextOf(laptop, members));
+    doc = await maintain(doc, contextOf(phone, members));
+    const ctx = contextOf(laptop, members);
+    doc = await maintain(doc, ctx);
+    const without = { ...ctx, members: new Set([laptop.signPub]), removed: new Set([phone.signPub]) };
+    expect((await settle(doc, without)).tiers).toEqual(doc.tiers);
+    expect(Object.keys((await maintain(doc, without)).tiers)).not.toEqual(Object.keys(doc.tiers));
   });
 });
 
@@ -174,8 +200,8 @@ describe("copies on two machines", () => {
     expect(JSON.stringify(rotated)).not.toContain(SONIOX);
     const after = await readEntry(mergeVaults(onB, rotated, MESH), contextOf(phone, members), SONIOX);
     if (after.kind !== "open" || onLaptop.kind !== "open") throw new Error("entry should open");
-    expect([after.id, after.rev, after.payload.fields["$default"]]).toEqual([
-      onLaptop.id,
+    expect([after.id === onLaptop.id, after.rev, after.payload.fields["$default"]]).toEqual([
+      false,
       2,
       { type: "secret", value: "sk-3" },
     ]);

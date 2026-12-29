@@ -13,5 +13,5 @@ export { type EntryDraft, type Keyholder, localKeyholder, type TierHandle } from
 export { type KeyholderRequest, remoteKeyholder, serveKeyholder } from "./keyholder-rpc.ts";
 export { type DeviceBody, readDevice, type SignedRecord } from "./records.ts";
 export { openersOf, type ResolvedTier, type ResolvedVault } from "./resolve.ts";
-export { type EntryRead, maintain, readEntry, resolveVault, writeEntry } from "./vault.ts";
+export { type EntryRead, maintain, readEntry, resolveVault, settle, writeEntry } from "./vault.ts";
 export { recipientFingerprint, recipientPins, type RecipientPins, type RecipientPinsSnapshot } from "./pins.ts";

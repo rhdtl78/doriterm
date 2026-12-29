@@ -1,4 +1,5 @@
 import {
+  agentPairingCode,
   base64urlEncode,
   CloseCode,
   generateX25519,
@@ -69,6 +70,7 @@ test.each(["the host the app runs", "a host running as a service"])(
   "an assistant paired from the app reads terminals over MCP and does nothing else: %s",
   async (route) => {
     const owner = createHostOwner({
+      command: { file: "never-started", args: [] },
       runningEndpoint: () => (route === "the host the app runs" ? { url: host.url, token } : undefined),
       stateDir: () => stateDir,
       startWithoutOffer: () => Promise.reject(new Error("a host is running already")),
@@ -76,13 +78,20 @@ test.each(["the host the app runs", "a host running as a service"])(
     const answer = await owner.pairOffer("open-agent");
     if (answer.state !== "pending") throw new Error(`no offer: ${JSON.stringify(answer)}`);
     expect(answer.offer.mcp).toEqual(["read"]);
+    // The page says from this how far the host's "read" reaches.
+    expect(answer.offer.mcpScopes).toContain("machines");
 
     const key = generateX25519();
     const { linkSecret } = parsePairingLink(answer.offer.link);
     const pairing = await dial({ pairing: { mode: "link", linkSecret, name: "assistant" } }, key);
     pairing.link.send(HELLO);
     const waiting = Object(await requestControl(stateDir, { op: "mesh-pending" }));
-    await requestControl(stateDir, { op: "mesh-approve", nonce: waiting.nonce, approve: true, code: waiting.code });
+    await requestControl(stateDir, {
+      op: "mesh-approve",
+      nonce: waiting.nonce,
+      approve: true,
+      code: agentPairingCode(pairing.link.handshakeHash),
+    });
     expect(JSON.parse(new TextDecoder().decode(await pairing.reader.line()))).toHaveProperty("result");
     expect(pairing.link.kind).not.toBe(SessionKind.Session);
     expect(await pairing.closed).toBe(1000);

@@ -20,7 +20,8 @@
  * stays red, and so does a manual run started on another branch.
  *
  * Env: EVENT (push or workflow_dispatch), REF, HEAD_SHA, PRODUCTION, PAST_STAGING and SMOKE_FAIL (the
- * manual inputs), GITHUB_OUTPUT and GITHUB_STEP_SUMMARY.
+ * manual inputs), COMPARED (under the production lock: how the input comparison ended), GITHUB_OUTPUT and
+ * GITHUB_STEP_SUMMARY.
  */
 import { appendFileSync } from "node:fs";
 
@@ -34,6 +35,30 @@ export const WEB_INPUTS = [
   ".github/scripts/deploy-web-gate.ts",
   ".github/workflows/deploy-web.yml",
 ] as const;
+
+/**
+ * Where input that is on its way can be lost: the line, the session that is carried on, the terminal's input and paste, and
+ * the comparison itself (#5251). A commit that changes one of these since the one production serves goes there only after
+ * input-comparison.yml passed on it.
+ */
+export const INPUT_FILES = [
+  "apps/web/src/connection",
+  "apps/web/src/terminal",
+  "packages/client",
+  "packages/crypto",
+  "packages/relay-client",
+  "packages/protocol/src/frame.ts",
+  "packages/protocol/src/input-mark.ts",
+  "apps/web/e2e/input-accepted.ts",
+  "apps/web/e2e/input-comparison.e2e.ts",
+  "apps/web/e2e/input-verdict.ts",
+  "apps/web/e2e/relay-line.ts",
+  "apps/web/e2e/relay-route.ts",
+  "apps/web/e2e/relay-terminal.ts",
+  ".github/workflows/input-comparison.yml",
+] as const;
+/** Tests of those files change nothing a person's input meets. */
+export const NOT_INPUT = ["**/*.test.ts", "**/*.test.tsx"] as const;
 
 const PRODUCTION_ORIGIN = "https://app.doriterm.com";
 
@@ -55,6 +80,10 @@ export interface Facts {
   readonly liveIsAncestor: boolean;
   /** A web input differs between live and head. */
   readonly webChanged: boolean;
+  /** One of INPUT_FILES differs between live and head. */
+  readonly inputChanged: boolean;
+  /** Under the production lock: how input-comparison.yml ended on head. Undefined before it has run. */
+  readonly compared?: string | undefined;
 }
 
 /**
@@ -66,9 +95,15 @@ export type Decision =
   | { readonly kind: "skip"; readonly reason: string }
   | { readonly kind: "refuse"; readonly reason: string };
 
-/** Whether head may replace what production serves: forward only, and only with a web change. */
+const NOT_COMPARED =
+  "input over a failing line changed since what production serves, and the comparison with the published release did not pass on this commit";
+const notCompared = ({ inputChanged, compared }: Facts): boolean =>
+  inputChanged && compared !== undefined && compared !== "success";
+
+/** Whether head may replace what production serves: forward only, only with a web change, and with its input compared. */
 function forward(facts: Facts): Decision {
   const { head, live } = facts;
+  if (live === null && notCompared(facts)) return { kind: "skip", reason: NOT_COMPARED };
   if (live === null)
     return { kind: "deploy", staging: false, production: true, reason: `production names no commit; ${head} is next` };
   if (live === head) return { kind: "skip", reason: `production already serves ${head}` };
@@ -78,6 +113,7 @@ function forward(facts: Facts): Decision {
       reason: `production serves ${live}, which ${head} does not descend from: production never moves backwards`,
     };
   if (!facts.webChanged) return { kind: "skip", reason: `no web input changed between ${live} and ${head}` };
+  if (notCompared(facts)) return { kind: "skip", reason: NOT_COMPARED };
   return {
     kind: "deploy",
     staging: false,
@@ -206,6 +242,14 @@ async function webChanged(from: string, to: string): Promise<boolean> {
   return (await Bun.$`git diff --name-only ${from} ${to} -- ${WEB_INPUTS}`.text()).trim() !== "";
 }
 
+export async function inputDiffers(from: string, to: string, repo = "."): Promise<boolean> {
+  const tests = NOT_INPUT.map((pattern) => `:(exclude,glob)${pattern}`);
+  const changed = await Bun.$`git diff --no-renames --name-only ${from} ${to} -- ${INPUT_FILES} ${tests}`
+    .cwd(repo)
+    .text();
+  return changed.trim() !== "";
+}
+
 export const env = (name: string): string => process.env[name] ?? "";
 export const output = (values: Record<string, string | boolean>): void =>
   appendFileSync(
@@ -239,6 +283,8 @@ async function gate(): Promise<void> {
   const candidate = event === "push" || env("PRODUCTION") === "true";
   const live = candidate ? await liveCommit(realIo, PRODUCTION_ORIGIN) : null;
   const known = live !== null && live !== head;
+  // Unreadable or unnamed: nothing says that the input is the same, so it is compared.
+  const input = live === head ? false : known ? await inputDiffers(live, head) : true;
   const decision = decide({
     event,
     ref: env("REF"),
@@ -249,10 +295,12 @@ async function gate(): Promise<void> {
     live,
     liveIsAncestor: known ? await isAncestor(live, head) : true,
     webChanged: known ? await webChanged(live, head) : true,
+    inputChanged: input,
+    compared: process.env["COMPARED"],
   });
   const toStaging = decision.kind === "deploy" && decision.staging;
   const toProduction = decision.kind === "deploy" && decision.production;
-  output({ staging: toStaging, production: toProduction, sha: head, live: live ?? "" });
+  output({ staging: toStaging, production: toProduction, input: toProduction && input, sha: head, live: live ?? "" });
   const targets = [
     toStaging ? "staging" : "",
     toProduction ? (toStaging ? "then production once CI passes" : "PRODUCTION PAST STAGING once CI passes") : "",

@@ -7,13 +7,15 @@ import type { Rpc } from "./rpc.ts";
 import { parseTerminal, type Labels, type Terminal } from "./terminals.ts";
 
 /**
- * Who must hold the terminal. hc knows no agent session id; the program's `pid`, read from the
- * launch (`term.get().pid`), is what tells a relaunched or replaced occupant from the one recorded.
+ * Who must hold the terminal. The program's `pid`, read from the launch (`term.get().pid`), tells a
+ * relaunched or replaced occupant from the one recorded. It stays the same when the agent switches
+ * conversation: `conversation` is the id term.conversation() gave.
  */
 export type Occupant = {
   readonly name?: string;
   readonly labels?: Labels;
   readonly pid?: number;
+  readonly conversation?: string;
 };
 
 /**
@@ -36,8 +38,17 @@ export const sentLabel = (key: string): string => {
 };
 
 export const checkExpected = (expected: Occupant | undefined): void => {
-  if (expected !== undefined)
-    checkOptions(fail, "send expect", expected, ["name", "labels", "pid"]);
+  if (expected === undefined) return;
+  checkOptions(fail, "send expect", expected, ["name", "labels", "pid", "conversation"]);
+  // The `id` of an unknown conversation is undefined: taken as no check, it would pass silently.
+  const { conversation } = expected;
+  if ("conversation" in expected && (typeof conversation !== "string" || conversation === "")) {
+    throw new DoritermError(
+      "usage",
+      "expect.conversation is not a conversation id",
+      "pass the id of a term.conversation() whose state is known; leave the field out to send without this check",
+    );
+  }
 };
 
 const shown = (value: string | number | undefined): string =>
@@ -97,8 +108,21 @@ export const claimKey = async (
   return undefined;
 };
 
-/** hc's refusals of a send, all made before it types. Any other failure may have typed the text. */
+const TYPED_NOTHING = [
+  // hc's refusals of a send, all made before it types
+  "blocked",
+  "status_mismatch",
+  "finished",
+  "invalid_params",
+  "still_starting",
+  // the look before typing refused it, or could not be made
+  "person_only",
+  "screen_unread",
+  // the send never reached the core (a restart began after the claim)
+  "hc_unreachable",
+  "hc_denied",
+];
+
+/** Whether a failed send typed nothing for certain. Any other failure may have typed the text. */
 export const typedNothing = (error: unknown): boolean =>
-  ["blocked", "status_mismatch", "finished", "invalid_params", "still_starting"].some((code) =>
-    hasCode(error, code),
-  );
+  TYPED_NOTHING.some((code) => hasCode(error, code));

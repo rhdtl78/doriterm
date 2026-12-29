@@ -1,29 +1,33 @@
-import { type Envelope, verifyEnvelope } from "typevault/core";
+import type { Envelope } from "typevault/core";
+import { type Generation, notCarried, signedUnder } from "./carried.ts";
 import type { VaultDoc } from "./doc.ts";
-import { stateFor } from "./keyholder.ts";
-import {
-  readDevice,
-  readTier,
-  readWrap,
-  recordId,
-  type SignedRecord,
-  type SignedWrap,
-  type TierBody,
-} from "./records.ts";
+import { readDevice, readTier, readWrap, recordId, type SignedRecord, type SignedWrap } from "./records.ts";
 
-/** Per signer, its newest generation only (ties: the lower record id): one signer cannot grow the tier set. */
-type KeptTier = TierBody & { readonly id: string; readonly record: SignedRecord };
+type KeptTier = Generation & { readonly record: SignedRecord };
 
-function newestPerSigner(tiers: VaultDoc["tiers"], mesh: string): Map<string, KeptTier> {
-  const best = new Map<string, KeptTier>();
-  for (const [id, record] of Object.entries(tiers)) {
+/** The most generations of one signer a merge keeps, so that one signer cannot grow the tier set. */
+export const MOST_PER_SIGNER = 3;
+
+/** Per signer, its newest generation (ties: the lower record id), and the next ones it has not carried on whole. */
+function keptPerSigner(doc: VaultDoc, mesh: string): ReadonlyMap<string, KeptTier> {
+  const bySigner = new Map<string, KeptTier[]>();
+  for (const [id, record] of Object.entries(doc.tiers)) {
     const body = readTier(record, mesh);
     if (body === undefined || recordId(record) !== id) continue;
-    const held = best.get(body.by);
-    if (held === undefined || body.gen > held.gen || (body.gen === held.gen && id < held.id))
-      best.set(body.by, { ...body, id, record });
+    const tier: KeptTier = { ...body, id, record };
+    const tiers = bySigner.get(body.by);
+    if (tiers === undefined) bySigner.set(body.by, [tier]);
+    else tiers.push(tier);
   }
-  return new Map([...best.values()].map((tier) => [tier.id, tier]));
+  const kept = new Map<string, KeptTier>();
+  for (const tiers of bySigner.values()) {
+    const [newest, ...others] = tiers.toSorted((a, b) => b.gen - a.gen || (a.id < b.id ? -1 : 1));
+    if (newest === undefined) continue;
+    kept.set(newest.id, newest);
+    const open = others.filter((tier) => notCarried(doc, tier, newest).length > 0);
+    for (const tier of open.slice(0, MOST_PER_SIGNER - 1)) kept.set(tier.id, tier);
+  }
+  return kept;
 }
 
 const keepWhere = <T>(record: Readonly<Record<string, T>>, keep: (key: string, item: T) => boolean) =>
@@ -39,7 +43,7 @@ const nonEmpty = <T>(record: Readonly<Record<string, Readonly<Record<string, T>>
  * reader's view and may lag, so it never decides what is deleted here.
  */
 export function cleanVault(doc: VaultDoc, mesh: string): VaultDoc {
-  const tiers = newestPerSigner(doc.tiers, mesh);
+  const tiers = keptPerSigner(doc, mesh);
   const wraps = Object.fromEntries(
     Object.entries(doc.wraps)
       .filter(([tier]) => tiers.has(tier))
@@ -58,9 +62,7 @@ export function cleanVault(doc: VaultDoc, mesh: string): VaultDoc {
       id,
       keepWhere<Envelope>(byTier, (tierId, envelope) => {
         const tier = tiers.get(tierId);
-        if (tier === undefined || envelope.id !== id || envelope.gen !== tier.gen) return false;
-        const state = stateFor(tier.gen, { recipient: tier.recipient, signPublic: tier.signPublic });
-        return verifyEnvelope(envelope, state, { ignoreClock: true }) === undefined;
+        return tier !== undefined && signedUnder(tier, id, envelope);
       }),
     ]),
   );
