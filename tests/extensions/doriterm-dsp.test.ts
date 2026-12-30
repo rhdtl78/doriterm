@@ -3,6 +3,8 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DspNode } from "../../apps/web/src/dsp/document.ts";
+import { SUPPORTED_KINDS } from "../../apps/web/src/dsp/kinds.tsx";
+import { DspSession } from "../../apps/web/src/dsp/session.ts";
 import {
   cleanupHarnesses,
   cleanups,
@@ -709,6 +711,9 @@ async function openLink(): Promise<Link> {
     setModel: async () => true,
     setThinkingLevel: () => undefined,
     getCommands: () => [],
+    registerCommand: () => undefined,
+    getSessionName: () => undefined,
+    sendUserMessage: async () => undefined,
   });
   const ctx = {
     mode: "tui",
