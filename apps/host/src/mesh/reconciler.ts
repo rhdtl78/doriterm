@@ -32,9 +32,10 @@ export interface ReconcilerOptions {
   readonly log: (line: string) => void;
   /**
    * Takes both relay upgrades of a `machine.add` ahead (the running host's LineGrants.reserveAdd), so an add starts
-   * only when the dial budget has room for herdr's probe and the line together (section 8.2, #106).
+   * only when the dial budget has room for herdr's probe and the line together (section 8.2, #106). `replacing`: a
+   * machine is removed for this add.
    */
-  readonly reserve?: (hostId: string) => Promise<AddReservation>;
+  readonly reserve?: (hostId: string, replacing?: boolean) => Promise<AddReservation>;
   /**
    * The core id the latest hello on the member's mesh line came from (#1735): the core that line reached. Unset, or
    * undefined for a member, no core is known, and a migration removes nothing.
@@ -281,7 +282,7 @@ export class Reconciler {
       return this.#stick(member, attempt.key, copied);
     }
     const names = [member.name, ...fallbacks(member.name, member.hostId)];
-    const parts = { machines, log, reserve: reserve === undefined ? undefined : () => reserve(member.hostId) };
+    const parts = { machines, log, reserve: reserve === undefined ? undefined : () => reserve(member.hostId, true) };
     const done = await migrate(parts, old, names, attempt.via);
     if (done.kind === "added") {
       this.#retries.clear(member.hostId);

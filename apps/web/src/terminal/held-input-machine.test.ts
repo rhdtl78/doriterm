@@ -1,9 +1,11 @@
-import { afterEach, expect, jest, test } from "bun:test";
+import { afterAll, afterEach, expect, jest, test } from "bun:test";
 import { UnprovenLinks } from "../connection/wake.ts";
 import { type Dropped, HeldInput, HOLD_BYTES, HOLD_MS, type InputSink } from "./held-input.ts";
-import { answering, answersHeard, sessionLink } from "./session-link.test-support.ts";
+import { answering, answersHeard, endLines, sessionLink } from "./session-link.test-support.ts";
 import { MachineLines } from "./machine-lines.ts";
 import type { TerminalInput } from "./terminal-view-props.ts";
+
+afterAll(endLines);
 
 afterEach(() => jest.useRealTimers());
 

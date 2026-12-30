@@ -34,8 +34,11 @@ afterAll(async () => {
   rmSync(home, { recursive: true, force: true });
 });
 
-/** A connection whose `machine.exec` runs the argv on this machine, as a core would; it records every reply. */
-function localConnection(onImageReads: (count: number) => void) {
+/**
+ * A connection whose `machine.exec` runs the argv on this machine, as a core would; it records every reply, and gives it
+ * once `answer` has resolved.
+ */
+function localConnection(onImageReads: (count: number) => void, answer: () => Promise<void> = () => Promise.resolve()) {
   const replies: { argv: readonly string[]; code: number; stdout: string }[] = [];
   const connection = {
     hello: { core: { id: "core" } },
@@ -49,6 +52,7 @@ function localConnection(onImageReads: (count: number) => void) {
       ]);
       replies.push({ argv: params.argv, code, stdout: new TextDecoder().decode(stdout) });
       onImageReads(replies.filter((reply) => reply.argv.some((arg) => arg.endsWith(".png"))).length);
+      await answer();
       return { code, stdout: Buffer.from(stdout).toString("base64"), stderr: Buffer.from(stderr).toString("base64") };
     },
   };
@@ -136,13 +140,22 @@ test("a reload that finds the same bytes keeps the image it shows: no new object
     return url;
   };
   try {
-    let reads = 0;
-    const { connection } = localConnection(() => (reads += 1));
+    const same = Promise.withResolvers<void>();
+    let answer = Promise.resolve();
+    const { connection } = localConnection(
+      () => undefined,
+      () => answer,
+    );
     const viewer = await mountViewer(connection, path, "image");
     const src = () => viewer.host.querySelector("img")?.getAttribute("src") ?? "";
     await until(viewer.host, () => src().startsWith("blob:") && viewer.idle(), "the image");
+    // The answer waits until the page shows that it reads: one that came sooner would change nothing on the page, since the
+    // bytes are the same, and nothing would wake the wait for it.
+    answer = same.promise;
     viewer.reload();
-    await until(viewer.host, () => reads === 2 && viewer.idle(), "the same bytes read again");
+    await until(viewer.host, () => !viewer.idle(), "the reload under way");
+    same.resolve();
+    await until(viewer.host, viewer.idle, "the same bytes read again");
     // A change after it gives the run an end that must come: any URL the same bytes made would come before it.
     writeFileSync(path, "new-png-bytes");
     viewer.reload();

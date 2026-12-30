@@ -15,7 +15,7 @@ const b64 = (text: string): string => Buffer.from(text).toString("base64");
 function program(title: string, state?: string, msg?: string): string[] {
   const osc = state === undefined ? "" : `printf '\\033]7501;state=${state}:msg=${b64(msg ?? "")}\\033\\\\'; `;
   const titled = title === "" ? "" : `printf '\\033]2;%s\\007' '${title}'; `;
-  return ["sh", "-c", `${titled}${osc}printf '%s\\n' '$ '; exec sleep 3600`];
+  return ["sh", "-c", `${titled}${osc}printf '%s\\n' '$ '; sleep 3600; :`];
 }
 
 const space = (name: string): string[] => ["--label", `space=${name}`];

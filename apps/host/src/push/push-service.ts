@@ -20,12 +20,13 @@ import {
   type PushSubscriptionKeys,
   type RouteCores,
   type Terminal,
+  NoticeTrigger,
+  type NoticeHit,
 } from "@doriface/protocol";
 import { deliverPush, type PushFetch, pushEndpointAllowed } from "./deliver.ts";
 import { readNotice, type Schedule } from "./notice-read.ts";
 import { type NoticeEntry, NoticeBook } from "./notices.ts";
 import { LOOPBACK_OWNER, type StoredSubscription, type SubscriptionStore } from "./subscriptions.ts";
-import { NoticeTrigger, type Trigger } from "./trigger.ts";
 import type { VapidKey } from "./web-push.ts";
 import type { UsageRecorder } from "../telemetry/usage-counts.ts";
 
@@ -237,7 +238,7 @@ export class PushService {
     }
   }
 
-  async #notify(hit: Trigger): Promise<void> {
+  async #notify(hit: NoticeHit): Promise<void> {
     const known = this.#cores;
     const cores =
       known !== undefined && coreOfMachine(hit.machine, known) !== undefined

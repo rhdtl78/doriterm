@@ -100,6 +100,15 @@ describe("QuietBusy terminal inward cipher & fade lifecycle", () => {
     expect(env.doc.rafCancels).toBeGreaterThanOrEqual(1);
   });
 
+  test("a frame that something outside the component asks for is not counted as its own (#5485)", async () => {
+    const env = createEnv();
+    await env.render(<QuietBusy surface="terminal" busy label="Opening terminal" text="Opening…" />);
+    await env.advanceTime(SPINNER_DELAY_MS);
+    globalThis.requestAnimationFrame(() => undefined);
+    window.requestAnimationFrame(() => undefined);
+    expect([env.doc.pendingRafs.size, env.doc.rafRequests]).toEqual([1, 1]);
+  });
+
   test("prefers-reduced-motion: reduce renders static single-frame cipher canvas with zero rAF and opacity-only fade-out", async () => {
     const env = createEnv({ reducedMotion: true });
     await env.render(<QuietBusy surface="terminal" busy label="Opening terminal" text="Opening…" />);

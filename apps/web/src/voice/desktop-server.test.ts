@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { desktopDictation, parseDictationEvent } from "./desktop-recognizer.ts";
 import { desktop, Shell, until } from "./desktop-rig.ts";
 
 const serverOnly = () => {
@@ -7,16 +6,6 @@ const serverOnly = () => {
   shell.reachOf = "server";
   return shell;
 };
-
-const bridge = (available: unknown) => ({
-  dictationAvailable: () => available,
-  dictationStart: () => ({ session: 1 }),
-  dictationStop: () => true,
-  dictationAbort: () => true,
-  onDictationEvent: () => undefined,
-});
-
-const reachOf = (answer: unknown) => desktopDictation({ doriface: bridge(answer) })?.reach("ko-KR");
 
 describe("a language this Mac recognizes on the device", () => {
   test("listens on this Mac at once: no question, nothing sent to Apple's servers", async () => {
@@ -132,30 +121,5 @@ describe("macOS's own error is shown, never swallowed", () => {
     shell.send({ session: 1, kind: "error", code: "dictation-mac", detail: "kLSRErrorDomain 201" });
     shell.send({ session: 1, kind: "end" });
     expect(await failed).toEqual({ kind: "error", reason: "dictation-mac", detail: "kLSRErrorDomain 201" });
-  });
-});
-
-describe("the bridge boundary", () => {
-  test("the shell's reach is read as one of three; an older shell's true or false is device or none", async () => {
-    expect(await reachOf("device")).toBe("device");
-    expect(await reachOf("server")).toBe("server");
-    expect(await reachOf("none")).toBe("none");
-    expect(await reachOf(true)).toBe("device");
-    expect(await reachOf(false)).toBe("none");
-    expect(await reachOf("cloud")).toBe("none");
-  });
-
-  test("an error event keeps a well-formed detail and drops any other", () => {
-    expect(parseDictationEvent({ session: 1, kind: "error", code: "service", detail: "kLSRErrorDomain 201" })).toEqual({
-      session: 1,
-      kind: "error",
-      code: "service",
-      detail: "kLSRErrorDomain 201",
-    });
-    expect(parseDictationEvent({ session: 1, kind: "error", code: "service", detail: 5 })).toEqual({
-      session: 1,
-      kind: "error",
-      code: "service",
-    });
   });
 });

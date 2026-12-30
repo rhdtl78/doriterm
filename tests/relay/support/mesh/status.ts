@@ -1,3 +1,4 @@
+import { requestControl } from "../../../../apps/host/src/control.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Mesh } from "./mesh.ts";
@@ -74,7 +75,15 @@ const noticeOf = (value: unknown): Notice | undefined => {
 
 /** This host's `mesh status --json`, read as printed: `members` is the view, and `revoked` is kept apart from it. */
 export async function statusOf(host: MeshHost): Promise<Status> {
-  return statusFrom(host.name, await host.cli("mesh", "status", "--json"));
+  const run = await host.cli("mesh", "status", "--json");
+  if (run.exit === 0) return statusFrom(host.name, run);
+  // The command does not show what it could not read: the host's own answer goes into the failure.
+  const answer = await requestControl(host.stateDir, { op: "mesh-status" }).catch((error: unknown) => String(error));
+  return statusFrom(host.name, {
+    ...run,
+    stdout: `${run.stdout}
+answer: ${JSON.stringify(answer)}`,
+  });
 }
 
 /** `mesh status --json` as one host printed it (`name` only names it in the error). */

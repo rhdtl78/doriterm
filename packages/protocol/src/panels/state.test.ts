@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { panelKindOfMod } from "./kinds.ts";
 import { readChangesState, readFilesState, readViewerState, statusOf, type ChangeStatus } from "./state.ts";
 
 const PORCELAIN: readonly (readonly [string, ChangeStatus])[] = [
@@ -17,15 +16,6 @@ const PORCELAIN: readonly (readonly [string, ChangeStatus])[] = [
 describe("statusOf", () => {
   test.each(PORCELAIN)("porcelain %p reads as %p", (code, status) => {
     expect(statusOf(code)).toBe(status);
-  });
-});
-
-describe("panel kinds", () => {
-  test("shipped mods keep their kinds and unknown mods are no panel", () => {
-    expect(panelKindOfMod("doriterm.devices")).toBe("devices");
-    expect(panelKindOfMod("doriterm.pdf")).toBe("viewer");
-    expect(panelKindOfMod("files")).toBeNull();
-    expect(panelKindOfMod("doriterm.future")).toBeNull();
   });
 });
 

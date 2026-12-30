@@ -4,9 +4,9 @@ import {
   markApproval,
   type NoticeContext,
   noticeContextOf,
+  type NoticeHit,
 } from "@doriface/protocol";
 import { hostname } from "node:os";
-import type { Trigger } from "./trigger.ts";
 
 /**
  * How long a notice waits for its terminal to be read before it goes out naming only its machine (#1929): well inside the
@@ -36,7 +36,7 @@ export interface NoticeReadOptions {
  */
 export async function readNotice(
   core: Pick<ApprovalCore, "terminal" | "screen"> | undefined,
-  hit: Trigger,
+  hit: NoticeHit,
   options: NoticeReadOptions,
 ): Promise<{ readonly mark: ApprovalMark | undefined; readonly context: NoticeContext }> {
   const machine = hit.machine ?? options.machineName ?? hostname().split(".")[0] ?? "";

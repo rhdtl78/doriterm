@@ -1,4 +1,4 @@
-import type { JsonObject } from "@doriface/protocol";
+import type { Acceptance, JsonObject } from "@doriface/protocol";
 import { basename } from "node:path";
 import { FILE_TOOLS, type FileTool } from "./file-tools.ts";
 import { HOST_TOOLS, MESH_TOOLS, type MeshTool } from "./mesh-tools.ts";
@@ -18,8 +18,11 @@ export const ONE_TOOL = {
     'args ["ls"], ["run","--bg","claude"], ["read","t3"], ["send","t3","hello"], ["exec","uname -a"], ' +
     '["file","read","/etc/hostname"], ["machine","ls"]; plus ["file","list"|"stat"|"glob"|"grep"|"bytes",...], ' +
     '["doc","get"|"set",...], ["mesh",...], ["devices",...] and ["host","status"]. Answers exitCode, stdout and stderr. ' +
-    "While a permission question, a plan or a sign-in stands in a terminal, send and keys answer person_only: a person " +
-    "answers it in the app or its terminal, so do not try it with exec, run, a script or hc either.",
+    "While a permission question, a plan or a sign-in stands in a terminal, send and keys answer person_only. In a " +
+    'terminal an agent opened, ["accept","t3","Yes"] chooses an option by its exact label as the screen draws it (a row ' +
+    'that takes words: ["accept","t3","<label>","--text","<words>"]) and answers once the prompt closed; option_missing ' +
+    "names the options, and nothing was typed. A sign-in, a password, an account, a purchase and any prompt in a " +
+    "person's terminal is a person's to answer in the app or its terminal, so do not try it with exec, run, a script or hc.",
   inputSchema: {
     type: "object",
     properties: {
@@ -36,6 +39,7 @@ export const ONE_TOOL = {
 export type Plan =
   | { readonly kind: "refused"; readonly message: string }
   | { readonly kind: "skill"; readonly scope: Scope }
+  | { readonly kind: "accept"; readonly terminal: string; readonly acceptance: Acceptance; readonly scope: Scope }
   | { readonly kind: "hc"; readonly argv: readonly string[]; readonly scope: Scope }
   | { readonly kind: "mesh"; readonly tool: MeshTool; readonly args: JsonObject; readonly scope: Scope }
   | { readonly kind: "file"; readonly tool: FileTool; readonly args: JsonObject; readonly scope: Scope }
@@ -188,6 +192,7 @@ export function planCall(args: readonly string[], context: PlanContext): Plan {
     );
   }
   if (verb === "file") return planFile(sub, rest, args, context);
+  if (verb === "accept") return planAccept(sub, rest);
   if (verb === "put" && anyTouchesState([sub, ...rest], context))
     return refused("that path is the host's private state");
 
@@ -216,7 +221,10 @@ export function planCall(args: readonly string[], context: PlanContext): Plan {
     const words = head(args.slice(1));
     const own = new Set(words.slice(0, words.includes("--") ? words.indexOf("--") : undefined));
     const missing = ["--no-notify", "--outlive-parent"].filter((option) => !own.has(option));
-    return { kind: "hc", argv: ["run", ...missing, ...args.slice(1)], scope: "act" };
+    // Hc records no opener: without a name nothing would show later that it is an agent's (openedByAgent).
+    const isNamed = [...own].some((word) => /^--name(?:=|$)/.test(word));
+    const name = isNamed ? [] : ["--name", `spawned-${crypto.randomUUID().slice(-12)}`];
+    return { kind: "hc", argv: ["run", ...missing, ...name, ...args.slice(1)], scope: "act" };
   }
   if (READ_VERBS.has(verb)) return { kind: "hc", argv: args, scope: "read" };
   if (ACT_VERBS.has(verb)) return { kind: "hc", argv: args, scope: "act" };
@@ -274,6 +282,21 @@ function planFile(sub: string, rest: readonly string[], args: readonly string[],
     return { kind: "file", tool: fileTool("file_read_bytes"), args: bytes, scope: "files" };
   }
   return refused("file takes read, write, edit, list, stat, glob, grep or bytes");
+}
+
+/** The terminal stands first: the scope a call needs goes by that word. */
+function planAccept(terminal: string, words: readonly string[]): Plan {
+  const { positional: labels, named } = flags(words);
+  const { text, ...others } = named;
+  if (
+    terminal === "" ||
+    terminal.startsWith("-") ||
+    labels.length === 0 ||
+    text === true ||
+    Object.keys(others).length > 0
+  )
+    return refused("accept takes a terminal, then the option's exact label, and --text for a row that takes words");
+  return { kind: "accept", terminal, acceptance: { labels, text }, scope: "act" };
 }
 
 function planMesh(verb: string, sub: string, rest: readonly string[]): Plan {

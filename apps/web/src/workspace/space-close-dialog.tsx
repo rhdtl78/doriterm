@@ -1,7 +1,7 @@
 import type { HcConnection } from "@doriface/client";
 import type { Terminal } from "@doriface/protocol";
 import { type EntrySpot, sameJson } from "@doriface/protocol/layout";
-import { Button, Dialog, Notice, useCommittedRef } from "@doriface/ui";
+import { ConfirmDialog, Notice, useCommittedRef } from "@doriface/ui";
 import { useMemo, useState, type ReactNode } from "react";
 import { useCutOff } from "../roster/line-wait.ts";
 import { useMachinesContext } from "../roster/use-machines.ts";
@@ -108,24 +108,14 @@ export function SpaceClose({
     <SpaceCloseContext value={closing}>
       {children}
       {ask === null ? null : (
-        <Dialog
-          open
-          onOpenChange={(open) => {
-            // A close that is writing cannot be taken back: its question stays until the write settles (#1498).
-            if (!open && !busy) onAsk(null);
-          }}
+        <ConfirmDialog
           title="Close space?"
           description={`${asked.name} \u2014 ${counted(asked.tabs, "tab")}, ${counted(asked.terminals, "terminal")}`}
-          actions={
-            <>
-              <Button variant="ghost" onClick={() => onAsk(null)} disabled={busy}>
-                Cancel
-              </Button>
-              <Button variant="destructive" loading={busy} disabled={refused !== null} onClick={() => submit(ask)}>
-                Close
-              </Button>
-            </>
-          }
+          action="Close"
+          busy={busy}
+          disabled={refused !== null}
+          onConfirm={() => submit(ask)}
+          onCancel={() => onAsk(null)}
         >
           {error !== null ? (
             <Notice tone="error" title="The space was not closed">
@@ -134,7 +124,7 @@ export function SpaceClose({
           ) : refused !== null ? (
             <NotNowLine action="Close" why={refused} />
           ) : undefined}
-        </Dialog>
+        </ConfirmDialog>
       )}
     </SpaceCloseContext>
   );

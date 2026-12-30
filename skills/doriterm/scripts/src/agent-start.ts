@@ -93,7 +93,7 @@ const nextFor = (address: string, { reason, message }: Verdict): string => {
     case "blocked":
       if (message === SIGN_IN)
         return "tell the person which terminal waits; it has the task and begins once they signed in, so do not send it again";
-      return `${term}.read() shows what it asks a person; it has the task and begins once that is answered, so do not send it again`;
+      return `${term}.read() shows what it asks; ${term}.accept("<label>") chooses an option by its exact label, and a sign-in, a password, an account or a purchase is a person's: tell them. It has the task and begins once that is answered, so do not send it again`;
     case "error":
       return `${term}.read(100) shows the error; send the task with ${term}.send(task, { key }) once it is resolved, or ${term}.close()`;
     case "exited":

@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import type { DesktopUpdateStatus, UpdateChannel, UpdateSetting } from "../desktop/update-setting.ts";
+import type { UpdateChannel, UpdateStatus } from "@doriface/protocol/desktop";
+import type { UpdateSetting } from "../desktop/update-setting.ts";
 
 /** One line per updater state, so a failed check, a stalled download and a build too old to update are each named. */
-export function statusLine(status: DesktopUpdateStatus | null): string {
+export function statusLine(status: UpdateStatus | null): string {
   if (status === null) return "Updates come from get.doriterm.com.";
   switch (status.state) {
     case "idle":
@@ -25,7 +26,7 @@ export function statusLine(status: DesktopUpdateStatus | null): string {
 /** The shell's saved channel and the updater's status, subscribed while mounted and stopped on unmount (#2252). */
 export function useUpdateState(setting: UpdateSetting) {
   const [channel, setChannel] = useState<UpdateChannel | null>(null);
-  const [status, setStatus] = useState<DesktopUpdateStatus | null>(null);
+  const [status, setStatus] = useState<UpdateStatus | null>(null);
   useEffect(() => {
     let live = true;
     setting.channel().then(

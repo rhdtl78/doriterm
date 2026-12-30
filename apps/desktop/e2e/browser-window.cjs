@@ -5,14 +5,22 @@ const { app, BrowserWindow } = require("electron");
 
 const url = process.argv.find((arg) => arg.startsWith("http://") || arg.startsWith("https://"));
 
-app.whenReady().then(() => {
-  const window = new BrowserWindow({
-    width: 1100,
-    height: 800,
-    show: true,
-    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+app
+  .whenReady()
+  .then(() => {
+    const window = new BrowserWindow({
+      width: 1100,
+      height: 800,
+      show: true,
+      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+    });
+    return window.loadURL(url ?? "about:blank");
+  })
+  .catch((error) => {
+    // A spec that reloads before the first load is done ends that load; the window is fine.
+    if (error?.code === "ERR_ABORTED") return;
+    console.error("Electron E2E page launch failed");
+    app.exit(1);
   });
-  return window.loadURL(url ?? "about:blank");
-});
 
 app.on("window-all-closed", () => app.quit());

@@ -1,6 +1,7 @@
 import { BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from "electron";
 import { isSameOrigin } from "../config/origin.ts";
-import { coreUpdateChannels, type CoreUpdateOffer } from "../shared/core-update.ts";
+import { type CoreUpdateOffer } from "@doriface/protocol/desktop";
+import { coreUpdateChannels } from "../shared/core-update.ts";
 import { CoreUpdater } from "./core-updater.ts";
 import type { HostContext } from "./host-command.ts";
 

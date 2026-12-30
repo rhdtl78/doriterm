@@ -19,6 +19,13 @@ const barBottom = async (page: Page): Promise<number> => {
   return box.y + box.height;
 };
 
+/** The empty strip between the terminal's end and the keys bar. */
+const gapAbove = async (page: Page): Promise<number> => {
+  const [terminal, bar] = [await page.locator("[data-terminal]").boundingBox(), await keysBar(page).boundingBox()];
+  if (terminal === null || bar === null) throw new Error("the terminal or the keys bar is not laid out");
+  return bar.y - (terminal.y + terminal.height);
+};
+
 for (const width of [390, 430]) {
   test(`${width}: the keys sit on the keyboard with no home inset under them, and keep it with the keyboard down`, async ({
     page,
@@ -30,11 +37,9 @@ for (const width of [390, 430]) {
     await expect(key(page, "Hide keyboard")).toBeVisible();
     // The keyboard covers the home indicator: the bar's bottom edge is the keyboard's top edge.
     await expect.poll(() => barBottom(page)).toBeGreaterThanOrEqual(height - 1);
-    // The terminal ends where the bar begins, with no strip of empty page between them.
-    const terminal = await page.locator("[data-terminal]").boundingBox();
-    const bar = await keysBar(page).boundingBox();
-    if (terminal === null || bar === null) throw new Error("terminal or bar not laid out");
-    expect(bar.y - (terminal.y + terminal.height)).toBeLessThanOrEqual(4);
+    // The terminal ends where the bar begins, with no strip of empty page between them, once the bar has told it the
+    // height it has without the home inset: a frame or so after the keyboard (#5592).
+    await expect.poll(() => gapAbove(page)).toBeLessThanOrEqual(4);
 
     await key(page, "Hide keyboard").click();
     await page.setViewportSize({ width, height: 844 });

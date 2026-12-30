@@ -1,3 +1,4 @@
+import { dropUntilNotice } from "./link-notice.ts";
 // #545: while the host cannot be reached, the connection notice says so once; the sidebar shows no raw error of its own
 // beside it, and is back to normal when the host answers again.
 import { getCoreDoc } from "./core-doc.ts";
@@ -10,13 +11,14 @@ test.use({ serviceWorkers: "block" });
 test("a host that cannot be reached leaves the sidebar without a raw error beside the connection notice", async ({
   page,
 }) => {
+  await page.clock.install();
   const link = await routeHcSocket(page);
   await page.goto("/");
   await openNewTerminal(page);
   const spaces = page.getByRole("region", { name: "Spaces" });
   await expect(spaces).toBeVisible();
 
-  await link.drop(true);
+  await dropUntilNotice(page, link);
   await expect(page.getByRole("contentinfo").getByText(/Reconnecting/)).toBeVisible({ timeout: 20_000 });
   // The sidebar reads the machines again when the page is shown; that read meets the closed link.
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
@@ -34,6 +36,7 @@ test("a host that cannot be reached leaves the sidebar without a raw error besid
 // link is back, so nothing asks the person to redo it, and neither the write's cause nor the re-read that meets the
 // closed link reaches the screen.
 test("a layout write the drop cuts off is made again after the reconnect, and nothing is said", async ({ page }) => {
+  await page.clock.install();
   const link = await routeHcSocket(page);
   await page.goto("/");
   const first = await openNewTerminal(page);
@@ -56,7 +59,7 @@ test("a layout write the drop cuts off is made again after the reconnect, and no
     )
     .toBe(true);
 
-  await link.drop(true);
+  await dropUntilNotice(page, link);
   await expect(page.getByRole("contentinfo").getByText(/Reconnecting/)).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText("The layout was not saved")).toHaveCount(0);
   await expect(page.getByText("connection is closed")).toHaveCount(0);

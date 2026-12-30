@@ -2,11 +2,12 @@ import type { TerminalStream } from "@doriface/client";
 import type { WTerm } from "@wterm/react";
 import { useEffect, type RefObject } from "react";
 import type { RendererOptions } from "../ghostty/render-options.ts";
+import { isBrowsing } from "./browse-mode.ts";
 import { copiedText } from "./copied-text.ts";
 import { copySelectionText, pulseCopy } from "./copy-pulse.ts";
 import { heldSelection } from "./held-selection.ts";
 import { choosePaste, filesOf } from "./paste-files.ts";
-import { takeAfterPaste } from "./terminal-port.ts";
+import { pasteInto, takeAfterPaste } from "./terminal-port.ts";
 
 export interface PendingPaste {
   readonly text: string;
@@ -23,8 +24,15 @@ function listenOn(element: HTMLElement, signal: AbortSignal) {
 }
 
 /**
+ * One line without the line breaks it ends with: a drag is let go by accident easily, and nobody sees while dragging that
+ * the line would run (#5500). Several lines are left as they are.
+ */
+const unsubmitted = (text: string): string => /^([^\r\n]*)[\r\n]*$/.exec(text)?.[1] ?? text;
+
+/**
  * copy-on-select, mouse-hide-while-typing and clipboard-paste-protection on one terminal element, and files: a pasted
- * image or copied files, or files dropped on it, go to `onFiles` instead of reaching the terminal as text (#701).
+ * image or copied files, or files dropped on it, go to `onFiles` instead of reaching the terminal as text (#701). Text
+ * dropped on it is pasted (#4486).
  */
 export function useBehaviors(
   wt: WTerm | null,
@@ -54,26 +62,58 @@ export function useBehaviors(
       true,
     );
     on("dragover", (event) => {
-      if (event.dataTransfer?.types.includes("Files") !== true) return;
+      const data = event.dataTransfer;
+      if (data === null) return;
+      // A terminal that is only read takes no text: a paste would write to its program.
+      if (!data.types.includes("Files") && (!data.types.includes("text/plain") || isBrowsing(element))) return;
       event.preventDefault();
-      event.dataTransfer.dropEffect = "copy";
+      data.dropEffect = "copy";
     });
     on("drop", (event) => {
       const files = filesOf(event.dataTransfer);
-      if (files.length === 0) return;
+      if (files.length > 0) {
+        event.preventDefault();
+        onFiles(files);
+        return;
+      }
+      const dropped = event.dataTransfer?.getData("text/plain") ?? "";
+      if (dropped === "" || isBrowsing(element)) return;
       event.preventDefault();
-      onFiles(files);
+      const text = wt.bridge?.bracketedPaste() === true ? dropped : unsubmitted(dropped);
+      if (text === "") return;
+      // As a clipboard paste, so it is bracketed where the program asks and clipboard-paste-protection sees it.
+      pasteInto(element, text);
     });
     if (copyOnSelect) {
-      // A shift-drag's selection is the view's own (use-shift-drag-select.ts), not wterm's.
+      // Select all is wterm's own; what the mouse selects is held by the view (use-drag-select.ts).
       const copySelected = (): void =>
         copySelectionText(element, wt.getSelectionText() ?? heldSelection(element)?.text ?? "", trimCopy);
-      // A double or triple click is held from its press (use-multi-click-select.ts), and the browser may send no click
+      // A double or triple click is held from its press (use-drag-select.ts), and the browser may send no click
       // for it. One it left to wterm still has the browser's own word at the release: wterm selects the terminal's on the
       // click that follows, in a listener added before this one.
-      on("mouseup", (event) => {
-        if (event.button === 0 && (event.detail < 2 || heldSelection(element) !== null)) copySelected();
-      });
+      // The release is heard on the window, where a drag that began here ends wherever the pointer is by then (#4486).
+      let pressed = false;
+      const { signal } = abort;
+      const onPress = (event: MouseEvent): void => {
+        if (event.button === 0) pressed = event.target instanceof Node && element.contains(event.target);
+      };
+      const onRelease = (event: MouseEvent): void => {
+        if (event.button !== 0 || !pressed) return;
+        pressed = false;
+        if (event.detail < 2 || heldSelection(element) !== null) copySelected();
+      };
+      // Added as each release begins, so it runs last: after focus has gone back to the input and the drag
+      // (use-drag-select.ts) has held its final range.
+      const copyLast = (): void => {
+        window.removeEventListener("mouseup", onRelease);
+        window.addEventListener("mouseup", onRelease, { signal, once: true });
+      };
+      const forget = (): void => {
+        pressed = false;
+      };
+      window.addEventListener("mousedown", onPress, { signal, capture: true });
+      window.addEventListener("mouseup", copyLast, { signal, capture: true });
+      window.addEventListener("blur", forget, { signal });
       on("click", (event) => {
         if (event.button === 0 && event.detail >= 2 && heldSelection(element) === null) copySelected();
       });

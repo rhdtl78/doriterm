@@ -203,17 +203,6 @@ export function play(
   motion.finished.then(remove, remove);
 }
 
-/**
- * Takes a still copy of `region` where it stands now; the call it returns lays it over the page and plays `motion` on
- * it, so a region the page drops in between seems to leave instead of vanishing. The copy takes no input.
- */
-export function pictureToLeave(region: HTMLElement, motion: LeaveMotion): () => void {
-  const picture = pictureOf(region, region.getBoundingClientRect());
-  return () => {
-    if (picture !== null) play(picture, motion);
-  };
-}
-
 /** A stack can commit its departing pictures in the same layout pass that reveals their background.
  * Waiting for a microtask in that case exposes the uncovered layer to observers in between. */
 export const LeaveCommit = createContext<Set<() => void> | null>(null);

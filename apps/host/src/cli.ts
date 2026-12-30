@@ -157,6 +157,8 @@ async function serve(args: readonly string[]): Promise<void> {
       "auto-update": { type: "string", default: "off" },
       "no-resume": { type: "boolean", default: false },
       "require-pq": { type: "boolean", default: false },
+      "no-shape-gzip": { type: "boolean", default: false },
+      "rollback-pq": { type: "boolean", default: false },
       version: { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
     },
@@ -170,6 +172,8 @@ async function serve(args: readonly string[]): Promise<void> {
     return;
   }
   if (values["install-hc"]) return installHerdrCore(out, log);
+  if (values["require-pq"] && values["rollback-pq"])
+    throw new Error("--require-pq cannot be combined with --rollback-pq");
   const localOnly = values["local-only"];
   for (const [flag, given] of [
     ["--relay", values.relay],
@@ -215,6 +219,8 @@ async function serve(args: readonly string[]): Promise<void> {
     skillAtStart: installed ? "update" : "leave",
     resume: !values["no-resume"],
     requirePq: values["require-pq"],
+    shapeGzip: !values["no-shape-gzip"],
+    rollbackPq: values["rollback-pq"],
     systemLog: systemLogOf(),
     log,
   }).catch((error: unknown) => {

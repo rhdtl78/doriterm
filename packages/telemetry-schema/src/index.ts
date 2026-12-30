@@ -57,65 +57,7 @@ export type DoritermSurface = (typeof DORITERM_SURFACES)[number];
 export const DORITERM_TRAFFIC_CLASSES = ["product", "internal", "test"] as const;
 export type DoritermTrafficClass = (typeof DORITERM_TRAFFIC_CLASSES)[number];
 
-export const DORITERM_EVENTS = [
-  "omo.doriterm_agent_access_changed",
-  "omo.doriterm_app_started",
-  "omo.doriterm_attention_answered",
-  "omo.doriterm_connect_failed",
-  "omo.doriterm_consent_decided",
-  "omo.doriterm_daily_active",
-  "omo.doriterm_feature_used",
-  "omo.doriterm_host_start_result",
-  "omo.doriterm_host_started",
-  "omo.doriterm_host_usage_day",
-  "omo.doriterm_mesh_action",
-  "omo.doriterm_notification_step",
-  "omo.doriterm_onboarding_step",
-  "omo.doriterm_pairing_attempted",
-  "omo.doriterm_scan_result",
-  "omo.doriterm_session_closed",
-  "omo.doriterm_session_connected",
-  "omo.doriterm_session_reconnected",
-  "omo.doriterm_update_result",
-  "omo.doriterm_usage_day",
-] as const;
-
-/** Relay daily anonymous HLL aggregate event (never emitted by clients). */
-export const RELAY_DAILY_COUNTS_EVENT = "relay_daily_counts";
-/** Fixed PostHog distinct_id used exclusively by the relay daily HLL aggregate. */
-export const RELAY_DISTINCT_ID = "doriterm-relay";
-
 export type ValidationResult = { readonly ok: true } | { readonly ok: false; readonly errors: readonly string[] };
-
-function compareCodePoints(left: string, right: string): number {
-  const a = Array.from(left);
-  const b = Array.from(right);
-  for (let index = 0; index < Math.min(a.length, b.length); index++) {
-    const delta = (a[index]?.codePointAt(0) ?? 0) - (b[index]?.codePointAt(0) ?? 0);
-    if (delta !== 0) return delta;
-  }
-  return a.length - b.length;
-}
-
-/** Canonical JSON matching omo-telemetry's schema-registry (code-point sorted keys, no whitespace). */
-export function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-  if (value !== null && typeof value === "object") {
-    const entries = Object.entries(value)
-      .filter(([, item]) => item !== undefined)
-      .toSorted(([left], [right]) => compareCodePoints(left, right));
-    return `{${entries.map(([key, item]) => `${JSON.stringify(key)}:${canonicalJson(item)}`).join(",")}}`;
-  }
-  return JSON.stringify(value);
-}
-
-/** SHA-256 hex digest of the canonical artifact body excluding the `sha256` field itself. */
-export async function artifactSha256(artifact: object): Promise<string> {
-  const body = Object.fromEntries(Object.entries(artifact).filter(([k]) => k !== "sha256"));
-  const bytes = new TextEncoder().encode(canonicalJson(body));
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-  return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
 
 function validateAttributeMap(
   owner: string,
@@ -184,27 +126,4 @@ export function validateEvent(eventName: string, attributes: Readonly<Record<str
     return { ok: false, errors: [`unknown event ${eventName}`] };
   }
   return validateAttributeMap(eventName, allowlist, attributes);
-}
-
-/**
- * Verifies that the client OTLP schema stays strictly disjoint from the reference relay's daily
- * anonymous HLL aggregate (`relay_daily_counts` / distinct_id `"doriterm-relay"`).
- */
-export function assertDisjointFromRelay(schema: TelemetrySchemaArtifact = TELEMETRY_SCHEMA): void {
-  const hashPatternRaw = schema.resource["omo.install.hash"]?.pattern;
-  if (hashPatternRaw === undefined) {
-    throw new Error("schema is missing resource omo.install.hash pattern");
-  }
-  if (new RegExp(hashPatternRaw, "u").test(RELAY_DISTINCT_ID)) {
-    throw new Error(`omo.install.hash pattern must not match relay distinct_id ${RELAY_DISTINCT_ID}`);
-  }
-  for (const wireName of Object.keys(schema.events)) {
-    if (!wireName.startsWith("omo.doriterm_")) {
-      throw new Error(`client event ${wireName} must use the omo.doriterm_* namespace`);
-    }
-    const bare = wireName.slice("omo.".length);
-    if (bare === RELAY_DAILY_COUNTS_EVENT || bare.startsWith("relay_")) {
-      throw new Error(`client event ${wireName} collides with relay aggregate namespace`);
-    }
-  }
 }

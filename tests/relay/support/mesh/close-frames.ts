@@ -9,17 +9,18 @@ function joined(left: Uint8Array, right: Uint8Array): Uint8Array {
   return out;
 }
 
+/** One close frame: its code, and the reason sent with it (empty for none). */
+export interface Close {
+  readonly code: number;
+  readonly reason: string;
+}
+
 /**
- * Reads the close codes the relay sends on one plain `ws://` connection, from the raw server-to-host bytes a tap
+ * Reads the close frames the relay sends on one plain `ws://` connection, from the raw server-to-host bytes a tap
  * forwards: the HTTP head first, then unmasked WebSocket frames. Payloads of other frames are skipped, not buffered.
- * Each code is appended to `codes` as it arrives, so readers that share one list keep arrival order across connections.
  */
 export class CloseFrameReader {
-  readonly codes: number[];
-
-  constructor(codes: number[] = []) {
-    this.codes = codes;
-  }
+  readonly closes: Close[] = [];
 
   #head = "";
   #inFrames = false;
@@ -55,8 +56,11 @@ export class CloseFrameReader {
     const length = short === 126 ? view.getUint16(2) : short === 127 ? Number(view.getBigUint64(2)) : short;
     const header = 2 + extra;
     if (opcode === CLOSE_OPCODE) {
-      if (bytes.length < header + Math.min(length, 2)) return false;
-      if (length >= 2) this.codes.push(view.getUint16(header));
+      if (bytes.length < header + length) return false;
+      if (length >= 2) {
+        const reason = new TextDecoder().decode(bytes.subarray(header + 2, header + length));
+        this.closes.push({ code: view.getUint16(header), reason });
+      }
     }
     const available = Math.min(length, bytes.length - header);
     this.#skip = length - available;

@@ -10,7 +10,17 @@ import type { HcFeed } from "./subscriptions.ts";
 export const elsewhere = (address: string): boolean => address.includes("/");
 
 const LOOKS: ReadonlySet<string> = new Set(["read", "get", "wait"]);
-const TOUCHES: ReadonlySet<string> = new Set(["send", "keys", "interrupt", "kill", "rm", "label", "keep", "put"]);
+const TOUCHES: ReadonlySet<string> = new Set([
+  "send",
+  "keys",
+  "accept",
+  "interrupt",
+  "kill",
+  "rm",
+  "label",
+  "keep",
+  "put",
+]);
 /** `machine/t7` as a command's first word may hold it; a path (`/tmp/x`, `./x`, `~/x`) is none. */
 const ADDRESS = /^[a-z0-9][^/\s]*\/[^/]+$/i;
 

@@ -197,6 +197,11 @@ export async function createHarness(options: {
   readonly pi?: Record<string, unknown>;
   /** Members laid over the fake session `ctx`, likewise. */
   readonly ctx?: Record<string, unknown>;
+  /** Runs after the extension registers and before its dock opens, with the bus and the session's own events. */
+  readonly beforeStart?: (
+    fireBusEvent: (name: string, payload: unknown) => void,
+    fire: (event: string, payload: Record<string, unknown>) => Promise<void>,
+  ) => void | Promise<void>;
 }): Promise<Harness> {
   const editor = new FakeTuiEditor();
   const encoder = new TextEncoder();
@@ -328,6 +333,10 @@ export async function createHarness(options: {
     });
   };
 
+  await options.beforeStart?.(
+    (name, payload) => busHandlers.get(name)?.(payload),
+    async (event, payload) => handlers.get(event)?.(payload, ctx),
+  );
   const onStart = handlers.get("session_start");
   if (onStart === undefined) throw new Error("session_start handler was not registered");
   await onStart({}, ctx);

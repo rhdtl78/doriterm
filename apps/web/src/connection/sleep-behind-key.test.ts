@@ -4,7 +4,7 @@ import { FakeCore } from "../../../../packages/client/src/testing/fake-core.ts";
 import { HELLO_REPLY_LINE, STATUS_REPLY, withId } from "../../../../packages/client/src/testing/fixtures.ts";
 import { momentNow } from "./moment.ts";
 import { wireResume } from "./resume-wiring.ts";
-import { sessionInput, watchAnswers } from "./session-input.ts";
+import { sessionInput, watchAnswers, watchSilence } from "./session-input.ts";
 import { UnprovenLinks } from "./wake.ts";
 
 afterEach(() => mock.restore());
@@ -87,9 +87,14 @@ async function typedOn(machine: string | undefined) {
   };
   return {
     ...clock,
+    core,
     connection,
     said,
     answer: () => comes(STATUS_REPLY),
+    prints: async (): Promise<void> => {
+      core.pushFrame(1, 1, "output");
+      await ticks();
+    },
     fails: () =>
       comes(
         '{"id":1,"jsonrpc":"2.0","error":{"code":-32000,"message":"the line broke","data":{"kind":"unavailable"}}}',
@@ -153,5 +158,49 @@ test("any other call is over at once, at waking as well as while the page runs",
   void it.connection.call("terminal.list", {}, { timeoutMs: 5 * S }).catch(() => void over.push("in time"));
   await it.runs(5 * S);
   expect(over).toEqual(["late", "in time"]);
+  it.end();
+});
+
+const requests = (it: Awaited<ReturnType<typeof typedOn>>): number =>
+  it.core.requests().filter(({ method }) => method === "server.status").length;
+const silent = (it: Awaited<ReturnType<typeof typedOn>>): boolean | undefined =>
+  sessionInput.get(it.connection)?.silent;
+
+test("this computer leaves a key without any sign for 10 s: that is told, nothing more is asked, and its answer ends it (#5149)", async () => {
+  const it = await typedOn(undefined);
+  const changes: (boolean | undefined)[] = [];
+  const stop = watchSilence(() => void changes.push(silent(it)));
+  const asked = requests(it);
+  await it.runs(9 * S);
+  expect(silent(it)).toBe(false);
+  await it.runs(2 * S);
+  expect(silent(it)).toBe(true);
+  await it.runs(20 * S);
+  expect([changes, requests(it)]).toEqual([[true], asked]);
+  await it.answer();
+  expect([changes, it.said]).toEqual([[true, false], ["late"]]);
+  stop();
+  it.end();
+});
+
+test("a core that answers late but goes on printing is not called silent (#5149)", async () => {
+  const it = await typedOn(undefined);
+  await it.runs(6 * S);
+  await it.prints();
+  await it.runs(6 * S);
+  await it.prints();
+  await it.runs(9 * S);
+  expect(silent(it)).toBe(false);
+  await it.runs(3 * S);
+  expect(silent(it)).toBe(true);
+  await it.prints();
+  expect(silent(it)).toBe(false);
+  it.end();
+});
+
+test("a sleep behind a key is not a silence (#5149)", async () => {
+  const it = await typedOn(undefined);
+  await it.sleeps(600 * S);
+  expect(silent(it)).toBe(false);
   it.end();
 });

@@ -1,15 +1,31 @@
 // `bun tools/vendor-readers.ts` copies the Doriterm app's readers of agents' questions
-// (packages/protocol/src/person-asked.ts and every file it imports) to src/vendor/person-asked, so this skill judges
-// a screen as the app and its host do without needing either. The copies are byte for byte, so the type check of this
-// folder covers them. With --check it writes nothing and fails when the app's files and the copies differ.
+// and of how one is accepted (packages/protocol/src/approval-accept.ts and every file it imports) to
+// src/vendor/person-asked, so this skill judges a screen as the app and its host do without needing either. The copies
+// are byte for byte, so the type check of this folder covers them. With --check it writes nothing and fails when the app's files and the copies differ.
 import { rm } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { isRaw, parseJson, rawOf, sameJson } from "../src/json.ts";
 
 const SOURCES = join(import.meta.dir, "..", "..", "..", "..", "packages", "protocol", "src");
 const OUTPUT = join(import.meta.dir, "..", "src", "vendor", "person-asked");
-const ENTRY = "person-asked.ts";
-const INDEX = `// Written by tools/vendor-readers.ts. Do not edit.\nexport { personAsked, terminalAsksPerson } from "./${ENTRY}";\n`;
+const ENTRY = "approval-accept.ts";
+const INDEX = `// Written by tools/vendor-readers.ts. Do not edit.
+export {
+  acceptMarkOf,
+  acceptPrompt,
+  AcceptRefused,
+  checkAccept,
+  type AcceptCore,
+  type AcceptMark,
+  type Acceptance,
+} from "./${ENTRY}";
+export { approvalClock } from "./approval-answer.ts";
+export { parseJson } from "./json.ts";
+export { isConflict, HcRpcError } from "./jsonrpc.ts";
+export { personAsked, terminalAsksPerson } from "./person-asked.ts";
+export { openedByAgent, type StartFacts } from "./terminal-opener.ts";
+export type { Terminal } from "./__generated__/hc-api.ts";
+`;
 const IMPORTED = /^(?:import|export)\b[^;]*?\bfrom "([^"]+)"/gm;
 const sha = (text: string): string => new Bun.CryptoHasher("sha256").update(text).digest("hex");
 

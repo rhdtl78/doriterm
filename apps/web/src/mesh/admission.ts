@@ -1,5 +1,6 @@
 import { JoinRefused } from "@doriface/mesh/join";
 import { useSyncExternalStore } from "react";
+import { Listeners } from "../storage/listeners.ts";
 
 /**
  * A refusal that asking again on this session cannot change: the join was decided (approved or denied) or its invite
@@ -16,12 +17,9 @@ export type Admission = { readonly kind: "asking" } | { readonly kind: "refused"
 export const ASKING: Admission = { kind: "asking" };
 
 const admissions = new Map<string, Admission>();
-const listeners = new Set<() => void>();
+const listeners = new Listeners();
 
-const subscribe = (listener: () => void): (() => void) => {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-};
+const { subscribe } = listeners;
 
 export const admissionOf = (hostId: string): Admission | undefined => admissions.get(hostId);
 
@@ -30,7 +28,7 @@ export function setAdmission(hostId: string, admission: Admission | undefined): 
   if (admissions.get(hostId) === admission) return;
   if (admission === undefined) admissions.delete(hostId);
   else admissions.set(hostId, admission);
-  for (const listener of listeners) listener();
+  listeners.notify();
 }
 
 export function useAdmission(hostId: string): Admission | undefined {

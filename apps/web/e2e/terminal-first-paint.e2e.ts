@@ -30,7 +30,7 @@ awk -v n=${LINES} 'BEGIN {
   for (k = 0; k < ${dots}; k++) fill = fill "."
   for (i = 1; i <= n; i++) printf "\033[38;5;%dmline %05d %s\033[0m%s", 240 + i % 10, i, fill, (i < n ? "\r\n" : "")
 }'
-exec sleep 600
+sleep 600; :
 `;
 
 /** The view's last screen row shows the transcript's end: the attach replay has finished painting. */
@@ -112,7 +112,7 @@ async function withTranscript(
 }
 
 test.describe("on a phone", () => {
-  test.use({ ...PHONE });
+  test.use({ ...PHONE, deviceScaleFactor: FOLD7.deviceScaleFactor });
 
   test("a foldable unfolded and folded again shows no frame with an earlier line at the bottom (#812)", async ({
     page,

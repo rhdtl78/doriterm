@@ -1,6 +1,6 @@
 import type { HcConnection } from "@doriface/client";
 import type { MachineView, Terminal } from "@doriface/protocol";
-import { Button, Dialog, Notice } from "@doriface/ui";
+import { Button, ConfirmDialog, Dialog, Notice } from "@doriface/ui";
 import { useEffect, useRef } from "react";
 import { useTerminalConfig } from "../ghostty/config-store.ts";
 import { single } from "../ghostty/config.ts";
@@ -153,27 +153,17 @@ export function SessionDialogs(props: SessionDialogsProps) {
     );
   }
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) dismiss();
-      }}
+    <ConfirmDialog
       finalFocus={backTo}
       title={ask.kind === "end" ? `End ${title}?` : `Close ${title}?`}
       description={COPY[ask.kind]}
-      actions={
-        <>
-          <Button variant="ghost" onClick={dismiss}>
-            Cancel
-          </Button>
-          <Button variant="destructive" loading={busy} onClick={end}>
-            {ask.kind === "close" ? "Close" : "End session"}
-          </Button>
-        </>
-      }
+      action={ask.kind === "close" ? "Close" : "End session"}
+      loading={busy}
+      onConfirm={end}
+      onCancel={dismiss}
     >
       {failure === null ? undefined : <EndFailure {...failure} closing={ask.kind === "close"} />}
-    </Dialog>
+    </ConfirmDialog>
   );
 }
 

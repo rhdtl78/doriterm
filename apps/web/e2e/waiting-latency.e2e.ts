@@ -40,7 +40,7 @@ const plainAsk = [
   "IFS= read -r line",
   osc("state=working:app=claude-code"),
   "printf 'continuing\\n'",
-  "exec sleep 600",
+  "sleep 600; :",
 ].join("; ");
 
 async function openWaiting(page: Page, name: string, address: string): Promise<Locator> {

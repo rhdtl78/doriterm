@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { isDictationEvent } from "../src/shared/bridge.ts";
+import { isDictationEvent } from "@doriface/protocol/desktop";
 
 /**
  * native/speech/speech-error.h names the reason a macOS recognition error gives the page, and writes the error's own

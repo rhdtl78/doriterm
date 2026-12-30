@@ -5,7 +5,9 @@ import { createHcSession, type HcSession } from "../../../host/src/testing/hc-se
 import { UnprovenLinks } from "../connection/wake.ts";
 import { HeldInput, type InputSink, streamSink } from "./held-input.ts";
 import { InputMarks } from "./input-marks.ts";
-import { answering, sessionLink } from "./session-link.test-support.ts";
+import { answering, endLines, sessionLink } from "./session-link.test-support.ts";
+
+afterAll(endLines);
 
 // A paste refused in the middle, against a real shell in paste mode: what is typed next must not land in the paste.
 let session: HcSession;
@@ -58,7 +60,9 @@ test("after a refused paste, Ctrl+C and the next line reach the shell as typed",
     nth: 1,
   };
   const [arrived] = marks.pieces(new TextEncoder().encode(`\u001b[200~begun ${"x ".repeat(12_000)}\u001b[201~`), typed);
-  first.stream.write(arrived?.bytes ?? "");
+  // Its beginning alone. A bash that gets a Ctrl+C while it still draws a long line can keep that line and run it with the
+  // next one, also without Doriterm (#5485), and nothing tells when it has done drawing.
+  first.stream.write(arrived?.bytes.subarray(0, 40) ?? "");
   const refused = marks.refused(1);
   await first.stream.close();
   let sink: InputSink | null = null;

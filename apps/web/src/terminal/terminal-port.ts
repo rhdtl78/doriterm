@@ -54,11 +54,15 @@ export function dispatchPaste(target: EventTarget, event: Event, after?: () => v
   takeAfterPaste(event)?.();
 }
 
+/** A paste of `text`. The text is set on the event's own transfer: Firefox leaves out what one it is handed holds (#5636). */
+export function pasteEvent(text: string): ClipboardEvent {
+  const event = new ClipboardEvent("paste", { clipboardData: new DataTransfer(), bubbles: true, cancelable: true });
+  event.clipboardData?.setData("text/plain", text);
+  return event;
+}
+
 export function pasteInto(element: HTMLElement, text: string, after?: () => void): void {
-  const data = new DataTransfer();
-  data.setData("text/plain", text);
-  const target = element.querySelector("textarea") ?? element;
-  dispatchPaste(target, new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }), after);
+  dispatchPaste(element.querySelector("textarea") ?? element, pasteEvent(text), after);
 }
 
 /** The renderer's own field, which @wterm/dom creates inside the terminal's element: the one a soft keyboard follows. */

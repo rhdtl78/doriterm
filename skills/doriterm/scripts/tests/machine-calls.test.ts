@@ -105,7 +105,8 @@ describe("machine calls map their options to hc parameters", () => {
 
       await each.run(machineFor(fake.rpc, "local"));
 
-      expect(sent(fake, each.method)).toEqual([each.bare]);
+      const named = each.method === "terminal.run" ? { name: expect.any(String) } : {};
+      expect(sent(fake, each.method)).toEqual([{ ...each.bare, ...named }]);
     },
   );
 

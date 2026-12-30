@@ -1,9 +1,11 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
 import { UnprovenLinks } from "../connection/wake.ts";
 import { HeldInput, streamSink } from "./held-input.ts";
-import { sessionLink } from "./session-link.test-support.ts";
+import { endLines, sessionLink } from "./session-link.test-support.ts";
 import { OutputPacer, REPLAY_CAP_MS } from "./output-pacer.ts";
 import { replayOnAttach } from "./use-terminal-attach.ts";
+
+afterAll(endLines);
 
 /** A pacer on frames and timers that move only when the test says so, recording each hold of the paint. */
 function attaching(fresh = false) {

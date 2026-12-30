@@ -36,7 +36,7 @@ function runtime(spawnReach?: MeshRuntimeOptions["spawnReach"]): {
     program: PROGRAM,
     stateDir: STATE,
     log: () => undefined,
-    look: { asksPerson: async () => false, press: async () => undefined },
+    look: { asksPerson: async () => false, accepts: async () => undefined, press: async () => undefined },
     ...(spawnReach === undefined ? {} : { spawnReach }),
   });
   return { clock, machines, mesh, store };
@@ -99,6 +99,29 @@ describe("the running host's mesh wiring (sections 8.1 and 8.2)", () => {
     expect(adds[1]).toBeGreaterThanOrEqual(10_000);
     expect(adds[1]).toBeLessThanOrEqual(20_000);
     expect((await machines.list()).map((machine) => machine.name)).toEqual(["b"]);
+    mesh.stop();
+  });
+
+  test("a machine is not removed for a mesh line that the settle can only refuse: it is replaced once the settle ends (#4576)", async () => {
+    const { clock, machines, mesh } = runtime();
+    machines.seed({ name: "previous", target: "old", id: b.hcId });
+    machines.failAdds.set("b", [hcError("already_added"), hcError("already_added")]);
+    mesh.lines.reachedCore = () => b.hcId;
+    const add = machines.add.bind(machines);
+    let returned = false;
+    machines.add = async (name, via) => {
+      const granted = await mesh.policy.acquire(b.signPub, "line");
+      if (!granted.ok && granted.reason === "settling") throw hcError("unreachable", `b: ${SETTLING} for 17 s`);
+      // The uplink drops and returns while herdr still answers the first add.
+      if (!returned) mesh.policy.uplinkReturned(() => [b.signPub], 0);
+      returned = true;
+      return add(name, via);
+    };
+    await mesh.start();
+    await clock.advance(9_000);
+    expect(machines.calls).toEqual(["0 add b"]);
+    await clock.advance(16_000);
+    expect(machines.calls.map((call) => call.replace(/^\S+ /, ""))).toEqual(["add b", "add b", "rm previous", "add b"]);
     mesh.stop();
   });
 

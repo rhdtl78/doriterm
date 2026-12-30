@@ -45,6 +45,7 @@ describe("a terminal where a person is asked gets nothing", () => {
   test.each([
     ["a permission", blocked("claude-code", "permission"), PERMISSION],
     ["a permission called a question", blocked("claude-code", "question"), PERMISSION],
+    ["a whole question to choose from", blocked("claude-code", "question"), CHOICE],
     ["a permission of a program that says it is idle", { app: "omo", state: "idle" }, PERMISSION],
     ["a sign-in", blocked("codex", "auth"), "Paste code here"],
     ["a question of a program no reader knows", blocked("omo", "question"), "Continue? [Y/n]"],
@@ -79,9 +80,8 @@ describe("a terminal where a person is asked gets nothing", () => {
   });
 });
 
-test("a whole question to choose from, an idle agent and a shell take what is typed", async () => {
+test("an idle agent and a shell take what is typed", async () => {
   for (const [status, screen] of [
-    [blocked("claude-code", "question"), CHOICE],
     [{ app: "claude-code", state: "idle" }, "❯ "],
     [undefined, "~/work $ "],
   ] as const)

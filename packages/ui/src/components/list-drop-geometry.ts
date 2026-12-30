@@ -15,13 +15,6 @@ export interface ListDragState {
   readonly gap: number;
 }
 
-/** The dropped (or cancelled) row easing from where it was let go into its slot. */
-export interface ListSettle {
-  readonly id: string;
-  readonly offset: number;
-  readonly running: boolean;
-}
-
 /** The index the dragged row lands at: past every other row whose centre its own centre has crossed. */
 export function rowLandingIndex(slots: readonly RowSlot[], from: number, offset: number): number {
   const dragged = slots[from];

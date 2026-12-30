@@ -6,7 +6,7 @@
  */
 import { join } from "node:path";
 import type { HcConnection, TerminalStream } from "@doriface/client";
-import { eventAddress, type HcEvent, type Terminal } from "@doriface/protocol";
+import { eventAddress, type HcEvent, openedByAgent, type Terminal } from "@doriface/protocol";
 import { type HcTarget, type KillableLink, openOnCore, spawnHcLink } from "../mesh/hc-machines.ts";
 import { takeReport } from "./intake.ts";
 import { Osc7577Scanner } from "./osc7577.ts";
@@ -59,6 +59,8 @@ export function resumeWatch(options: ResumeWatchOptions): ResumeWatch {
   const roots = new Map<string, number | undefined>();
   /** Reports are taken one after another per terminal: a later one never overtakes an earlier one. */
   const queues = new Map<string, Promise<unknown>>();
+  /** The terminals tracked by this host and not yet looked at. One from an earlier host's file is never among them. */
+  const unseen = new Set<string>();
   /** When each record's owner was first seen gone. */
   const gone = new Map<string, number>();
   let open: HcConnection | undefined;
@@ -78,12 +80,14 @@ export function resumeWatch(options: ResumeWatchOptions): ResumeWatch {
     streams.delete(address);
     roots.delete(address);
     gone.delete(address);
+    unseen.delete(address);
     store.forget(address);
   };
 
   const observe = async (connection: HcConnection, terminal: Terminal): Promise<void> => {
     const { address } = terminal;
     if (streams.has(address) || store.entry(address) === undefined) return;
+    if (unseen.delete(address)) store.opened(address, openedByAgent(terminal));
     roots.set(address, terminal.pid ?? undefined);
     const stream = await connection.attach({
       terminal: address,
@@ -234,16 +238,21 @@ export function resumeWatch(options: ResumeWatchOptions): ResumeWatch {
     return watching.then(() => undefined);
   };
 
+  const track = (run: RunStarted): void => {
+    store.track(run.address, run);
+    unseen.add(run.address);
+  };
+
   /** Tracks a terminal started with a token and settles once its output is watched. */
   const watchRun = async (connection: HcConnection, run: RunStarted): Promise<void> => {
-    store.track(run.address, run);
+    track(run);
     await observe(connection, await connection.call("terminal.get", { terminal: run.address }));
   };
 
   const started = (run: RunStarted): void => {
     const connection = restoring ?? open;
     if (connection === undefined || connection.closed) {
-      store.track(run.address, run);
+      track(run);
       return void ensure();
     }
     watchRun(connection, run).catch((error: unknown) => log(`resume: watching ${run.address}: ${String(error)}`));

@@ -26,7 +26,7 @@ function startFlipping(name: string, first: string, then: string): { address: st
     `printf '\\033]7501;state=${first}\\033\\\\'`,
     `while [ ! -e '${flag}' ]; do sleep 0.1; done`,
     `printf '\\033]7501;state=${then}\\033\\\\'`,
-    "exec sleep 600",
+    "sleep 600; :",
   ].join("; ");
   const out = hcOn("host", ["run", "--bg", "--name", name, "--label", `space=${SPACE}`, "--", "sh", "-c", script]);
   const parsed: unknown = JSON.parse(out);

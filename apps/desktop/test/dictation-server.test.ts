@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { DictationHost, type SpeechAddon } from "../src/main/dictation.ts";
-import { isDictationReach } from "../src/shared/bridge.ts";
+import { isDictationReach } from "@doriface/protocol/desktop";
 import { mic, Page, setup } from "./dictation-fakes.ts";
 
 describe("where macOS can recognize a language: on this Mac, on Apple's servers, or nowhere", () => {

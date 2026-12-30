@@ -1,3 +1,4 @@
+import { dropUntilNotice } from "./link-notice.ts";
 // The phone terminal header and the other agents that need you. Q's photo (P3, P4, #3197) keeps a phone's header to Back,
 // the agent's badge, the title over its place, the split and the menu, so below 430 px #2863's compact pill gives way: a
 // dot on the space bar's Terminals tab says another agent needs you, and the session menu opens the next of them. A
@@ -43,13 +44,14 @@ for (const width of [390, 320]) {
     page,
   }) => {
     await page.setViewportSize({ width, height: 800 });
+    await page.clock.install();
     const socket = await routeHcSocket(page);
     await openShellBesideBlocked(page, `${width}-relink`);
     const bar = header(page);
     await expectOneTitleLine(bar);
     const before = (await laidOutBox(bar)).height;
 
-    await socket.drop(true);
+    await dropUntilNotice(page, socket);
     // Past the 10 s a lost link goes unsaid (reconnect-status.tsx LINK_NOTICE_TIMING).
     await expect(bar.locator("[data-header-reconnecting]")).toBeVisible({ timeout: 20_000 });
     await expectOneTitleLine(bar);

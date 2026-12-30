@@ -77,6 +77,7 @@ describe("exec_command starts the recorder in a new hc terminal", () => {
         outlive_parent: true,
         rm: true,
         labels: { "herdr-bunshin": "pty" },
+        name: expect.stringMatching(/^spawned-[0-9a-f]{12}$/),
       },
     ]);
     expect(first).toMatchObject({ handleId: "t7", output: "hi\r\n" });

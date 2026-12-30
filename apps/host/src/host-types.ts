@@ -35,6 +35,10 @@ export interface HostOptions {
   readonly systemLog?: SystemLog | undefined;
   /** Refuse every X25519 kind: only the hybrid key exchange (contract v1.14) is accepted. */
   readonly requirePq?: boolean | undefined;
+  /** Offer and echo the HC reply-shape compression (`"gzShape":1`, contract v1.17) on hc sessions and lines; on unless false. */
+  readonly shapeGzip?: boolean | undefined;
+  /** Signed rollback (contract v1.14): publish a suite record without the hybrid bit so pinned clients unpin, and allow X25519. */
+  readonly rollbackPq?: boolean | undefined;
   /** A second listener serving only healthz and `/v1/e2ee`; it may bind any address. */
   readonly lanListen?: ListenAddress | undefined;
   /** For tests: messages per direction between rekeys. */

@@ -1,3 +1,4 @@
+import { dropUntilNotice } from "./link-notice.ts";
 import type { Locator, Page } from "@playwright/test";
 import { atRest } from "./at-rest.ts";
 import { coreSize, gridSize, sizesAgree } from "./core-size.ts";
@@ -85,11 +86,12 @@ test("the pty follows the grid when the device pixel ratio changes", async ({ pa
 test("a terminal resized while the link is down has its grid's pty size after the reattach, with no key pressed", async ({
   page,
 }) => {
+  await page.clock.install();
   const { terminal, link } = await openNewTerminalBehindLatency(page, RELAY_LATENCY_MS);
   const address = (await terminal.getAttribute("data-terminal")) ?? "";
   await expect.poll(() => sizesAgree(address, terminal), { timeout: 15_000 }).toBe("agree");
   const opened = link.opened();
-  await link.drop(true);
+  await dropUntilNotice(page, link);
   const reconnecting = page.getByRole("status").filter({ hasText: "Reconnecting" });
   await expect(reconnecting).toBeVisible({ timeout: 20_000 });
   const before = await gridSize(terminal);
@@ -127,7 +129,7 @@ async function splitWithUnfocusedPane(page: Page): Promise<{ readonly focused: L
 async function blipWithResize(page: Page, link: HcSocket, focused: Locator, unfocused: Locator): Promise<void> {
   const beforeFocused = await gridSize(focused);
   const opened = link.opened();
-  await link.drop(true);
+  await dropUntilNotice(page, link);
   const reconnecting = page.getByRole("status").filter({ hasText: "Reconnecting" });
   await expect(reconnecting).toBeVisible({ timeout: 20_000 });
   await page.setViewportSize({ width: 900, height: 600 });
@@ -154,6 +156,7 @@ async function blipWithResize(page: Page, link: HcSocket, focused: Locator, unfo
 test("an unfocused split pane resized while the link was down has its grid's pty size after the reattach, with nothing focused or typed", async ({
   page,
 }) => {
+  await page.clock.install();
   const link = await routeHcSocket(page);
   await page.goto("/");
   const { focused, unfocused } = await splitWithUnfocusedPane(page);
@@ -167,6 +170,7 @@ test("an unfocused split pane another device is using keeps that device's pty si
   page,
   browser,
 }) => {
+  await page.clock.install();
   const link = await routeHcSocket(page);
   await page.goto("/");
   const { focused, unfocused } = await splitWithUnfocusedPane(page);

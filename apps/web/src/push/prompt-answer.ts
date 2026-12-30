@@ -1,5 +1,6 @@
 import type { PushHostLine } from "@doriface/protocol";
 import { useSyncExternalStore } from "react";
+import { Listeners } from "../storage/listeners.ts";
 
 /**
  * An answer the page sends for a notice's Allow or one of its prompt's rows, in #192's banner states. `waiting`: the page is not on
@@ -16,22 +17,15 @@ export interface PromptAnswerState {
 }
 
 let state: PromptAnswerState | null = null;
-const listeners = new Set<() => void>();
+const listeners = new Listeners();
 function set(next: PromptAnswerState | null): void {
   state = next;
-  for (const listener of listeners) listener();
+  listeners.notify();
 }
 
 export const dismissPromptAnswer = (): void => set(null);
 
-export const usePromptAnswer = (): PromptAnswerState | null =>
-  useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => state,
-  );
+export const usePromptAnswer = (): PromptAnswerState | null => useSyncExternalStore(listeners.subscribe, () => state);
 
 /** The part of `document` that says whether the page is on screen. */
 export interface Visibility {

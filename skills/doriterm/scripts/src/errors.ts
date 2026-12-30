@@ -43,6 +43,7 @@ export type SdkCode =
   | "conversation_unknown" // a send expected a conversation, and which one it is cannot be known
   | "protected" // a person opened the terminal
   | "person_only" // a person answers it in the app
+  | "option_missing" // the prompt has no option of that label; nothing was typed
   | "screen_unread" // a terminal could not be looked at before typing; nothing was typed
   | "live" // the terminal still runs where only an ended one will do
   | "too_large" // a result did not fit and was not returned cut
@@ -115,6 +116,7 @@ const KIND_OF_CODE: Readonly<Record<string, Kind>> = {
   finished: "wrong_state",
   not_open: "wrong_state",
   person_only: "wrong_state",
+  option_missing: "wrong_state",
   screen_unread: "unreachable",
   not_closed: "outcome_unknown",
   held: "wrong_state",

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { guardedLocalStorage, type StorageLike } from "../storage/guarded.ts";
+import { Listeners } from "../storage/listeners.ts";
 
 /** Default scrollback lines requested per attach batch. */
 export const HISTORY_LINES = 2_000;
@@ -42,7 +43,7 @@ function readStored(storage: StorageLike): number | null {
 export class LineLoadingLimitStore {
   #value: number | null;
   readonly #storage: StorageLike;
-  readonly #listeners = new Set<() => void>();
+  readonly #listeners = new Listeners();
 
   constructor(storage: StorageLike = guardedLocalStorage()) {
     this.#storage = storage;
@@ -59,17 +60,14 @@ export class LineLoadingLimitStore {
     return this.#value ?? HISTORY_LINES;
   }
 
-  subscribe = (listener: () => void): (() => void) => {
-    this.#listeners.add(listener);
-    return () => this.#listeners.delete(listener);
-  };
+  readonly subscribe = this.#listeners.subscribe;
 
   set(value: number | null): void {
     const next = value === null || value === HISTORY_LINES ? null : value;
     this.#value = next;
     if (next === null) this.#storage.removeItem(KEY);
     else this.#storage.setItem(KEY, String(next));
-    for (const listener of this.#listeners) listener();
+    this.#listeners.notify();
   }
 
   reset(): void {

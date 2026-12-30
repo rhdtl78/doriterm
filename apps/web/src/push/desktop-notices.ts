@@ -7,10 +7,12 @@ import {
   type NoticeContext,
   type PushPrefs,
   type RouteCores,
+  NoticeTrigger,
+  type NoticeHit,
 } from "@doriface/protocol";
 import { type ConnectionState, connectionStore } from "../connection/store.ts";
 import { type NoticeBridge, noticeBridge, permissionOf } from "./notice-bridge.ts";
-import { NoticeTrigger, type Trigger, wanted } from "./notice-trigger.ts";
+import { wanted } from "./notice-wanted.ts";
 import type { NoticeStep, PushView } from "./push-settings.ts";
 import { describeHit } from "./describe-hit.ts";
 import { readRouteCores } from "./route-cores.ts";
@@ -18,6 +20,7 @@ import { DESKTOP_NOTICES_KEY, type NoticeStorage, parseSavedNotices, type SavedN
 import { guardedLocalStorage } from "../storage/guarded.ts";
 import { REFUSAL_REPORT_MS, retryDelay, type Schedule, timers } from "./notice-timing.ts";
 import { testRefusal } from "./test-refusal.ts";
+import { Listeners } from "../storage/listeners.ts";
 
 export interface DesktopNoticesOptions {
   readonly bridge: NoticeBridge;
@@ -37,7 +40,7 @@ const message = (error: unknown): string => (error instanceof Error ? error.mess
  */
 export class DesktopNotices {
   readonly #options: DesktopNoticesOptions;
-  readonly #listeners = new Set<() => void>();
+  readonly #listeners = new Listeners();
   readonly #trigger = new NoticeTrigger();
   #view: PushView;
   #connection: HcConnection | null = null;
@@ -71,10 +74,7 @@ export class DesktopNotices {
     this.#follow();
   }
 
-  subscribe = (listener: () => void): (() => void) => {
-    this.#listeners.add(listener);
-    return () => this.#listeners.delete(listener);
-  };
+  readonly subscribe = this.#listeners.subscribe;
 
   get view(): PushView {
     return this.#view;
@@ -180,7 +180,7 @@ export class DesktopNotices {
    * A notice whose terminal could not be read in time shows all the same, with the fixed text. Turn off, a changed
    * preference or the pane brought into view while it was looked up wins: it shows nothing (#1929).
    */
-  async #show(hit: Trigger, context: NoticeContext | undefined): Promise<void> {
+  async #show(hit: NoticeHit, context: NoticeContext | undefined): Promise<void> {
     if (!this.#view.on || !wanted(hit, this.#view.prefs, this.#shown, this.#cores)) return;
     try {
       const answer = await this.#options.bridge.show({
@@ -291,7 +291,7 @@ export class DesktopNotices {
 
   #set(change: Partial<PushView>): void {
     this.#view = { ...this.#view, ...change };
-    for (const listener of this.#listeners) listener();
+    this.#listeners.notify();
   }
 }
 

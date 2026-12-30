@@ -193,3 +193,24 @@ test("a split from a tab saved while its terminal starts focuses the new pane, a
     hcOn("host", ["kill", first]);
   }
 });
+
+test("a split that starts while the person types in the sidebar filter leaves the keyboard there", async ({ page }) => {
+  const link = await routeHcSocket(page);
+  await page.goto("/");
+  await openNewTerminal(page);
+  const before = runs(link.sent());
+  const release = link.hold("terminal.run");
+  await page.getByRole("button", { name: "Split right" }).first().click();
+  await expect.poll(() => runs(link.sent()), { timeout: 15_000 }).toBe(before + 1);
+  await page.getByRole("button", { name: "Filter sidebar" }).click();
+  await page.keyboard.type("ho");
+  const filter = page.locator("input:focus");
+  await expect(filter).toHaveValue("ho");
+
+  release();
+  const shown = page.locator('[role="tabpanel"]:not([hidden]) [data-terminal][data-ready="true"]');
+  await expect(shown).toHaveCount(2, { timeout: 15_000 });
+  await expect(shown.nth(1)).toContainText("$", { timeout: 15_000 });
+  await page.keyboard.type("me");
+  await expect(filter).toHaveValue("home");
+});

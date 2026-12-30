@@ -1,18 +1,12 @@
-import { type RefObject, useEffect, useState } from "react";
-
-export interface TabOverflow {
-  readonly start: boolean;
-  readonly end: boolean;
-}
-
-export const NO_OVERFLOW: TabOverflow = { start: false, end: false };
+import type { RefObject } from "react";
+import { NO_EDGES, type ScrollEdges, useEdges } from "../lib/scroll-edges.ts";
 
 /**
  * Which sides of a horizontal tab scroller hide overflowed tabs, given the width its tabs need, with a 1 px tolerance
  * for sub-pixel rounding.
  */
-export function overflowSides(scrollLeft: number, needed: number, clientWidth: number): TabOverflow {
-  if (clientWidth <= 0 || needed <= clientWidth + 1) return NO_OVERFLOW;
+export function overflowSides(scrollLeft: number, needed: number, clientWidth: number): ScrollEdges {
+  if (clientWidth <= 0 || needed <= clientWidth + 1) return NO_EDGES;
   return {
     start: scrollLeft > 1,
     end: scrollLeft + clientWidth < needed - 1,
@@ -32,33 +26,12 @@ function tabsWidth(scroller: HTMLElement): number {
   return last.offsetLeft + last.offsetWidth + Number.parseFloat(getComputedStyle(scroller).paddingRight);
 }
 
+const tabEdges = (scroller: HTMLElement): ScrollEdges =>
+  overflowSides(scroller.scrollLeft, tabsWidth(scroller), scroller.clientWidth);
+
 /** Tracks which horizontal edges of `scroller` overflow as it scrolls, resizes, or changes children. */
-export function useTabOverflow(
+export const useTabOverflow = (
   scroller: RefObject<HTMLElement | null>,
   enabled: boolean,
   layoutKey: string,
-): TabOverflow {
-  const [edges, setEdges] = useState<TabOverflow>(NO_OVERFLOW);
-  useEffect(() => {
-    if (!enabled) {
-      setEdges(NO_OVERFLOW);
-      return undefined;
-    }
-    const element = scroller.current;
-    if (element === null) return undefined;
-    const update = (): void => {
-      const next = overflowSides(element.scrollLeft, tabsWidth(element), element.clientWidth);
-      setEdges((current) => (current.start === next.start && current.end === next.end ? current : next));
-    };
-    update();
-    element.addEventListener("scroll", update, { passive: true });
-    const resize = new ResizeObserver(update);
-    resize.observe(element);
-    for (const child of element.children) resize.observe(child);
-    return () => {
-      element.removeEventListener("scroll", update);
-      resize.disconnect();
-    };
-  }, [scroller, enabled, layoutKey]);
-  return enabled ? edges : NO_OVERFLOW;
-}
+): ScrollEdges => useEdges(scroller, tabEdges, enabled, layoutKey);

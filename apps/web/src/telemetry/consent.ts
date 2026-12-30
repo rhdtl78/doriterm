@@ -1,3 +1,4 @@
+import { Listeners } from "../storage/listeners.ts";
 import {
   type ClientForgetResult,
   DEFAULT_TELEMETRY_PREFERENCES,
@@ -67,7 +68,7 @@ function snapshotOf(status: TelemetryStatus, hostSync: HostSyncStatus): Telemetr
 /** Reactive consent state for the UI; every change goes through the surface's one SDK client. */
 export class TelemetryConsentStore {
   readonly #backend: TelemetryBackend;
-  readonly #listeners = new Set<() => void>();
+  readonly #listeners = new Listeners();
   #snapshot: TelemetryConsentSnapshot;
 
   constructor(backend: TelemetryBackend) {
@@ -83,10 +84,7 @@ export class TelemetryConsentStore {
     return this.#backend.desktop;
   }
 
-  subscribe = (listener: () => void): (() => void) => {
-    this.#listeners.add(listener);
-    return () => this.#listeners.delete(listener);
-  };
+  readonly subscribe = this.#listeners.subscribe;
 
   async refresh(): Promise<void> {
     this.#publish(await this.#backend.status(), this.#snapshot.hostSync);
@@ -126,6 +124,6 @@ export class TelemetryConsentStore {
 
   #publish(status: TelemetryStatus, hostSync: HostSyncStatus): void {
     this.#snapshot = snapshotOf(status, hostSync);
-    for (const listener of this.#listeners) listener();
+    this.#listeners.notify();
   }
 }

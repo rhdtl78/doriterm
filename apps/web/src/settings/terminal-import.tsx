@@ -1,4 +1,4 @@
-import { Badge, Button, Dialog } from "@doriface/ui";
+import { Badge, Button, ConfirmDialog } from "@doriface/ui";
 import { useState } from "react";
 import { terminalConfigStore } from "../ghostty/config-store.ts";
 import { mergeConfig, parseGhosttyConfig, type LineStatus, type ParsedConfig } from "../ghostty/parse.ts";
@@ -22,31 +22,18 @@ export function ImportPreview({ parsed, onClose }: { readonly parsed: ParsedConf
   const applied = counts.applies + counts["new-terminals"];
   const skipped = counts.invalid + counts.unknown;
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
+    <ConfirmDialog
       title="Import this Ghostty config?"
       description={`${applied} ${applied === 1 ? "key applies" : "keys apply"}, ${counts.unsupported} kept but not applied, ${skipped} skipped.`}
       className="w-[min(36rem,calc(100%-2rem))]"
-      actions={
-        <>
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            variant="primary"
-            disabled={parsed.config.size === 0}
-            onClick={() => {
-              void terminalConfigStore.update((current) => mergeConfig(current, parsed.config));
-              onClose();
-            }}
-          >
-            Import
-          </Button>
-        </>
-      }
+      action="Import"
+      variant="primary"
+      disabled={parsed.config.size === 0}
+      onConfirm={() => {
+        void terminalConfigStore.update((current) => mergeConfig(current, parsed.config));
+        onClose();
+      }}
+      onCancel={onClose}
     >
       <ul className="flex max-h-72 flex-col overflow-auto rounded-md border border-border font-mono text-sm">
         {parsed.lines.map((line) => (
@@ -65,7 +52,7 @@ export function ImportPreview({ parsed, onClose }: { readonly parsed: ParsedConf
           </li>
         ))}
       </ul>
-    </Dialog>
+    </ConfirmDialog>
   );
 }
 

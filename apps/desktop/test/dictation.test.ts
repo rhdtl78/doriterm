@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { DictationHost } from "../src/main/dictation.ts";
 import { loadSpeech } from "../src/main/speech.ts";
-import { isDictationEvent, isDictationLanguage } from "../src/shared/bridge.ts";
+import { isDictationEvent, isDictationLanguage } from "@doriface/protocol/desktop";
 import { Addon, mic, Page, setup } from "./dictation-fakes.ts";
 
 describe("dictation permissions, in the system's order", () => {

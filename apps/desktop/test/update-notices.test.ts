@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { pendingNotices } from "../src/main/update-notices.ts";
-import type { UpdateNotice } from "../src/shared/update.ts";
+import type { UpdateNotice } from "@doriface/protocol/desktop";
 
 const refused: UpdateNotice = { kind: "no-space", version: "0.2.0", needsMb: 778, freeMb: 500, drive: "C:" };
 const ready: UpdateNotice = { kind: "ready", version: "0.2.0", automatic: true };

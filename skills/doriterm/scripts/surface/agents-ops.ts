@@ -23,7 +23,7 @@ const ADDRESS = s.string({ description: "A live terminal's address (t3, machine/
 
 const ANSWER = s.json<Answer>({
   description:
-    "An option label, several labels, or free text; with several questions, an object of one such answer per header.",
+    "An option label, several labels, or, to a session, free text; with several questions, an object of one such answer per header.",
   anyOf: [
     { type: "string" },
     { type: "array", items: { type: "string" } },
@@ -69,18 +69,23 @@ export const agentsOps = (dt: Doriterm) => ({
   }),
   answer: op({
     description:
-      "Answer one waiting question (a terminal address, a thread id or prefix, or a request id) and read back that it closed. A person answers a permission question or a sign-in in the app: refused here as person_only, also with asked, and so are a request whose program named no reason and, in a terminal, a question of any agent but Claude Code and Codex, whose screens it reads. Refused as not_open when it was answered or left meanwhile, protected for the person's own without asked.",
+      "Answer one waiting question (a terminal address, a thread id or prefix, or a request id) and read back that it closed. In a terminal an agent opened, the answer is the exact label of an option of the prompt on its screen (a permission question, a trust question, a plan, a choice; Claude Code and Codex). option_missing: no such label, nothing typed. person_only, also with asked: the person's own terminal, a sign-in, a password, an account, a purchase, or a prompt that cannot be read. Refused as not_open when it was answered or left meanwhile, protected for the person's own session without asked.",
     input: s.object({
       target: s.string({
         description:
           "A terminal address, a thread id (or 8+ character prefix) or a request id from agents_waiting.",
       }),
       answer: ANSWER,
-      comment: s.optional(s.string({ description: "Words that go with the answer." })),
+      comment: s.optional(
+        s.string({
+          description:
+            "Words that go with the answer to a session; a terminal's option takes none.",
+        }),
+      ),
       asked: s.optional(
         s.string({
           description:
-            "The person's own words asking for this answer; required for their own agents. They open no permission question and no sign-in.",
+            "The person's own words asking for this answer; required for a session of theirs. They open no prompt in a terminal.",
         }),
       ),
     }),

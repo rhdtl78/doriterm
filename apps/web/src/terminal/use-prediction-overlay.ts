@@ -10,6 +10,7 @@ import {
 } from "./prediction-cells.ts";
 import { HeldRelease } from "./held-release.ts";
 import { paintedCells, predictedCursor } from "./prediction-hold.ts";
+import { Listeners } from "../storage/listeners.ts";
 
 /** Where typing goes next while predictions are painted (null: at the real cursor), and a call when that moves. */
 export interface PredictedCursor {
@@ -19,17 +20,14 @@ export interface PredictedCursor {
 
 function cursorChannel(): PredictedCursor & { set(next: ReturnType<PredictedCursor["cursor"]>): void } {
   let current: ReturnType<PredictedCursor["cursor"]> = null;
-  const listeners = new Set<() => void>();
+  const listeners = new Listeners();
   return {
     cursor: () => current,
-    subscribe: (changed) => {
-      listeners.add(changed);
-      return () => listeners.delete(changed);
-    },
+    subscribe: listeners.subscribe,
     set: (next) => {
       if (next?.row === current?.row && next?.col === current?.col) return;
       current = next;
-      for (const listener of listeners) listener();
+      listeners.notify();
     },
   };
 }

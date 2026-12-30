@@ -42,6 +42,7 @@ export async function openSessionOn(
       remoteStatic: base64urlDecode(settings.hostKey),
       ...(earlyAllowed(suite) ? { early: HELLO_LINE } : {}),
       recordBatching: true,
+      shapeGzip: true,
       suite,
     });
   } catch (error) {

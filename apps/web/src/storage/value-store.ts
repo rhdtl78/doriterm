@@ -1,9 +1,10 @@
 import { useSyncExternalStore } from "react";
+import { Listeners } from "./listeners.ts";
 
 /** One value, and who hears of its changes. */
 export class ValueStore<T> {
   #value: T;
-  readonly #listeners = new Set<() => void>();
+  readonly #listeners = new Listeners();
 
   constructor(initial: T) {
     this.#value = initial;
@@ -13,16 +14,13 @@ export class ValueStore<T> {
     return this.#value;
   }
 
-  subscribe = (listener: () => void): (() => void) => {
-    this.#listeners.add(listener);
-    return () => void this.#listeners.delete(listener);
-  };
+  readonly subscribe = this.#listeners.subscribe;
 
   /** Tells every listener, unless the value is the one already held. */
   set(value: T): void {
     if (value === this.#value) return;
     this.#value = value;
-    for (const listener of this.#listeners) listener();
+    this.#listeners.notify();
   }
 }
 

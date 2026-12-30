@@ -30,7 +30,7 @@ const osc = (fields: string): string => `printf '\\033]7501;${fields}\\033\\\\'`
 
 /** An agent on one core that works until it gets a line, then reports its turn done; returns its address there. */
 function finishing(core: "host" | "machine", name: string): string {
-  const script = [osc("state=working:app=claude"), "read go", osc("state=done:app=claude"), "exec sleep 600"];
+  const script = [osc("state=working:app=claude"), "read go", osc("state=done:app=claude"), "sleep 600; :"];
   const out = hcOn(core, ["run", "--bg", "--name", name, "--label", "space=push", "--", "sh", "-c", script.join("; ")]);
   const address = String(Reflect.get(JSON.parse(out), "address"));
   suite.endAfterTest(() => endAgent(core, address));

@@ -30,6 +30,7 @@ export const CONNECT_USAGE = `usage: doriface-host connect <hostId | pairing lin
   --fingerprint <fp> with a typed code: the host's fingerprint as \`doriface-host pair\` printed it there (at least
                      its first 4 groups), checked before pairing
   --replace          let a link or code replace a saved host whose key or relay changed (refused otherwise)
+  --no-shape-gzip    ask the host for replies in the original format: do not offer "gzShape":1
   --mcp              speak the Model Context Protocol to the host instead of hc's own: stdin and stdout carry MCP's
                      stdio transport, so an assistant's MCP config is {"command":"doriface-host","args":["connect","--mcp","<hostId>"]}.
                      MCP is off until the host's owner runs \`doriface-host mcp on\` there (or switches it on in Settings).
@@ -91,6 +92,7 @@ export async function connectCommand(args: readonly string[], log: (line: string
       name: { type: "string" },
       fingerprint: { type: "string" },
       replace: { type: "boolean" },
+      "no-shape-gzip": { type: "boolean" },
       mesh: { type: "boolean" },
       attached: { type: "boolean" },
       mcp: { type: "boolean" },
@@ -131,6 +133,7 @@ export async function connectCommand(args: readonly string[], log: (line: string
     deviceName: values.name ?? hostname(),
     fingerprint: values.fingerprint,
     replace: values.replace === true,
+    shapeGzip: !values["no-shape-gzip"],
     stream: values.mcp === true ? ("mcp" as const) : undefined,
     traffic: resolveRelayTraffic({ cli: values["relay-traffic"], env: process.env, stateDir }),
     log,

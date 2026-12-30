@@ -1,6 +1,6 @@
 name: Review Evidence
 
-# Single-runner PR review evidence: TLA-ts formal checks + Model Drift + optional perf diff + sticky verification card.
+# Single-runner PR review evidence: TLA-ts formal checks + Model Drift + sticky verification card.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]

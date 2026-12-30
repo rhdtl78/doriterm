@@ -6,6 +6,7 @@ import type { PageAnswer } from "./notice-click.ts";
 import { pushChannel } from "./push-channel.ts";
 import { type AnswerPhase, answerFromPage, whenVisible } from "./prompt-answer.ts";
 import { trackAttentionAnswered, trackNotificationStep } from "../telemetry/track.ts";
+import { Listeners } from "../storage/listeners.ts";
 
 /** Whether a notice's answer reached the agent, as `omo.outcome` of `omo.doriterm_attention_answered` says it. */
 const answerOutcome = (phase: AnswerPhase | undefined): "delivered" | "stale" | "failed" =>
@@ -29,10 +30,10 @@ interface ClickedTerminal {
 }
 
 let pending: PendingNotice | ClickedTerminal | null = null;
-const listeners = new Set<() => void>();
+const listeners = new Listeners();
 const set = (next: PendingNotice | ClickedTerminal | null): void => {
   pending = next;
-  for (const listener of listeners) listener();
+  listeners.notify();
 };
 
 /** Whether a tapped notice is waiting to open its pane: it, not the phone's remembered place, decides what a start shows. */
@@ -57,16 +58,13 @@ export const forgetNotices = (): void => {
 };
 const setLaunchPending = (next: boolean): void => {
   launchPending = next;
-  for (const listener of listeners) listener();
+  listeners.notify();
 };
 
 /** Whether the tap that launched an app is still unknown; a browser and the desktop app never wait for one. */
 export function useLaunchTapPending(): boolean {
   return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
+    listeners.subscribe,
     () => launchPending,
     () => false,
   );
@@ -160,13 +158,7 @@ export function listenForDesktopNotices(toWorkspace: () => void, scope: object =
  * which terminal it was. A notice from another host, or one the host no longer knows, opens nothing more.
  */
 export function useNoticeOpen(hostId: string | undefined, open: (address: string) => void): void {
-  const notice = useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => pending,
-  );
+  const notice = useSyncExternalStore(listeners.subscribe, () => pending);
   useEffect(() => {
     if (notice !== null) takeNotice(notice, hostId, open);
   }, [notice, hostId, open]);

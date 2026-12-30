@@ -1,7 +1,7 @@
 import type { HcConnection } from "@doriface/client";
 import { GIT_FACTS_DOC, type GitFacts, type GitFactsDoc, type MachineView, parseGitFacts } from "@doriface/protocol";
 import type { SpaceGit } from "@doriface/ui";
-import { createContext, use, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { pollWhileVisible } from "../connection/poll-while-visible.ts";
 
 /** How often the page reads the facts again; the host writes them on its own cadence. */
@@ -26,10 +26,6 @@ export function shownGit(facts: GitFacts | undefined): SpaceGit | undefined {
   const git = { detached, ahead, behind, dirty };
   return branch === undefined ? git : { branch, ...git };
 }
-
-export const GitFactsContext = createContext<GitFactsOf>(() => undefined);
-
-export const useGitFactsOf = (): GitFactsOf => use(GitFactsContext);
 
 /** One machine's read: the document it holds (undefined when it has none), or "failed" when it could not be asked. */
 export type FactsRead = readonly [machine: string, read: GitFactsDoc | undefined | "failed"];

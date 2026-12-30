@@ -5,7 +5,7 @@ import { parseRecord } from "@doriface/mesh";
 import type { MemberEntry } from "./authorize-index.ts";
 import { indexOf } from "./anti-entropy.ts";
 import { DialPolicy } from "./dial-policy.ts";
-import { type LiveParts, liveFactsOf } from "./live-facts.ts";
+import { type LiveParts, liveFactsOf, wallDates } from "./live-facts.ts";
 import { MemberDialer } from "./member-dialer.ts";
 import { Reconciler } from "./reconciler.ts";
 import { FakeClock, seededRandom, settle } from "./testing/fake-clock.ts";
@@ -48,12 +48,12 @@ describe("a member's presence in status (section 8.6: an authenticated session f
     const { clock, mesh, a, b } = pair();
     await b.gossip.sync(a.member, "push");
     await settle();
-    expect(liveFactsOf(partsOf(a), clock).peers.get(b.member.signPub)?.presence).toBe(true);
+    expect(liveFactsOf(partsOf(a), wallDates(clock)).peers.get(b.member.signPub)?.presence).toBe(true);
     mesh.offline("b");
     a.write("ack");
     // A member that was reached is reconnecting for 5 s (#2448): its refusals show once the dial at 5 s failed too.
     await clock.advance(6_000);
-    const facts = liveFactsOf(partsOf(a), clock).peers.get(b.member.signPub);
+    const facts = liveFactsOf(partsOf(a), wallDates(clock)).peers.get(b.member.signPub);
     expect(facts?.gate?.refusals).toBe(1);
     expect(facts?.presence).toBe(false);
   });
@@ -62,8 +62,8 @@ describe("a member's presence in status (section 8.6: an authenticated session f
 describe("presence through an hc line (section 8.2: any authenticated session from the member)", () => {
   test("a member with no sync session but an open hc line reads as present", () => {
     const { clock, a, b } = pair();
-    expect(liveFactsOf(partsOf(a), clock).peers.get(b.member.signPub)?.presence).toBe(false);
-    const facts = liveFactsOf(partsOf(a, [b.member.noisePub]), clock);
+    expect(liveFactsOf(partsOf(a), wallDates(clock)).peers.get(b.member.signPub)?.presence).toBe(false);
+    const facts = liveFactsOf(partsOf(a, [b.member.noisePub]), wallDates(clock));
     expect(facts.peers.get(b.member.signPub)?.presence).toBe(true);
   });
 });
@@ -72,7 +72,7 @@ describe("the gate in status (section 8.2)", () => {
   test("a 4429 is not shown as an offline member: the budget's halving names it", () => {
     const { clock, a, b } = pair();
     a.policy.report(b.member.signPub, 4429);
-    const facts = liveFactsOf(partsOf(a), clock);
+    const facts = liveFactsOf(partsOf(a), wallDates(clock));
     expect(facts.peers.get(b.member.signPub)?.gate).toBeNull();
     expect(facts.budget.halvedUntil).toBeInstanceOf(Date);
   });
@@ -81,7 +81,7 @@ describe("the gate in status (section 8.2)", () => {
     const { clock, a, b } = pair();
     a.policy.report(b.member.signPub, "connected");
     a.policy.report(b.member.signPub, 4404);
-    const facts = liveFactsOf(partsOf(a), clock);
+    const facts = liveFactsOf(partsOf(a), wallDates(clock));
     expect(facts.peers.get(b.member.signPub)?.gate).toBeNull();
   });
 });
@@ -97,7 +97,7 @@ describe("the counters and the revoke hint in status (sections 8.6 and 10.1)", (
     expect(highest).toBeGreaterThan(0);
     await b.gossip.sync(a.member, "push");
     await settle();
-    expect(liveFactsOf(partsOf(a), clock).peerCounter).toBe(0);
+    expect(liveFactsOf(partsOf(a), wallDates(clock)).peerCounter).toBe(0);
   });
 
   test("a sync dial a member refused with 4401 marks this host possibly revoked, until a dial to it connects", async () => {
@@ -174,7 +174,7 @@ describe("a member's line in status (section 8.1)", () => {
       peerCounter: 0,
       possiblyRevoked: false,
     };
-    const facts = liveFactsOf({ policy, gossip, reconciler, openFrom: () => false }, clock);
+    const facts = liveFactsOf({ policy, gossip, reconciler, openFrom: () => false }, wallDates(clock));
     expect(facts.lines.get(b.signPub)?.state).toBe("connected");
   });
 
@@ -200,7 +200,7 @@ describe("a member's line in status (section 8.1)", () => {
       peerCounter: 0,
       possiblyRevoked: false,
     };
-    const facts = liveFactsOf({ policy, gossip, reconciler, openFrom: () => false }, clock);
+    const facts = liveFactsOf({ policy, gossip, reconciler, openFrom: () => false }, wallDates(clock));
     expect(facts.lines.get(b.signPub)?.replaced).toEqual({ name: "b", kind: "ssh" });
     expect((await machines.list()).map((machine) => machine.name)).toEqual(["b"]);
   });
@@ -210,5 +210,32 @@ describe("the owed count's cost (status runs on the host's event loop)", () => {
   test("a stored set is hashed and parsed once, however many peers and status calls read it", () => {
     expect(indexOf(STORED)).toBe(indexOf(STORED));
     expect(indexOf([...STORED])).not.toBe(indexOf(STORED));
+  });
+});
+
+describe("the dates in status", () => {
+  const START = 1_800_000_000_000;
+
+  test("stay the same while nothing happens, however the two clocks round (#5610)", async () => {
+    const { clock, a, b } = pair();
+    await b.gossip.sync(a.member, "push");
+    await settle();
+    let passed = 0;
+    // The wall clock has whole milliseconds, the mesh's own has fractions.
+    const wallAt = wallDates({ now: () => clock.now() + passed }, () => Math.floor(START + passed));
+    const synced = new Set<string | undefined>();
+    for (; passed < 60; passed += 0.3)
+      synced.add(liveFactsOf(partsOf(a), wallAt).peers.get(b.member.signPub)?.lastSync?.toISOString());
+    expect([...synced]).toEqual([
+      new Date(START + (a.gossip.lastSync(b.member.signPub) ?? 0) - clock.now()).toISOString(),
+    ]);
+  });
+
+  test("follow a wall clock that was set, or that ran on while the computer slept", () => {
+    let wall = START;
+    const wallAt = wallDates({ now: () => 500 }, () => wall);
+    expect(wallAt(500).getTime()).toBe(START);
+    wall += 3_600_000;
+    expect(wallAt(500).getTime()).toBe(START + 3_600_000);
   });
 });

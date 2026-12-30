@@ -5,6 +5,11 @@
 # directory restored by actions/cache. Writes save-debs=true to $GITHUB_OUTPUT when it put a new cache set in the deb cache
 # directory: an empty cache it filled, or a stale or partial one it completed from the mirror.
 #
+# From zero runs the contributor guide, whose own `playwright install --with-deps` has to install the packages, so there
+# the script works around it in two calls and installs nothing (doriterm#5688):
+#   --offer <deb cache dir>    before: apt finds the cached files as downloaded already, and the mirror serves the rest
+#   --collect <deb cache dir>  after: puts the installed set in the directory; save-debs=true when it changed
+#
 # doriterm#1012: on the ubuntu-24.04 image Chromium is missing nine font packages, 21.1 MB, and the Azure mirror has
 # served them at about 38 kB/s - nothing stalls, so neither retries nor an http timeout help, and the download outlasts
 # its time limit. They come from the frozen release pocket, so for one Playwright version (which decides the list) and
@@ -15,13 +20,52 @@
 # anything missing, and only when it passes is the mirror skipped. Otherwise this falls through to the mirror.
 set -euo pipefail
 
-debs="${1:?usage: playwright-linux-deps.sh <deb cache dir>}"
+mode=install
+case "${1:-}" in
+  --offer | --collect)
+    mode="${1#--}"
+    shift
+    ;;
+esac
+debs="${1:?usage: playwright-linux-deps.sh [--offer | --collect] <deb cache dir>}"
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 # apt's own paths; tests point them at a scratch directory.
 archives="${PLAYWRIGHT_APT_ARCHIVES:-/var/cache/apt/archives}"
 conf="${PLAYWRIGHT_APT_CONF:-/etc/apt/apt.conf.d/99-playwright-ci}"
 mirrors="${PLAYWRIGHT_APT_MIRRORS:-/etc/apt/apt-mirrors.txt}"
 save=false
+
+# The new cache is every file in the archive whose version is the one now installed: the cached files that still count
+# and what the mirror added, without a version an update replaced. Saving only the mirror's downloads would cut the
+# cache down to the missing packages, so the next run would fall back again and the set would flip between the two.
+# The workflow saves it under a key of its own (one per run), and restoring by the key's prefix picks the newest set.
+collect() {
+  local fresh="$debs.next" f package before
+  before=$(cd "$debs" 2>/dev/null && ls -- *.deb 2>/dev/null || true)
+  rm -rf "$fresh"
+  mkdir -p "$fresh"
+  for f in "$archives"/*.deb; do
+    [ -e "$f" ] || continue
+    package=$(dpkg-deb -f "$f" Package)
+    if [ "$(dpkg-query -W -f='${Version}' "$package" 2>/dev/null)" = "$(dpkg-deb -f "$f" Version)" ]; then
+      cp "$f" "$fresh"/
+    fi
+  done
+  if compgen -G "$fresh/*.deb" >/dev/null; then
+    [ "$before" = "$(cd "$fresh" && ls -- *.deb)" ] || save=true
+    rm -rf "$debs"
+    mv "$fresh" "$debs"
+    echo "caching $(find "$debs" -name '*.deb' | wc -l) packages for the next run (changed: $save)"
+  else
+    rm -rf "$fresh"
+  fi
+  echo "save-debs=$save" >> "$GITHUB_OUTPUT"
+}
+
+if [ "$mode" = collect ]; then
+  collect
+  exit 0
+fi
 
 # A configuration file rather than -o options, so the limits reach the apt-get calls install-deps makes itself. The
 # Acquire limits are apt-bounds.conf's, which apt-bounds.sh also writes, so the two cannot drift apart; keeping the
@@ -30,6 +74,12 @@ save=false
 { cat "$here/apt-bounds.conf"; printf '%s\n' 'APT::Keep-Downloaded-Packages "true";' 'DPkg::Lock::Timeout "30";'; } |
   sudo tee "$conf" >/dev/null
 sudo apt-get clean
+
+if [ "$mode" = offer ]; then
+  if compgen -G "$debs/*.deb" >/dev/null; then sudo cp "$debs"/*.deb "$archives"/; fi
+  echo "apt has $(find "$archives" -maxdepth 1 -name '*.deb' | wc -l) of Playwright's packages downloaded already"
+  exit 0
+fi
 
 if compgen -G "$debs/*.deb" >/dev/null; then
   echo "apt cache hit: installing $(find "$debs" -name '*.deb' | wc -l) cached packages without the mirror"
@@ -72,26 +122,4 @@ else
   fi
 fi
 
-# The new cache is every file in the archive whose version is the one now installed: the cached files that still count
-# and what the mirror added, without a version an update replaced. Saving only the mirror's downloads would cut the
-# cache down to the missing packages, so the next run would fall back again and the set would flip between the two.
-# The workflow saves it under a key of its own (one per run), and restoring by the key's prefix picks the newest set.
-fresh="$debs.next"
-rm -rf "$fresh"
-mkdir -p "$fresh"
-for f in "$archives"/*.deb; do
-  [ -e "$f" ] || continue
-  package=$(dpkg-deb -f "$f" Package)
-  if [ "$(dpkg-query -W -f='${Version}' "$package" 2>/dev/null)" = "$(dpkg-deb -f "$f" Version)" ]; then
-    cp "$f" "$fresh"/
-  fi
-done
-if compgen -G "$fresh/*.deb" >/dev/null; then
-  rm -rf "$debs"
-  mv "$fresh" "$debs"
-  echo "caching $(find "$debs" -name '*.deb' | wc -l) packages for the next run"
-  save=true
-else
-  rm -rf "$fresh"
-fi
-echo "save-debs=$save" >> "$GITHUB_OUTPUT"
+collect

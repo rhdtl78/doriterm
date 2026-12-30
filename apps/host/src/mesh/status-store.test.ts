@@ -143,6 +143,13 @@ function meshAtF() {
 const readable = (status: unknown) => parseMeshStatus(JSON.parse(JSON.stringify(status)));
 
 describe("the stored status is always one the status parser reads (contract v1.5 mesh status)", () => {
+  test.each(["+010000-01-01T00:00:00.000Z", "-000001-01-01T00:00:00.000Z"])("a revoke dated %s shows no time", (at) => {
+    const { f, b, mesh } = meshAtF();
+    const body = { ...mesh.next(f, "revoke", { signPubs: [signPubOf(b)], reason: "revoke" }), at };
+    mesh.store.merge([signRecord(body, f.identity.sign.secretKey)]);
+    expect(readable(storedMeshStatus(mesh.store, f.identity, IDLE_MESH_HOOKS))?.revoked).toMatchObject([{ at: null }]);
+  });
+
   test("a revoke whose display time is not an ISO instant shows no time instead of an unreadable status", () => {
     const { f, b, mesh } = meshAtF();
     const body = { ...mesh.next(f, "revoke", { signPubs: [signPubOf(b)], reason: "revoke" }), at: "yesterday" };

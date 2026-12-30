@@ -8,7 +8,8 @@ import { placement } from "./drop-placement.ts";
 import { TabItem, stripTabId, type WorkspaceTab } from "./tab-item.tsx";
 import { TabNewButton } from "./tab-new-button.tsx";
 import { TabOverflowMenu } from "./tab-overflow-menu.tsx";
-import { type TabOverflow, useTabOverflow } from "./tab-overflow.ts";
+import type { ScrollEdges } from "../lib/scroll-edges.ts";
+import { useTabOverflow } from "./tab-overflow.ts";
 import { tabWheelStep } from "./tab-wheel.ts";
 
 export type { TabDragOut } from "./tab-drag.ts";
@@ -28,7 +29,7 @@ const STRIP_GROUP = cn(
   "data-overflow-start:data-overflow-end:[mask-image:linear-gradient(to_right,transparent,black_16px,black_calc(100%-16px),transparent)]",
 );
 
-const edgeAttributes = (edges: TabOverflow) => ({
+const edgeAttributes = (edges: ScrollEdges) => ({
   ...(edges.start ? { "data-overflow-start": "" } : {}),
   ...(edges.end ? { "data-overflow-end": "" } : {}),
 });

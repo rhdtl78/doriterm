@@ -282,3 +282,56 @@ test("a phone only watching draws the program at the pty's size, so a desktop-wi
     endAgent("host", address);
   }
 });
+
+test("a press in the terminal takes its size back though its field never lost the focus, and the program hears of no focus (#5153)", async ({
+  page,
+  browser,
+}) => {
+  const address = startIdleShell("host", "pressed-again");
+  try {
+    seedSpaces([
+      {
+        id: "spc-pressed-again",
+        name: "pressed-again",
+        folder: "",
+        tabs: [{ id: "tb-pressed-again", name: "", terminal: address }],
+      },
+    ]);
+    await page.goto("/");
+    const desktop = page.locator(`[data-terminal="${address}"]`);
+    const field = desktop.getByRole("textbox");
+    await expect(desktop).toBeVisible({ timeout: 20_000 });
+    await field.focus();
+    // The program asks for focus reports and prints what it is sent.
+    await page.keyboard.type("printf '\\033[?1004h'; cat -v");
+    await page.keyboard.press("Enter");
+    await expect(desktop).toContainText("cat -v");
+    await expect.poll(() => sizesAgree(address, desktop), { timeout: 15_000 }).toBe("agree");
+    const own = coreSize(address);
+
+    await withUnusedBrowser(browser, async (behind) => {
+      const other = behind.locator(`[data-terminal="${address}"]`);
+      await behind.goto("/");
+      await expect(other).toBeVisible({ timeout: 20_000 });
+      await use(behind, other);
+      await expect.poll(() => coreSize(address), { timeout: 15_000 }).not.toBe(own);
+      const taken = coreSize(address);
+
+      // Only looked at, the terminal stays the other device's, though the page's focus is in it.
+      await expect(field).toBeFocused();
+      await page.mouse.move(0, 0);
+      expect(coreSize(address)).toBe(taken);
+      const reports = async (): Promise<number> => (await desktop.innerText()).split(/\^\[\[[IO]/).length - 1;
+      const heard = await reports();
+      await desktop.click();
+      await expect.poll(() => coreSize(address), { timeout: 15_000 }).toBe(own);
+      await expect.poll(() => sizesAgree(address, desktop)).toBe("agree");
+      // What is typed is echoed after anything the press sent.
+      await page.keyboard.type("after-press");
+      await expect(desktop).toContainText("after-press");
+      expect(await reports()).toBe(heard);
+    });
+  } finally {
+    endAgent("host", address);
+  }
+});

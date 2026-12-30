@@ -1,5 +1,6 @@
 import { DspDocument, type DspNode } from "./document.ts";
 import { encodeMessage, DspReader, type DspMessage } from "./reader.ts";
+import { Listeners } from "../storage/listeners.ts";
 
 export type SurfaceMode = "inline" | "screen" | "flow";
 
@@ -105,7 +106,7 @@ export class DspSession {
   readonly #reader = new DspReader();
   readonly #placed = new DspReader();
   readonly #surfaces = new Map<string, OpenSurface>();
-  readonly #listeners = new Set<() => void>();
+  readonly #listeners = new Listeners();
   #view: DspView = NO_SURFACE;
   #changed = false;
   #blobs: ReadonlyMap<string, DspBlob> = NO_BLOBS;
@@ -115,10 +116,7 @@ export class DspSession {
     this.#kinds = kinds;
   }
 
-  subscribe = (listener: () => void): (() => void) => {
-    this.#listeners.add(listener);
-    return () => this.#listeners.delete(listener);
-  };
+  readonly subscribe = this.#listeners.subscribe;
 
   getSnapshot = (): DspView => this.#view;
 
@@ -332,6 +330,6 @@ export class DspSession {
                     focus: shown.document.focus,
                   },
           };
-    for (const listener of this.#listeners) listener();
+    this.#listeners.notify();
   }
 }

@@ -1,9 +1,11 @@
-import { afterEach, expect, jest, test } from "bun:test";
+import { afterAll, afterEach, expect, jest, test } from "bun:test";
 import { UnprovenLinks } from "../connection/wake.ts";
 import { type Dropped, HeldInput, HOLD_BYTES, HOLD_MS, type InputSink } from "./held-input.ts";
-import { answering, answersHeard, sessionLink } from "./session-link.test-support.ts";
+import { answering, answersHeard, endLines, sessionLink } from "./session-link.test-support.ts";
 import { MachineLines } from "./machine-lines.ts";
 import type { TerminalInput } from "./terminal-view-props.ts";
+
+afterAll(endLines);
 
 // #2003 (DORITERM-15): input that waits for a stream after the connection dropped is held as input for an added
 // machine's line is (#1489): at most HOLD_MS and HOLD_BYTES, in the order typed (#2303).

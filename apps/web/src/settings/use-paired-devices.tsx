@@ -1,5 +1,5 @@
 import { MESH_STATUS_DOC, PAIRED_DEVICES_DOC } from "@doriface/protocol";
-import { Button, Dialog } from "@doriface/ui";
+import { ConfirmDialog } from "@doriface/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useConnection } from "../connection/store.ts";
 import { rosterFor } from "../roster/roster.ts";
@@ -104,30 +104,18 @@ export function usePairedDevices(): PairedDevices {
 export function RevokeDeviceDialog({ paired }: { readonly paired: PairedDevices }) {
   const { revoking, ask, revoke } = paired;
   return (
-    <Dialog
+    <ConfirmDialog
       open={revoking !== null}
       alert
       title={`Revoke ${revoking?.name ?? "this device"}?`}
       description="It loses access to this computer at once and has to be paired again with a new code."
       className="w-[min(28rem,calc(100%-2rem))]"
-      onOpenChange={(next) => {
-        if (!next) ask(null);
+      action="Revoke"
+      variant="primary"
+      onConfirm={() => {
+        if (revoking !== null) void revoke(revoking);
       }}
-      actions={
-        <>
-          <Button variant="ghost" onClick={() => ask(null)}>
-            Cancel
-          </Button>
-          <Button
-            variant="primary"
-            onClick={() => {
-              if (revoking !== null) void revoke(revoking);
-            }}
-          >
-            Revoke
-          </Button>
-        </>
-      }
+      onCancel={() => ask(null)}
     />
   );
 }

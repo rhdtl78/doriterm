@@ -21,7 +21,7 @@ function startWaiting(name: string, app: string, generic = false): string {
     "IFS= read -r line",
     osc(`state=working:app=${app}`),
     `printf 'got:%s\\n' "$line" | cat -v`,
-    "exec sleep 600",
+    "sleep 600; :",
   ].join("; ");
   const started: unknown = JSON.parse(hcOn("host", ["run", "--bg", "--name", name, "--", "sh", "-c", script]));
   if (typeof started !== "object" || started === null || !("address" in started)) throw new Error("no address");

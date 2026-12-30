@@ -108,7 +108,12 @@ export function useApproval(
             now === undefined
               ? put.current !== readKey
               : now.state.kind === "waiting" || !showsPrompt(now.mark, latest.current);
-          return open && now?.mark.screen !== mark.screen ? { mark, state: { kind: "waiting" }, confirmed } : now;
+          // The core tells `blocked` before the wait's turn: a card drawn in between takes the turn when it comes, or it
+          // would count as a prompt already over.
+          const renumbered = now?.state.kind === "waiting" && now.mark.turn !== mark.turn;
+          return open && (renumbered || now?.mark.screen !== mark.screen)
+            ? { mark, state: { kind: "waiting" }, confirmed }
+            : now;
         });
         // Once confirmed, the card holds the core's mark itself, so an answer starts in the tap with nothing to wait on.
         void confirmed.then((sure) =>

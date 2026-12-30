@@ -75,6 +75,7 @@ export const RECORD_BATCH_VERSION = 1;
 
 export interface HandshakePayloadOptions {
   readonly recordBatching?: boolean | undefined;
+  readonly shapeGzip?: boolean | undefined;
   /** Message 1: the client can use the host's suite record (`"pq":1`). Message 2: a record follows the line. */
   readonly pq?: boolean | undefined;
   /** A pairing hello: the device waits for the owner's approval (`"wait":1`). */
@@ -86,7 +87,11 @@ const batchField = (options?: HandshakePayloadOptions): { readonly batch?: typeo
 
 const pqField = (options?: HandshakePayloadOptions): { readonly pq?: 1 } => (options?.pq === true ? { pq: 1 } : {});
 
-const lineFields = (options?: HandshakePayloadOptions): object => ({ ...batchField(options), ...pqField(options) });
+const lineFields = (options?: HandshakePayloadOptions): object => ({
+  ...batchField(options),
+  ...pqField(options),
+  ...(options?.shapeGzip === true ? { gzShape: 1 } : {}),
+});
 
 /** Pairing message 1: `{"v":1,"name":"<name>"}\n` (with optional `"stream":"mesh"` and `"batch":1`) and nothing after it. */
 export const encodePairingHello = (name: string, stream?: "mesh", options?: HandshakePayloadOptions): Uint8Array =>
@@ -121,6 +126,7 @@ export type Hello =
     }
   | {
       readonly kind: "session";
+      readonly shapeGzip?: true;
       readonly early: Uint8Array;
       readonly stream: Stream | undefined;
       readonly recordBatching?: true;
@@ -157,7 +163,8 @@ export function decodeHello(
     if (rest.byteLength > MAX_EARLY_BYTES) throw new PayloadError(`at most ${MAX_EARLY_BYTES} early bytes`);
     if ((!takesEarly(stream) || options.early === false) && rest.byteLength > 0)
       throw new PayloadError(`the ${stream ?? "hc"} stream carries no early bytes on this kind`);
-    return { kind: "session", early: rest.slice(), stream, ...recordBatching, ...pq };
+    const gzip = fields["gzShape"] === 1 ? ({ shapeGzip: true } as const) : {};
+    return { kind: "session", early: rest.slice(), stream, ...recordBatching, ...pq, ...gzip };
   }
   const stream = streamOf(fields["stream"], true);
   const name = fields["name"];
@@ -212,6 +219,7 @@ export function encodeReply(
 export interface ReplyPayload {
   readonly lanUrls: readonly string[];
   readonly recordBatching: boolean;
+  readonly shapeGzip?: true;
   /** The host's suite record, as sent: present only where the client asked for one and the host sent it. */
   readonly record?: Uint8Array;
 }
@@ -221,7 +229,11 @@ export function decodeReplyPayload(payload: Uint8Array, options: { readonly reco
   const { fields, rest } = splitLine(payload);
   const lan = fields["lan"];
   if (!Array.isArray(lan) || lan.length > MAX_LAN_URLS) throw new PayloadError('a reply is {"v":1,"lan":[…]}');
-  const reply = { lanUrls: lan.map(lanUrl), recordBatching: fields["batch"] === RECORD_BATCH_VERSION };
+  const reply = {
+    lanUrls: lan.map(lanUrl),
+    recordBatching: fields["batch"] === RECORD_BATCH_VERSION,
+    ...(fields["gzShape"] === 1 ? { shapeGzip: true as const } : {}),
+  };
   if (rest.byteLength === 0) return reply;
   if (options.record !== true || fields["pq"] !== 1 || rest.byteLength > SUITE_RECORD_MAX) {
     throw new PayloadError("a reply carries nothing after its line but a suite record the client asked for");

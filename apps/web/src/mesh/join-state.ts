@@ -5,6 +5,7 @@ import { BundleRefused, type MembershipStore } from "./membership.ts";
 import type { KeyValueStore } from "../storage/idb.ts";
 import { JOIN_ANCHOR_KEY, type BrowserJoinAnchor } from "../pair/join-anchor.ts";
 import { joinOnLink } from "./joiner.ts";
+import { Listeners } from "../storage/listeners.ts";
 
 export { loadJoinAnchor } from "../pair/join-anchor.ts";
 
@@ -27,7 +28,7 @@ export class BrowserJoin {
   readonly #storage: KeyValueStore;
   readonly #identity: BrowserIdentity;
   readonly #bundle: MembershipStore;
-  readonly #listeners = new Set<() => void>();
+  readonly #listeners = new Listeners();
   #state: BrowserJoinState = { phase: "connecting" };
   #answer: PromiseWithResolvers<boolean> | undefined;
   #lines: MeshLines | undefined;
@@ -40,14 +41,11 @@ export class BrowserJoin {
   }
 
   snapshot = (): BrowserJoinState => this.#state;
-  subscribe = (listener: () => void): (() => void) => {
-    this.#listeners.add(listener);
-    return () => this.#listeners.delete(listener);
-  };
+  readonly subscribe = this.#listeners.subscribe;
 
   #show(state: BrowserJoinState): void {
     this.#state = state;
-    for (const listener of this.#listeners) listener();
+    this.#listeners.notify();
   }
 
   answer(matches: boolean): void {

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { Listeners } from "./listeners.ts";
 
 export type StorageKeeping = "kept" | "best-effort" | "unsupported";
 
@@ -7,18 +8,15 @@ type StorageManagerLike = Pick<StorageManager, "persisted" | "persist">;
 /** The browser's last answer about keeping this origin's storage; null until the app has asked once. */
 export class KeepingStore {
   #value: StorageKeeping | null = null;
-  #listeners = new Set<() => void>();
+  readonly #listeners = new Listeners();
   get value(): StorageKeeping | null {
     return this.#value;
   }
-  subscribe = (listener: () => void): (() => void) => {
-    this.#listeners.add(listener);
-    return () => this.#listeners.delete(listener);
-  };
+  readonly subscribe = this.#listeners.subscribe;
   set(value: StorageKeeping): void {
     if (value === this.#value) return;
     this.#value = value;
-    for (const listener of this.#listeners) listener();
+    this.#listeners.notify();
   }
 }
 

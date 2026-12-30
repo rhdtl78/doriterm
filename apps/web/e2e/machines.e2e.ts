@@ -1,3 +1,4 @@
+import { elapseOfflineGrace } from "./offline-grace.ts";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { MACHINE_NAME } from "./machine.ts";
@@ -100,12 +101,14 @@ test.describe("machines added with hc machine add", () => {
 
   test("a machine that goes offline with the page open reads offline and offers no new terminal", async ({ page }) => {
     test.setTimeout(OFFLINE_TEST_TIMEOUT_MS);
+    await page.clock.install();
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await page.goto("/");
     await expect(machineRow(page)).toContainText("connected", { timeout: 20_000 });
     try {
       switchTo("off");
+      await elapseOfflineGrace(page);
       await expect(machineRow(page)).toContainText("offline", { timeout: OFFLINE_BOUND_MS });
       await expect(newOn(page)).toBeDisabled();
       // Unavailable reads as unavailable: its + paints the disabled glyph ink at full opacity, a colour and not a fade (#1243).

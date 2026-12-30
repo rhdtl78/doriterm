@@ -1,5 +1,5 @@
 import { CloseCode } from "@doriface/crypto";
-import { type EventsSubscribeParams, HcRpcError, type HcMethod } from "@doriface/protocol";
+import { AcceptRefused, type EventsSubscribeParams, HcRpcError, type HcMethod } from "@doriface/protocol";
 import type { McpAudit } from "../audit/mcp-audit.ts";
 import type { PushLink } from "../push/push-stream.ts";
 import { FileToolRefused } from "./file-tools.ts";
@@ -9,6 +9,7 @@ import { drawPause, keyByKey, runLooked } from "./key-by-key.ts";
 import { type MeshToolDeps, MeshToolRefused } from "./mesh-tools.ts";
 import { endedBy, type PlanContext, planCall, scopesFor, typesInto } from "./one-tool.ts";
 import { elsewhere, shownFeed, shownTo } from "./this-machine.ts";
+import { acceptOver } from "../accept-prompt.ts";
 import { asksPerson, parentAsksPerson } from "../person-only.ts";
 import { DEFAULT_SCOPES, type Scope } from "../state/scopes.ts";
 import { OWNERS_DOCUMENT, ownersDocument } from "./owner-documents.ts";
@@ -190,6 +191,10 @@ export function serveMcpLines(link: PushLink, deps: McpServeDeps): void {
       }
       const connection = await openHc();
       const signal = abort.signal;
+      if (plan.kind === "accept") {
+        const call = (method: HcMethod, params: object) => connection.callByName(method, params, { signal });
+        return answer(await acceptOver(call, plan.terminal, plan.acceptance, deps.drawPause), false);
+      }
       const value =
         plan.kind === "file"
           ? await plan.tool.run(plan.args, (params) => connection.callByName("machine.exec", params, { signal }))
@@ -197,6 +202,10 @@ export function serveMcpLines(link: PushLink, deps: McpServeDeps): void {
       answer(value, false);
     } catch (error) {
       if (abort.signal.aborted) return;
+      if (error instanceof AcceptRefused) {
+        if (error.code === "person_only") deps.refused?.("a person");
+        return answer({ kind: error.code, message: error.message }, true);
+      }
       const failure =
         error instanceof HcRpcError
           ? { kind: error.kind, message: error.message }

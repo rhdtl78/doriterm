@@ -1,19 +1,13 @@
 import { encodeFrame, FrameKind, HcRpcError, HEADER_BYTES, RPC_CHANNEL } from "@doriface/protocol";
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { withoutLateInput } from "./late-input/late-input.ts";
-import type { Link } from "./link.ts";
 import { FILE_SCRIPTS } from "./mcp/file-tools.ts";
-import { judgeCall, MAX_KEYS, memberLink, type OwnState, typedBy, withoutNotes } from "./member-link.ts";
+import { judgeCall } from "./member-link.ts";
+import { MAX_KEYS, typedBy, withoutNotes } from "./member-typing.ts";
+import { answerOf, decoded, framed, line, linked, own, root, rpc, state } from "./testing/member-rig.ts";
 
-const root = realpathSync(mkdtempSync(join(tmpdir(), "dh-own-")));
-const own = join(root, "work", "unusual");
-mkdirSync(own, { recursive: true });
-writeFileSync(join(own, "host-keys.json"), "{}");
-symlinkSync(own, join(root, "link"), "junction");
-const state: OwnState = { dirs: [own], place: { platform: process.platform, home: root, cwd: tmpdir() } };
 const judge = (method: string, params: object) => judgeCall({ id: 1, method, params }, state);
 const script = (text: string, ...values: readonly string[]) => ({ argv: ["sh", "-c", text, "sh", ...values] });
 
@@ -69,45 +63,6 @@ test.skipIf(process.platform === "win32")(
   },
 );
 
-const text = (parts: readonly Uint8Array[]): string => parts.map((part) => new TextDecoder().decode(part)).join("");
-
-/** A core that keeps what it is sent, and a link in front of it. */
-function linked(
-  asksPerson: (terminal: string) => Promise<boolean> = async () => false,
-  press: (params: object) => Promise<void> = async () => {},
-) {
-  const sent: Uint8Array[] = [];
-  let toClient: ((bytes: Uint8Array) => unknown) | undefined;
-  let closed = false;
-  const core: Link = {
-    async send(bytes) {
-      sent.push(bytes.slice());
-    },
-    onData: (handler) => void (toClient = handler),
-    onClose: () => undefined,
-    close: () => void (closed = true),
-  };
-  const logs: string[] = [];
-  const link = memberLink(
-    core,
-    { own: state, asksPerson, press, pause: async () => {} },
-    (said) => void logs.push(said),
-  );
-  const got: Uint8Array[] = [];
-  link.onData((bytes) => void got.push(bytes.slice()));
-  return {
-    link,
-    logs,
-    fromCore: (bytes: Uint8Array) => void toClient?.(bytes),
-    sent: () => text(sent.splice(0)),
-    got: () => got.splice(0),
-    isClosed: () => closed,
-  };
-}
-const line = (value: object) => new TextEncoder().encode(`${JSON.stringify(value)}\n`);
-const rpc = (value: object) =>
-  encodeFrame(RPC_CHANNEL, FrameKind.Data, new TextEncoder().encode(JSON.stringify(value)));
-
 test("the core never sees the refused call, and the answer goes between two of the core's frames", async () => {
   const { link, fromCore, sent, got } = linked();
   await link.send(line({ id: 0, method: "hello", params: { framed: true } }));
@@ -161,7 +116,7 @@ describe("what follows the framed hello", () => {
       await link.send(line(KEYS_LINE));
       await link.send(rpc(KEYS_LINE));
       expect([sent(), isClosed()]).toEqual(["", true]);
-      expect(text(got())).toBe(text([line(answer)]));
+      expect(decoded(got())).toBe(decoded([line(answer)]));
     },
   );
 
@@ -175,7 +130,7 @@ describe("what follows the framed hello", () => {
       fromCore(line({ id: 0, error: { code: -32000, message: "no such generation" } }));
       // oxlint-disable-next-line no-await-in-loop -- one line after the other
       await outer.send(line(KEYS_LINE));
-      expect([sent(), isClosed()]).toEqual([text([line(HELLO_2)]), true]);
+      expect([sent(), isClosed()]).toEqual([decoded([line(HELLO_2)]), true]);
     }
   });
 
@@ -187,7 +142,7 @@ describe("what follows the framed hello", () => {
     const second = link.send(list(2));
     fromCore(new TextEncoder().encode("a greeting of the machine\n"));
     fromCore(line({ id: 7, result: { framed: true } }));
-    expect(sent()).toBe(text([line({ id: 0, method: "hello", params: { framed: true } })]));
+    expect(sent()).toBe(decoded([line({ id: 0, method: "hello", params: { framed: true } })]));
     fromCore(line({ id: 0, result: { framed: true } }));
     await Promise.all([first, second, link.send(list(3))]);
     const out = sent();
@@ -210,17 +165,6 @@ describe("what follows the framed hello", () => {
 
 const keys = (id: number, terminal: string) =>
   rpc({ id, method: "terminal.keys", params: { terminal, keys: ["enter"] } });
-const answerOf = (bytes: Uint8Array | undefined): unknown =>
-  JSON.parse(new TextDecoder().decode((bytes ?? new Uint8Array(HEADER_BYTES)).subarray(HEADER_BYTES)));
-async function framed(asksPerson: (terminal: string) => Promise<boolean>, press?: (params: object) => Promise<void>) {
-  const made = linked(asksPerson, press);
-  await made.link.send(line({ id: 0, method: "hello", params: { framed: true } }));
-  made.fromCore(line({ id: 0, result: { framed: true } }));
-  made.sent();
-  made.got();
-  return made;
-}
-
 const by = (method: unknown, params: object) => typedBy({ method, params });
 
 describe("keys and text for a terminal, from another machine", () => {

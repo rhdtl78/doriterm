@@ -15,7 +15,7 @@ function startWaiting(name: string): string {
   const script = [
     osc("state=blocked:kind=permission:app=demo-agent"),
     "printf 'Continue? [Y/n] '",
-    "exec sleep 600",
+    "sleep 600; :",
   ].join("; ");
   const started: unknown = JSON.parse(hcOn("host", ["run", "--bg", "--name", name, "--", "sh", "-c", script]));
   if (typeof started !== "object" || started === null || !("address" in started)) throw new Error("no address");

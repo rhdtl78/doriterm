@@ -27,7 +27,21 @@ export function e2eeDeps(
 ) {
   const marks = joinMarks(options.systemLog, identity.hostId, options.log);
   const devices = new DeviceStore(stateDir, { paired: marks.paired });
-  const suiteKeys = new SuiteKeyStore(stateDir, identity, { requireHybrid: options.requirePq, log: options.log });
+  const suiteKeys = new SuiteKeyStore(stateDir, identity, {
+    requireHybrid: options.requirePq,
+    rollbackPq: options.rollbackPq,
+    log: options.log,
+  });
+  const hybridDevices = new HybridDevices(stateDir);
+  if (suiteKeys.rollbackPq) {
+    if (suiteKeys.available() === undefined) {
+      // Without a published record the devices keep their pin, so this host keeps its own as well.
+      options.log("rollback-pq: no suite record could be published, so pinned devices stay pinned");
+    } else {
+      hybridDevices.clear();
+      options.log("rollback-pq: publishing a signed X25519-only suite record so pinned devices unpin");
+    }
+  }
   const mcp = new McpSwitch(stateDir);
   const policy = options.policy ?? policyFromEnv(process.env);
   const pairing = new PairingStore(stateDir, options.log);
@@ -69,6 +83,7 @@ export function e2eeDeps(
     },
     program: options.meshProgram,
     hooks: options.meshHooks,
+    shapeGzip: options.shapeGzip !== false,
     events,
     log: options.log,
   });
@@ -92,10 +107,12 @@ export function e2eeDeps(
     approvals: meshParts.hostMesh.pending,
     suite: {
       requireHybrid: suiteKeys.requireHybrid,
-      devices: new HybridDevices(stateDir),
+      rollbackPq: suiteKeys.rollbackPq,
+      devices: hybridDevices,
       hostSuite: () => suiteKeys.available(),
     },
     rekeyInterval: options.rekeyInterval,
+    shapeGzip: options.shapeGzip !== false,
     events,
     log: options.log,
   };

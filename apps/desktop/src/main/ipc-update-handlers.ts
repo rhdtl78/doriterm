@@ -1,5 +1,5 @@
 import { isSameOrigin } from "../config/origin.ts";
-import { isUpdateChannel, type UpdateChannel, type UpdateNotice, type UpdateStatus } from "../shared/update.ts";
+import { isUpdateChannel, type UpdateChannel, type UpdateNotice, type UpdateStatus } from "@doriface/protocol/desktop";
 import type { IpcSender } from "./ipc-handlers.ts";
 
 /** The update channel and status (#1969); undefined members mean a build with no updater (a checkout). */

@@ -12,10 +12,12 @@ const PERMISSION_HINTS: ReadonlySet<string> = new Set([
   "tab to amend",
   "ctrl+e to explain",
   "enter to confirm",
+  "ctrl+x r to report unwanted prompt",
 ]);
 /**
  * A permission dialog's last line, in every form a version of Claude Code is known to draw: "Esc to cancel · Tab to amend"
- * up to 2.1.337, "Tab to amend · Esc to cancel" in 2.1.339 and 2.1.340, "tab to amend · esc to cancel" from 2.1.341 on.
+ * up to 2.1.337, "Tab to amend · Esc to cancel" in 2.1.339 and 2.1.340, "tab to amend · esc to cancel" from 2.1.341 on,
+ * in 2.1.356 also with "ctrl+x r to report unwanted prompt" between them.
  * A line with any other word on it is not that line, and the dialog is not read: a new form is added here once its
  * screen is recorded beside the others (testing/claude-screens).
  */

@@ -16,8 +16,8 @@ function frame(opcode: number, payload: Uint8Array): Uint8Array {
   return out;
 }
 
-const close = (code: number): Uint8Array => {
-  const payload = new Uint8Array(4);
+const close = (code: number, reason: string): Uint8Array => {
+  const payload = concat(new Uint8Array(2), new TextEncoder().encode(reason));
   new DataView(payload.buffer).setUint16(0, code);
   return frame(0x8, payload);
 };
@@ -33,23 +33,24 @@ function concat(...parts: readonly Uint8Array[]): Uint8Array {
 }
 
 describe("the tap's close-frame reader", () => {
-  test("finds the close code after the head and any data frames, in one chunk or split byte by byte", () => {
+  test("finds the close code and its reason after the head and any data frames, in one chunk or split byte by byte", () => {
     const stream = concat(
       head,
       frame(0x2, new Uint8Array(70_000).fill(8)),
       frame(0x2, new Uint8Array(200)),
-      close(4429),
+      close(4429, "too many pending sessions"),
     );
     const whole = new CloseFrameReader();
     whole.feed(stream);
     const split = new CloseFrameReader();
     for (const byte of stream) split.feed(new Uint8Array([byte]));
-    expect([whole.codes, split.codes]).toEqual([[4429], [4429]]);
+    const closes = [{ code: 4429, reason: "too many pending sessions" }];
+    expect([whole.closes, split.closes]).toEqual([closes, closes]);
   });
 
-  test("a stream with no close frame reports no code", () => {
+  test("a stream with no close frame reports no close", () => {
     const reader = new CloseFrameReader();
     reader.feed(concat(head, frame(0x1, new Uint8Array(10))));
-    expect(reader.codes).toEqual([]);
+    expect(reader.closes).toEqual([]);
   });
 });

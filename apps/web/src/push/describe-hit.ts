@@ -1,6 +1,5 @@
 import type { HcConnection } from "@doriface/client";
-import { type NoticeContext, noticeContextOf, readScreenPrompt } from "@doriface/protocol";
-import type { Trigger } from "./notice-trigger.ts";
+import { type NoticeContext, noticeContextOf, type NoticeHit, readScreenPrompt } from "@doriface/protocol";
 
 /** How long a notification waits to be told what its terminal is before it shows without it. */
 export const DESCRIBE_TIMEOUT_MS = 2_000;
@@ -11,7 +10,7 @@ export const DESCRIBE_TIMEOUT_MS = 2_000;
  */
 export async function describeHit(
   connection: Pick<HcConnection, "call">,
-  hit: Trigger,
+  hit: NoticeHit,
   hostName: string,
 ): Promise<NoticeContext> {
   const options = { timeoutMs: DESCRIBE_TIMEOUT_MS };

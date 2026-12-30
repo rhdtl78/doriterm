@@ -1,6 +1,6 @@
 import { expect, openNewTerminal, test } from "./fixtures.ts";
 import { endOwnTerminals } from "./own-terminals.ts";
-import { pagePlatform, pressWithCommand, triggersFor } from "./platform-keys.ts";
+import { commandModifier, pagePlatform, pressWithCommand, triggersFor } from "./platform-keys.ts";
 
 endOwnTerminals();
 
@@ -22,4 +22,16 @@ test("each paste chord the platform binds pastes the clipboard into the terminal
     await page.keyboard.press("Enter");
     await expect(terminal, chord).toContainText(`pasted-${index}-42`, { timeout: 15_000 });
   }, Promise.resolve());
+});
+
+// With Caps Lock on, the key of Ctrl+V is "V" and Shift is not held: what pressWithCommand sends for a letter.
+test("the browser's own paste chord pastes with Caps Lock on (#5661)", async ({ page }) => {
+  await page.goto("/");
+  const terminal = await openNewTerminal(page);
+  await terminal.getByRole("textbox").focus();
+  await page.evaluate(() => navigator.clipboard.writeText("pasted-$((6*7))"));
+  await page.keyboard.type("echo ");
+  await pressWithCommand(page, `${await commandModifier(page)}+v`, "paste");
+  await page.keyboard.press("Enter");
+  await expect(terminal).toContainText("pasted-42", { timeout: 15_000 });
 });

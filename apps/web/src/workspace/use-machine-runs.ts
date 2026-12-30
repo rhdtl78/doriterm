@@ -10,14 +10,14 @@ import { machineOf } from "./model.ts";
 import { type OpeningSeen, placeable, watchOpenings } from "./opening-watch.ts";
 import { endingNow } from "./session-actions.ts";
 import { failureNotice, startTerminal } from "./start-on.ts";
-import { withoutClaim } from "./use-layout.ts";
+import type { Showing } from "./showing.ts";
 import type { TypeAhead } from "./use-type-ahead.ts";
 
 /**
- * Places a started terminal; a promise it returns settles once that placement's write has. `behind`: the person went to
- * a pane while it started, so a new tab leaves the tab in view (TypeAhead.left).
+ * Places a started terminal; a promise it returns settles once that placement's write has. `how` is read as the pane is
+ * shown, which for a split behind another is later than the run's answer: the person can have moved on by then (#4950).
  */
-export type Place = (address: string, behind: boolean) => unknown;
+export type Place = (address: string, how: () => Showing) => unknown;
 
 export interface MachineRuns {
   readonly newTerminalOn: (machine: string) => void;
@@ -50,6 +50,10 @@ export function useMachineRuns(
   terminals: readonly Terminal[],
   /** Whether the line to the machine a run is for is down, having said why (`Lines`). */
   refused: (machine: string | null) => boolean,
+  /** Ends an earlier pane's claim on the keyboard (Layout.yieldKeyboard). */
+  yieldKeyboard: () => () => void,
+  /** Counts the person's moves between a phone's screens (`PhoneNavigation.moves`). */
+  moves: () => number,
 ): MachineRuns {
   const toasts = useToastManager();
   // Read when a run answers, not when it was asked: the feed may list its terminal in between.
@@ -93,6 +97,8 @@ export function useMachineRuns(
     (params: TerminalRunParams, place: Place = openedNow.current, failed?: () => void): void => {
       if (refused(params.on ?? null)) return failed?.();
       const core = machineName(connection);
+      const giveBack = yieldKeyboard();
+      const askedAt = moves();
       const hold = typeAhead.hold();
       const counting = countAsAsked();
       const display = readDisplay(document.documentElement);
@@ -106,11 +112,11 @@ export function useMachineRuns(
           settle(opening?.name);
           return typeAhead.release(hold);
         }
-        const behind = typeAhead.left(hold, address);
-        let saving: unknown;
-        const placing = (): unknown => (saving = counting(() => place(address, behind)));
-        if (typeAhead.holds(hold, address)) placing();
-        else withoutClaim(placing);
+        const how = (): Showing => ({
+          select: moves() === askedAt && !typeAhead.left(hold, address),
+          claims: typeAhead.holds(hold, address),
+        });
+        const saving = counting(() => place(address, how));
         typeAhead.deliver(hold, address);
         void Promise.resolve(saving).finally(() => settle(opening?.name));
       };
@@ -124,13 +130,14 @@ export function useMachineRuns(
         const openedAnyway = opening === null ? null : live(opening);
         if (openedAnyway !== null) return placed(openedAnyway);
         settle(opening?.name);
+        if (typeAhead.holds(hold, "")) giveBack();
         typeAhead.release(hold);
         toasts.add({ type: "error", ...failureNotice(started.failure, connection.closed, core) });
         failed?.();
         return refresh();
       });
     },
-    [connection, fed, live, openedNow, refresh, refused, settle, toasts, typeAhead],
+    [connection, fed, live, openedNow, moves, refresh, refused, settle, toasts, typeAhead, yieldKeyboard],
   );
   const newTerminalOn = useCallback((machine: string): void => start({ on: machine }), [start]);
   const opening = useCallback(

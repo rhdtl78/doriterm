@@ -1,5 +1,5 @@
 import { extname, isAbsolute, normalize } from "node:path";
-import type { OpenPathAnswer, OpenPathMode } from "../shared/open-path.ts";
+import type { OpenPathAnswer, OpenPathMode } from "@doriface/protocol/desktop";
 import { assertAppFrame } from "./app-frame.ts";
 import type { IpcSender } from "./ipc-handlers.ts";
 import { documentExtensions } from "./open-path-types.ts";

@@ -13,7 +13,8 @@ import type { PinnedRange } from "@wterm/dom";
  */
 
 export interface HeldSelection {
-  readonly range: Range;
+  /** The part over the rows drawn now; null while none of it is. */
+  readonly range: Range | null;
   readonly text: string;
 }
 
@@ -59,7 +60,7 @@ export function holdSelection(element: Element, range: Range): void {
 export function heldSelection(element: Element): HeldSelection | null {
   const current = held.get(element);
   if (current === undefined) return null;
-  return { range: current.pin?.range() ?? current.range, text: current.text };
+  return { range: current.pin === null ? current.range : current.pin.range(), text: current.text };
 }
 
 /** Lets go of what `element` holds, if anything. */

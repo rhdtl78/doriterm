@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { HcTimeoutError } from "@doriface/client";
 import { HcRpcError } from "@doriface/protocol";
 import { FIRST_PIECE_BYTES, MAX_PIECE_BYTES, MIN_PIECE_BYTES, nextPiece } from "./file-pieces.ts";
@@ -9,6 +9,8 @@ const bytes = (size: number, seed: number): Uint8Array<ArrayBuffer> =>
 const bin = (name: string, size: number, seed = 1): File => new File([bytes(size, seed)], name);
 const decoded = (data: unknown): Uint8Array => Uint8Array.from(atob(String(data)), (char) => char.charCodeAt(0));
 const rpc = (kind: string, message = kind): HcRpcError => new HcRpcError({ code: -32000, message, data: { kind } });
+
+afterEach(() => mock.restore());
 
 const turn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
@@ -53,7 +55,11 @@ function core(
     if (part === undefined) throw rpc("not_found");
     if (method === "terminal.put_chunk") {
       if (params["offset"] !== part.got.byteLength) throw rpc("invalid_params");
-      part.got = new Uint8Array([...part.got, ...decoded(params["data"])]);
+      const piece = decoded(params["data"]);
+      const got = new Uint8Array(part.got.byteLength + piece.byteLength);
+      got.set(part.got);
+      got.set(piece, part.got.byteLength);
+      part.got = got;
       return { bytes: part.got.byteLength };
     }
     parts.delete(transfer);
@@ -133,6 +139,8 @@ describe("nextPiece", () => {
 
 describe("a file sent in pieces (#5063)", () => {
   test("goes one piece at a time, each at the offset the core has reached, and lands whole", async () => {
+    // How many pieces there are depends on how long the answers take: here none.
+    spyOn(performance, "now").mockReturnValue(0);
     const far = core();
     const size = FIRST_PIECE_BYTES + 2 * FIRST_PIECE_BYTES + 5;
     const sent = sendFiles(far.connection as never, "t1", [bin("a.bin", size)]);

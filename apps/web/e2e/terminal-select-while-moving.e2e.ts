@@ -113,6 +113,45 @@ for (const [renderer, name, program] of (["dom", "webgl"] as const).flatMap((eac
     await page.mouse.up({ clickCount: 3 });
     await expect.poll(async () => (await copied()).at(-1)).toMatch(new RegExp(`^open ${WORD} now( \\d+)?$`));
   });
+  test(`${renderer}: a drag takes the text it went over while ${name}`, async ({ page }) => {
+    const { terminal, copied } = await running(page, program, renderer);
+    const from = await over(terminal, 4.6);
+    const to = await over(terminal, 19.4);
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 4 });
+    const stays = name !== "lines scroll by";
+    // Held from the moment it was reached: the button stays down while the program goes on drawing.
+    await tenFrames(page);
+    if (stays) expect(await selected(terminal), "drawn while the button is down").toBe(1);
+    await page.mouse.up();
+    if (stays) await expect.poll(copied).toEqual([WORD]);
+    else await expect.poll(async () => (await copied()).at(-1)).toContain(WORD);
+    await tenFrames(page);
+    if (stays) expect(await selected(terminal), "and it stays").toBe(1);
+    await expect(terminal.getByRole("textbox")).toBeFocused();
+  });
+}
+
+for (const renderer of ["dom", "webgl"] as const) {
+  test(`${renderer}: a drag over three lines copies three lines while the middle one is drawn anew`, async ({
+    page,
+  }) => {
+    const redraw = forever("printf '\\033[2;1H\\033[%smthe middle line\\033[0m' $((31+i%2))");
+    const { terminal, copied } = await running(
+      page,
+      `printf 'the first line\\n\\nthe last line\\n'; ${redraw}`,
+      renderer,
+    );
+    const from = await over(terminal, 3.6);
+    const to = await over(terminal, 7.4, 2);
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 4 });
+    await tenFrames(page);
+    await page.mouse.up();
+    await expect.poll(copied).toEqual(["first line\nthe middle line\nthe last"]);
+  });
 }
 
 test("a drag from a double-click goes on by whole words, forth and back, while a counter runs beside it", async ({

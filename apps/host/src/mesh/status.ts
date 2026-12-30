@@ -1,5 +1,6 @@
 import { base64urlDecode, fingerprintOf, hostIdOf } from "@doriface/crypto";
 import {
+  isMeshName,
   MESH_LINE_STATES_WITH_REASON,
   MESH_STATUS_VERSION,
   type MeshMemberStatus,
@@ -33,6 +34,9 @@ function admitterOf(sources: MeshSources, key: string): string | undefined {
   return admitter === key ? undefined : admitter;
 }
 
+/** The name for a key that has none: its hostId, written as a name. */
+const nameOfId = (hostId: string): string => (isMeshName(hostId) ? hostId : `id-${hostId}`);
+
 interface Names {
   readonly hostId: (key: string) => string;
   readonly name: (key: string) => string;
@@ -40,7 +44,7 @@ interface Names {
 
 function namesOf(sources: MeshSources): Names {
   const name = (key: string): string =>
-    sources.view.name.get(key) ?? sources.revocations.get(key)?.name ?? hostIdOfKey(key);
+    sources.view.name.get(key) ?? sources.revocations.get(key)?.name ?? nameOfId(hostIdOfKey(key));
   return { hostId: hostIdOfKey, name };
 }
 
@@ -70,8 +74,9 @@ function member(sources: MeshSources, names: Names, key: string, now: Date): Mes
     admittedBy: admitter === undefined ? null : names.hostId(admitter),
     overCap: false,
     line: self ? "self" : (line?.state ?? "absent"),
-    lineReason: line !== undefined && MESH_LINE_STATES_WITH_REASON.includes(line.state) ? line.reason : null,
-    helloCoreId: line?.helloCoreId ?? null,
+    // The core and the other side word these two: an empty text is none.
+    lineReason: line !== undefined && MESH_LINE_STATES_WITH_REASON.includes(line.state) ? line.reason || null : null,
+    helloCoreId: line?.helloCoreId || null,
     replacedMachine: line?.replaced ?? null,
     presence: peer?.presence ?? false,
     lastSync: iso(peer?.lastSync ?? null),

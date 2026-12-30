@@ -62,6 +62,7 @@ function served(asks: readonly string[] = []) {
     spawn: (argv) => (spawned.push(argv), reach),
     look: {
       asksPerson: async (terminal) => (looked.push(terminal), asks.includes(terminal)),
+      accepts: async (terminal, mark, typed) => void looked.push(JSON.stringify([terminal, mark, typed])),
       press: async (params) => void looked.push(JSON.stringify(params)),
     },
     refusal: (coreId) => (coreId === undefined || coreId === "core-b" ? undefined : "core id does not match"),
@@ -126,6 +127,20 @@ ${line}${JSON.stringify(press)}
     secure.deliver(keys(3, "t4", "up", "enter"));
     await settle();
     expect(looked.slice(2)).toEqual(["box1/t4", JSON.stringify({ terminal: "box1/t4", keys: ["up"] })]);
+  });
+
+  test("holds an accept there to this core's own judgement, under the name it has here", async () => {
+    const { secure, reach, looked } = served(["box1/t3"]);
+    secure.deliver('{"v":1,"name":"box1"}\n{"jsonrpc":"2.0","id":0,"method":"hello","params":{"framed":true}}\n');
+    await settle();
+    reach.deliver('{"jsonrpc":"2.0","id":0,"result":{"framed":true}}\n');
+    reach.sent.length = 0;
+    const accept = { labels: ["Yes"], prompt: "1.1.0", asked: "2" };
+    const call = { jsonrpc: "2.0", id: 1, method: "terminal.keys", params: { terminal: "t3", keys: ["1"], accept } };
+    secure.deliver(encodeFrame(0, FrameKind.Data, new TextEncoder().encode(JSON.stringify(call))));
+    await settle();
+    expect(looked).toEqual([JSON.stringify(["box1/t3", accept, { keys: ["1"] }])]);
+    expect(reach.sent.join("")).toContain('"params":{"terminal":"t3","keys":["1"]}');
   });
 
   test("runs herdr's own ssh reach to the machine and pipes its bytes both ways", async () => {

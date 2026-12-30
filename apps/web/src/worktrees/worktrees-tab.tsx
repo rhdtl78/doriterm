@@ -1,6 +1,6 @@
 import type { HcConnection } from "@doriface/client";
 import { LOCAL_MACHINE } from "@doriface/protocol/panels";
-import { Badge, Button, cn, Dialog, EmptyState, IconButton, Input, Spinner } from "@doriface/ui";
+import { Badge, Button, cn, ConfirmDialog, EmptyState, IconButton, Input, Spinner } from "@doriface/ui";
 import { FolderX, GitBranch, GitFork, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { InspectorContext, InspectorTabSpec } from "../inspector/inspector-registry.ts";
@@ -123,45 +123,32 @@ function RemoveDialog(props: {
   const [failure, setFailure] = useState<{ readonly row: WorktreeRow; readonly reason: string } | null>(null);
   const refusal = failure?.row === row ? failure.reason : null;
   return (
-    <Dialog
+    <ConfirmDialog
       open={row !== null}
-      onOpenChange={(open) => {
-        if (!open && !busy) onClose();
-      }}
       title={`Remove worktree ${row === null ? "" : nameOf(row)}?`}
       description={row === null ? undefined : `Deletes ${row.path}. The branch and its commits stay.`}
-      actions={
-        <>
-          <Button variant="ghost" disabled={busy} onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            variant="destructive"
-            loading={busy}
-            disabled={!props.removable}
-            onClick={async () => {
-              if (row === null || busy || !props.removable) return;
-              setBusy(true);
-              try {
-                const reason = await onRemove(row);
-                if (reason === null) onClose();
-                else setFailure({ row, reason });
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            Remove
-          </Button>
-        </>
-      }
+      action="Remove"
+      busy={busy}
+      disabled={!props.removable}
+      onConfirm={async () => {
+        if (row === null || busy || !props.removable) return;
+        setBusy(true);
+        try {
+          const reason = await onRemove(row);
+          if (reason === null) onClose();
+          else setFailure({ row, reason });
+        } finally {
+          setBusy(false);
+        }
+      }}
+      onCancel={onClose}
     >
       {refusal === null ? undefined : (
         <p role="alert" className="text-sm text-destructive">
           Git refused: {refusal}
         </p>
       )}
-    </Dialog>
+    </ConfirmDialog>
   );
 }
 

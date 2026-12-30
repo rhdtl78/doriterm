@@ -1,4 +1,5 @@
 import type { TerminalRunParams, Terminal } from "@doriface/protocol";
+import { openingName } from "../terminal/opening-attach.ts";
 import { machineOf } from "./model.ts";
 import { HERDR_SPACE_LABEL } from "./placement.ts";
 
@@ -40,3 +41,10 @@ export function runParamsFor(active: Terminal | undefined, selected?: StartSpace
     ...(Object.keys(labels).length === 0 ? {} : { labels }),
   };
 }
+
+/**
+ * The run of a template a person picked. The name says, like that of every terminal this page starts, that a person opened
+ * it (`openedByAgent`), also once the core has lost the template. Being given here, it sends no attach with the run: a
+ * template's answers only once its agent is ready.
+ */
+export const templateRun = (template: string): TerminalRunParams => ({ argv: [template], name: openingName() });

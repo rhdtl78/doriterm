@@ -10,14 +10,9 @@ import {
 import {
   addFavorite,
   addPack,
-  moveFavorite,
-  moveKey,
-  movePack,
   removeFavorite,
   removeKey,
   removePack,
-  renameFavorite,
-  resetKeys,
   restoreKey,
   setActivePack,
 } from "./operations.ts";
@@ -169,15 +164,6 @@ test("an unreadable entry is dropped rather than trusted", () => {
   expect(revived.favorites).toEqual([{ id: "a", label: "Interrupt", input: "Ctrl+C", bytes: "\u0003" }]);
 });
 
-test("a key moves to a new place and the rest keep their order", () => {
-  const settings = defaultSettings();
-  const moved = moveKey(settings, "esc", 0);
-  expect(moved.keys.slice(0, 2)).toEqual(["esc", "ctrl"]);
-  expect(moved.keys).toHaveLength(settings.keys.length);
-  expect(moveKey(settings, "esc", 99)).toBe(settings);
-  expect(moveKey(settings, "not-a-key", 0)).toBe(settings);
-});
-
 test("removing a key takes it out, and restoring it puts it back where the list places it", () => {
   const settings = defaultSettings();
   const removed = removeKey(settings, "tab");
@@ -189,16 +175,14 @@ test("removing a key takes it out, and restoring it puts it back where the list 
   expect(restoreKey(settings, "not-a-key")).toBe(settings);
 });
 
-test("packs are added as tabs, moved, and removed with the bar falling back to the special keys", () => {
+test("packs are added as tabs and removed with the bar falling back to the special keys", () => {
   const settings = defaultSettings();
   const added = addPack(addPack(settings, "navigation"), "tmux");
   expect(added.packs).toEqual(["navigation", "tmux"]);
   expect(added.activePack).toBe("navigation");
   expect(addPack(added, "navigation")).toBe(added);
   expect(addPack(added, "nope")).toBe(added);
-  const moved = movePack(added, "tmux", 0);
-  expect(moved.packs).toEqual(["tmux", "navigation"]);
-  const removed = removePack(moved, "tmux");
+  const removed = removePack(added, "tmux");
   expect(removed.packs).toEqual(["navigation"]);
   expect(removed.activePack).toBe("navigation");
   const emptied = removePack(removed, "navigation");
@@ -244,16 +228,13 @@ test("a refused custom key changes nothing and says why", () => {
   expect(duplicate).toEqual({ kind: "error", reason: "That key is already in Favorites." });
 });
 
-test("Favorites reorder, rename and remove", () => {
+test("a favorite is removed, and removing an unknown one changes nothing", () => {
   const settings = withFavorites(defaultSettings(), "a", "b", "c");
-  expect(moveFavorite(settings, "c", 0).favorites.map((key) => key.id)).toEqual(["c", "a", "b"]);
-  expect(renameFavorite(settings, "b", " Interrupt ").favorites[1]?.label).toBe("Interrupt");
-  expect(renameFavorite(settings, "b", "  ")).toBe(settings);
   expect(removeFavorite(settings, "b").favorites.map((key) => key.id)).toEqual(["a", "c"]);
   expect(removeFavorite(settings, "nope")).toBe(settings);
 });
 
-test("two favorites with one id revive as one, so removal and renaming still name a single key", () => {
+test("two favorites with one id revive as one, so removal still names a single key", () => {
   const revived = reviveSettings({
     version: 2,
     favorites: [
@@ -262,23 +243,4 @@ test("two favorites with one id revive as one, so removal and renaming still nam
     ],
   });
   expect(revived.favorites.map((entry) => entry.label)).toEqual(["First"]);
-});
-
-test("renaming to the same label or an unknown key changes nothing", () => {
-  const settings = withFavorites(defaultSettings(), "a");
-  expect(renameFavorite(settings, "a", " Interrupt ")).toBe(settings);
-  expect(renameFavorite(settings, "nope", "Other")).toBe(settings);
-});
-
-test("resetting keys that are already the defaults changes nothing", () => {
-  const settings = defaultSettings();
-  expect(resetKeys(settings)).toBe(settings);
-});
-
-test("resetting the keys leaves packs and Favorites alone", () => {
-  const settings = withFavorites(removeKey(defaultSettings(), "esc"), "a");
-  const reset = resetKeys(settings);
-  expect(reset.keys).toEqual(DEFAULT_KEY_IDS);
-  expect(reset.favorites).toHaveLength(1);
-  expect(reset.packs).toEqual(["favorites"]);
 });

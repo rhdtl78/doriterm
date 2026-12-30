@@ -1,19 +1,42 @@
 // Nothing is typed into a terminal while a person is asked there: a permission question, a plan, a
 // sign-in, or anything that cannot be told from one. The app's own readers judge the screen
-// (src/vendor/person-asked), whatever the program says of itself.
+// (src/vendor/person-asked), whatever the program says of itself. Only the keys that accept one
+// option, by its label, of a prompt in a terminal an agent opened go in (src/accept-prompt.ts).
 import { coreError, DoritermError, type Kind } from "./errors.ts";
-import { compact, isRaw, list, parseJson, rawOf, text, type Raw } from "./json.ts";
+import { compact, list, parseJson, rawOf, text, type Raw } from "./json.ts";
 import type { Rpc } from "./rpc.ts";
-import { terminalAsksPerson } from "./vendor/person-asked/index.ts";
+import { badReply, NOTHING, shownTerminal } from "./shown-terminal.ts";
+import {
+  acceptMarkOf,
+  AcceptRefused,
+  checkAccept,
+  terminalAsksPerson,
+} from "./vendor/person-asked/index.ts";
 
 const TYPES = new Set(["terminal.send", "terminal.keys"]);
-export const NOTHING = "nothing was typed";
+
+const TELL_THE_PERSON =
+  "a person answers it in the app or its terminal; do not try it with exec, run, a script or hc";
+/** What to do about a prompt that takes no plain keys. */
+export const HOW_TO_ACCEPT = `in a terminal an agent opened, choose an option by its exact label: term.accept("<label>"); anywhere else, and for a sign-in, a password, an account or a purchase, ${TELL_THE_PERSON}`;
 
 const forAPerson = (what: string, went: string): DoritermError =>
+  new DoritermError("person_only", `${what} waits for a person; ${went}`, HOW_TO_ACCEPT);
+
+/** Why an accept was refused, as this SDK tells it. */
+const NEXT_AFTER: Readonly<Record<AcceptRefused["code"], string>> = {
+  person_only: TELL_THE_PERSON,
+  option_missing: "read its screen and pass an option as it is drawn",
+  not_open: "read its screen: another prompt is there, or none",
+  usage: 'term.accept("<label>") presses the option\'s own keys',
+  unread: "call it again",
+  not_closed: "read its screen before anything else: never repeat it blind",
+};
+export const acceptError = ({ code, message }: AcceptRefused, address: string): DoritermError =>
   new DoritermError(
-    "person_only",
-    `${what} waits for a person; ${went}`,
-    "a person answers it in the app or its terminal; do not try it with exec, run, a script or hc",
+    code === "unread" ? "screen_unread" : code,
+    `${address}: ${message}`,
+    NEXT_AFTER[code],
   );
 
 // A look that ends in one of these leaves open what the core did; for the call that types it is certain.
@@ -30,21 +53,19 @@ const unread = (terminal: string, error: unknown, went: string): unknown =>
       )
     : error;
 
-const badReply = (what: string): DoritermError =>
-  new DoritermError("bad_reply", `hc ${what}`, NOTHING);
-
-/** What the readers need of a terminal; a status without a state counts as waiting. */
-const shownTerminal = (address: string, reply: unknown) => {
-  const raw = rawOf(reply);
-  const state = text(raw, "state");
-  if (state === undefined) throw badReply(`terminal.get: no state of ${address}`);
-  const said = raw["status"];
-  if (!isRaw(said)) return { state, status: null };
-  const app = text(said, "app");
-  const kind = text(said, "kind");
-  const named = { ...(app === undefined ? {} : { app }), ...(kind === undefined ? {} : { kind }) };
-  return { state, status: { ...named, state: text(said, "state") ?? "" } };
-};
+/** The two reads of a look, as the app's readers call for them. */
+const lookOf = (rpc: Rpc, signal?: AbortSignal) => ({
+  terminal: async (terminal: string) =>
+    shownTerminal(terminal, rawOf(await rpc("terminal.get", { terminal }, signal))),
+  screen: async (terminal: string, lines = 0) => {
+    const shown = text(
+      rawOf(await rpc("terminal.read", compact({ terminal, lines }), signal)),
+      "text",
+    );
+    if (shown === undefined) throw badReply(`terminal.read: no screen of ${terminal}`);
+    return shown;
+  },
+});
 
 /**
  * Looks at the terminal as the core shows it now, and throws when a person is asked there or when it cannot be looked at.
@@ -56,19 +77,7 @@ export const refuseForPerson = async (
   signal?: AbortSignal,
   went = NOTHING,
 ): Promise<void> => {
-  const core = {
-    terminal: async (terminal: string) =>
-      shownTerminal(terminal, await rpc("terminal.get", { terminal }, signal)),
-    screen: async (terminal: string, lines = 0) => {
-      const shown = text(
-        rawOf(await rpc("terminal.read", compact({ terminal, lines }), signal)),
-        "text",
-      );
-      if (shown === undefined) throw badReply(`terminal.read: no screen of ${terminal}`);
-      return shown;
-    },
-  };
-  const asked = await terminalAsksPerson(core, address).catch((error: unknown) => {
+  const asked = await terminalAsksPerson(lookOf(rpc, signal), address).catch((error: unknown) => {
     throw unread(address, error, went);
   });
   if (asked) throw forAPerson(address, went);
@@ -109,6 +118,30 @@ const keyByKey = async (
 };
 
 /**
+ * The keys, or the text, of an accept: they go in whole, and only while they choose the marked option of the marked
+ * prompt. Another machine's host judges them once more, by the same mark.
+ */
+const accepted = async (
+  rpc: Rpc,
+  method: string,
+  { accept, ...params }: Raw,
+  address: string,
+  signal?: AbortSignal,
+): Promise<unknown> => {
+  const mark = acceptMarkOf(accept);
+  if (mark === undefined)
+    throw new DoritermError("usage", "accept is no mark", 'call term.accept("<label>")');
+  const keys = list(params, "keys").map(String);
+  const typed = method === "terminal.keys" ? { keys } : (text(params, "text") ?? "");
+  await checkAccept(lookOf(rpc, signal), address, mark, typed).catch((error: unknown) => {
+    throw error instanceof AcceptRefused
+      ? acceptError(error, address)
+      : unread(address, error, NOTHING);
+  });
+  return rpc(method, address.includes("/") ? { ...params, accept: mark } : params, signal);
+};
+
+/**
  * The rpc behind every connection: each call that types looks at the terminal first, one with several keys before every
  * key, and one that cannot be looked at gets nothing. Interrupt always goes through: it only declines.
  */
@@ -121,6 +154,7 @@ export const lookBeforeTyping =
     const params = rawOf(parseJson(JSON.stringify(given)));
     const address = text(params, "terminal");
     if (address === undefined) return rpc(method, params, signal);
+    if ("accept" in params) return accepted(rpc, method, params, address, signal);
     if (method === "terminal.keys" && list(params, "keys").length > 1) {
       return keyByKey(rpc, params, address, pause, signal);
     }

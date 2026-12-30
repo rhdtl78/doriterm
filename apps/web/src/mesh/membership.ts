@@ -15,6 +15,7 @@ import {
   type MeshRecord,
   membershipOf,
 } from "./membership-list.ts";
+import { Listeners } from "../storage/listeners.ts";
 
 export type { BrowserMembership } from "./membership-list.ts";
 export { BundleRefused } from "./bundle-merge.ts";
@@ -37,7 +38,7 @@ export class MembershipStore {
   readonly #storage: KeyValueStore;
   readonly #keys: ClientKeys | undefined;
   readonly slot: string;
-  readonly #listeners = new Set<() => void>();
+  readonly #listeners = new Listeners();
   readonly #sessions = new WeakSet<object>();
   readonly #refreshed = new Map<string, number>();
   #state: BundleView;
@@ -54,15 +55,12 @@ export class MembershipStore {
   }
 
   snapshot = (): BundleView => this.#state;
-  subscribe = (listener: () => void): (() => void) => {
-    this.#listeners.add(listener);
-    return () => this.#listeners.delete(listener);
-  };
+  readonly subscribe = this.#listeners.subscribe;
 
   #show(membership: BrowserMembership | undefined): void {
     const keys = this.#keys ?? { signPub: "", devicePub: "" };
     this.#state = bundleView(membership?.records ?? [], membership?.meshId ?? "", keys);
-    for (const listener of this.#listeners) listener();
+    this.#listeners.notify();
   }
 
   /** The public halves this store was loaded with: who it is in a welcome or roster it takes in. */

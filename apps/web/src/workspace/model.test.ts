@@ -4,7 +4,6 @@ import {
   asksBeforeClosing,
   liveTabs,
   runsProgram,
-  tabPosition,
   tabName,
   tabTitle,
   phoneTabTitle,
@@ -196,38 +195,18 @@ describe("spaces from the layout documents (#404)", () => {
   });
 });
 
-describe("tabPosition", () => {
-  const terminals = [
-    terminal({ address: "t1" }),
-    terminal({ address: "t2" }),
-    terminal({ address: "t3", state: "finished" }),
-    terminal({ address: "t4" }),
-  ];
-  const spaces = layoutSpaces([here(docOf([{ id: "s", folder: "/w", tabs: [["t1"], ["t3"], ["t4"]] }]))], terminals);
+describe("a space's tabs", () => {
+  const terminals = ["t1", "t2", "t3", "t4", "t5"].map((address) => terminal({ address }));
 
-  test("counts the live terminals of its space's tabs, in tab order", () => {
-    expect(tabPosition(spaces, terminals, "t1")).toEqual({ index: 1, count: 2 });
-    expect(tabPosition(spaces, terminals, "t4")).toEqual({ index: 2, count: 2 });
-  });
-
-  test("a split tab is one tab: every pane has its tab's position and the count does not grow with panes", () => {
-    const many = ["t1", "t2", "t3", "t4", "t5"].map((address) => terminal({ address }));
-    const listed = layoutSpaces(
+  test("a split tab is one tab, whatever its panes", () => {
+    const [space] = layoutSpaces(
       [here(docOf([{ id: "s", folder: "/w", tabs: [["t1"], ["t2", "t3", "t4"], ["t5"]] }]))],
-      many,
+      terminals,
     );
-    expect(["t1", "t2", "t3", "t4", "t5"].map((address) => tabPosition(listed, many, address))).toEqual([
-      { index: 1, count: 3 },
-      { index: 2, count: 3 },
-      { index: 2, count: 3 },
-      { index: 2, count: 3 },
-      { index: 3, count: 3 },
-    ]);
-    const first = listed[0];
-    expect(first === undefined ? [] : liveTabs(first, many)).toEqual([["t1"], ["t2", "t3", "t4"], ["t5"]]);
+    expect(space === undefined ? [] : liveTabs(space, terminals)).toEqual([["t1"], ["t2", "t3", "t4"], ["t5"]]);
   });
 
-  test("an address listed in two spaces resolves to the first, for its position and its space (#1486)", () => {
+  test("an address listed in two spaces resolves to the first (#1486)", () => {
     const both = layoutSpaces(
       [
         here(
@@ -240,16 +219,8 @@ describe("tabPosition", () => {
       terminals,
     );
     expect(both.map((space) => space.name)).toEqual(["a", "b"]);
-    expect(spaceOfAddress(both, "t1")?.name).toBe(both[0]?.name);
     expect(spaceOfAddress(both, "t1")).toBe(both[0]);
-    expect(tabPosition(both, terminals, "t1")).toEqual({ index: 2, count: 2 });
     expect(spaceOfAddress(both, "t9")).toBeUndefined();
-  });
-
-  test("a finished terminal, one in no tab and an unknown one have no position", () => {
-    expect(tabPosition(spaces, terminals, "t3")).toBeUndefined();
-    expect(tabPosition(spaces, terminals, "t2")).toBeUndefined();
-    expect(tabPosition(spaces, terminals, "t9")).toBeUndefined();
   });
 });
 
@@ -275,6 +246,11 @@ describe("tabTitle", () => {
     expect(
       tabTitle("", 4, undefined, terminal({ name: "lane doriterm-2670", argv: ["bash", "-c", "sleep 600"] })),
     ).toBe("lane doriterm-2670");
+  });
+
+  test("a pane this app started from a template reads the template", () => {
+    const started = terminal({ name: "opened-a1b2c3d4e5f6", template: "reviewer", argv: ["sh", "-c", "review --all"] });
+    expect(tabTitle("", 1, undefined, started)).toBe("reviewer");
   });
 
   test("a bare shell keeps its number even when renamed, and a program's window title alone names no tab (#2670, #466)", () => {
@@ -346,11 +322,17 @@ describe("terminalTitle", () => {
   });
 
   test("internal handles never show: the program and folder stand in", () => {
-    for (const name of ["opened-a1b2c3d4e5f6", "restored-t12", "mv-x", "moved-y", "t42"])
+    for (const name of ["opened-a1b2c3d4e5f6", "restored-t12", "mv-x", "moved-y", "spawned-a1b2c3d4e5f6", "t42"])
       expect(terminalTitle(terminal({ name, argv: ["zsh"], title: "lo@box: ~/w" }))).toBe("zsh · doriface");
     expect(terminalTitle(terminal({ labels: { "herdr.name": "restored-t3" }, argv: ["htop"] }))).toBe(
       "htop · doriface",
     );
+  });
+
+  test("a template this app started goes by the template, as when it had that name", () => {
+    const started = { name: "opened-a1b2c3d4e5f6", template: "claude", argv: ["sh", "-c", "claude"] };
+    expect(terminalTitle(terminal(started))).toBe("claude");
+    expect(terminalTitle(terminal({ ...started, title: "Fix login" }))).toBe("Fix login");
   });
 
   test("the subtitle says what the agent does now, never its title a second time", () => {

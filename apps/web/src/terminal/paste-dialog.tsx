@@ -1,4 +1,4 @@
-import { Button, Dialog } from "@doriface/ui";
+import { ConfirmDialog } from "@doriface/ui";
 import type { PendingPaste } from "./use-behaviors.ts";
 
 export interface PasteDialogProps {
@@ -11,27 +11,18 @@ export interface PasteDialogProps {
 export function PasteDialog({ paste, onPaste, onCancel }: PasteDialogProps) {
   const lines = paste === null ? 0 : paste.text.split(/\r?\n/).length;
   return (
-    <Dialog
+    <ConfirmDialog
       open={paste !== null}
-      onOpenChange={(open) => {
-        if (!open) onCancel();
-      }}
       title={`Paste ${lines} lines?`}
       description="The program is not in bracketed paste mode, so each line may run as a command."
-      actions={
-        <>
-          <Button variant="ghost" onClick={onCancel}>
-            Cancel
-          </Button>
-          <Button variant="primary" onClick={() => paste !== null && onPaste(paste.text)}>
-            Paste
-          </Button>
-        </>
-      }
+      action="Paste"
+      variant="primary"
+      onConfirm={() => paste !== null && onPaste(paste.text)}
+      onCancel={onCancel}
     >
       <pre className="max-h-40 overflow-auto rounded-md bg-raised p-2 font-mono text-xs text-foreground">
         {paste?.text}
       </pre>
-    </Dialog>
+    </ConfirmDialog>
   );
 }

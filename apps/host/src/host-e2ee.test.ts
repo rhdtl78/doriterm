@@ -25,3 +25,20 @@ test("the running host's pairing gate asks the owner through the host's own pend
   );
   expect(e2ee.approvals).toBe(e2ee.hostMesh.pending);
 });
+
+test("the host option for reply-shape compression reaches the e2ee deps, on unless false", () => {
+  const base = {
+    listen: { hostname: "127.0.0.1", port: 0 } as const,
+    token: "t".repeat(32),
+    hc: "hc",
+    policy: OPEN_POLICY,
+    log: () => {},
+  };
+  const onDir = mkdtempSync(join(tmpdir(), "dh-e2ee-deps-"));
+  const offDir = mkdtempSync(join(tmpdir(), "dh-e2ee-deps-"));
+  dirs.push(onDir, offDir);
+  expect(e2eeDeps(onDir, machine("alpha").identity, undefined, base, undefined).shapeGzip).toBe(true);
+  expect(
+    e2eeDeps(offDir, machine("alpha").identity, undefined, { ...base, shapeGzip: false }, undefined).shapeGzip,
+  ).toBe(false);
+});

@@ -3,6 +3,7 @@ import { single, withValues, type TerminalConfig } from "../ghostty/config.ts";
 import { type TerminalConfigStore, terminalConfigStore } from "../ghostty/config-store.ts";
 import { deviceStore, memoryStore, type KeyValueStore } from "../storage/idb.ts";
 import { PINCH_MAX_PT, PINCH_MIN_PT } from "./pinch-font.ts";
+import { Listeners } from "../storage/listeners.ts";
 
 const KEY = "terminal-pinch-font-size";
 
@@ -15,7 +16,7 @@ const valid = (stored: unknown): number | null =>
  */
 export class PinchFontStore {
   #size: number | null = null;
-  #listeners = new Set<() => void>();
+  readonly #listeners = new Listeners();
   readonly #storage: KeyValueStore;
   readonly loaded: Promise<void>;
 
@@ -32,10 +33,7 @@ export class PinchFontStore {
     return this.#size;
   }
 
-  subscribe = (listener: () => void): (() => void) => {
-    this.#listeners.add(listener);
-    return () => this.#listeners.delete(listener);
-  };
+  readonly subscribe = this.#listeners.subscribe;
 
   set(size: number): Promise<void> {
     this.#set(size);
@@ -49,7 +47,7 @@ export class PinchFontStore {
 
   #set(size: number | null): void {
     this.#size = size;
-    for (const listener of this.#listeners) listener();
+    this.#listeners.notify();
   }
 }
 

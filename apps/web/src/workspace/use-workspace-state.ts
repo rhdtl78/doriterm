@@ -36,8 +36,15 @@ import { useForgetEndedNotes } from "../terminal/terminal-notes.ts";
 import { typingStates } from "../terminal/typing-state.ts";
 import { unsentInput } from "../terminal/unsent-notice.ts";
 import { useStableCallback } from "./use-stable-callback.ts";
+import { type DropReason, useTypeAhead } from "./use-type-ahead.ts";
 
 type WorkspaceToasts = Pick<ReturnType<typeof useToastManager>, "add" | "close">;
+
+const NOT_SENT: Readonly<Record<DropReason, string>> = {
+  failed: "The new terminal did not start, so the keys typed for it went nowhere.",
+  slow: "The new terminal took too long to open, so the keys typed for it were dropped.",
+  closed: "The terminal you were typing in is gone.",
+};
 
 /** The terminals' own notes, dropped with the terminal they were raised for (#2292). */
 const TERMINAL_NOTES = [historyGaps, unsentInput, typingStates];
@@ -101,6 +108,16 @@ export function useWorkspaceState(connection: HcConnection) {
       }),
     [toasts],
   );
+  const notSent = useCallback(
+    (reason: DropReason) =>
+      toasts.add({
+        type: "error",
+        title: "What you typed was not sent",
+        description: NOT_SENT[reason],
+      }),
+    [toasts],
+  );
+  const typeAhead = useTypeAhead(notSent);
   const layout = useLayout(
     connection.hello.core.id,
     layouts,
@@ -111,6 +128,7 @@ export function useWorkspaceState(connection: HcConnection) {
     unsaved,
     machineReads > 0,
     attachedName,
+    typeAhead.wentToPanel,
   );
   // A session that ends is dropped from the layout once; a refused drop keeps the pane, showing the ended session.
   const inDocument = useStableCallback((address: string): boolean => {
@@ -155,6 +173,7 @@ export function useWorkspaceState(connection: HcConnection) {
     narrow,
     ids,
     lines,
+    typeAhead,
   };
 }
 

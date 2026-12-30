@@ -52,6 +52,7 @@ export { Button, type ButtonProps } from "./components/button.tsx";
 export { ColorSwatch, type ColorSwatchProps } from "./components/color-swatch.tsx";
 export { CommandPalette, type Command, type CommandPaletteProps } from "./components/command-palette.tsx";
 export { CopyBlock, type CopyBlockProps } from "./components/copy-block.tsx";
+export { ConfirmDialog, type ConfirmDialogProps } from "./components/confirm-dialog.tsx";
 export { Dialog, DialogClose, DialogPanel, type DialogPanelProps, type DialogProps } from "./components/dialog.tsx";
 export { EmptyState, type EmptyStateProps } from "./components/empty-state.tsx";
 export { DirectionPad, type DirectionPadProps } from "./components/direction-pad.tsx";
@@ -87,7 +88,6 @@ export { rowPlacement } from "./components/drop-placement.ts";
 export { RowDropCaret, RowDropIndicator } from "./components/list-drop.tsx";
 export {
   type ListDragState,
-  type ListSettle,
   type RowSlot,
   rowCaretTop,
   rowLandingIndex,

@@ -88,4 +88,4 @@ test("a working agent's spinner is turned by the compositor at a display scale o
 });
 
 /** A program that reports itself working over OSC 7501 and then waits. */
-const WORKING = "printf '\\033]7501;state=working\\033\\\\'; exec sleep 600";
+const WORKING = "printf '\\033]7501;state=working\\033\\\\'; sleep 600; :";

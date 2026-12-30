@@ -1,5 +1,6 @@
 import { base64urlDecode, base64urlEncode } from "@doriface/crypto";
 import type { KeyValueStore } from "./idb.ts";
+import { Listeners } from "./listeners.ts";
 
 /** `DorifaceKeys`: the app keeps the identity keys in the Keychain or Keystore and gives them out after its prompt. */
 export interface NativeKeysPlugin {
@@ -24,7 +25,7 @@ export type VaultPhase = "locked" | "unlocking" | "open";
  */
 export class KeyVault implements KeyValueStore {
   readonly #plugin: NativeKeysPlugin;
-  readonly #listeners = new Set<() => void>();
+  readonly #listeners = new Listeners();
   readonly #opened = Promise.withResolvers<void>();
   #keys: Map<string, Uint8Array> | undefined;
   #phase: VaultPhase = "locked";
@@ -48,10 +49,7 @@ export class KeyVault implements KeyValueStore {
     return this.#opened.promise;
   }
 
-  subscribe = (listener: () => void): (() => void) => {
-    this.#listeners.add(listener);
-    return () => this.#listeners.delete(listener);
-  };
+  readonly subscribe = this.#listeners.subscribe;
 
   async unlock(): Promise<void> {
     if (this.#phase !== "locked") return;
@@ -99,7 +97,7 @@ export class KeyVault implements KeyValueStore {
 
   #enter(phase: VaultPhase): void {
     this.#phase = phase;
-    for (const listener of this.#listeners) listener();
+    this.#listeners.notify();
   }
 }
 

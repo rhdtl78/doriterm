@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { cliEnv } from "./hc-cli.ts";
 import { FILE_TOOLS } from "./file-tools.ts";
 import { HOST_TOOLS, MESH_TOOLS } from "./mesh-tools.ts";
-import { type Plan, type PlanContext, planCall, typesInto } from "./one-tool.ts";
+import { type Plan, type PlanContext, planCall, scopesFor, typesInto } from "./one-tool.ts";
 
 const CONTEXT = { stateDirs: ["/home/me/.local/state/doriface-host"], home: "/home/me", cwd: "/home/me/project" };
 const plan = (args: readonly string[]): Plan => planCall(args, CONTEXT);
@@ -259,9 +259,43 @@ const hcArgv = (args: readonly string[]): readonly string[] => {
 };
 
 test("run starts a terminal that outlives the agent's own, unless the args already say so (#2990)", () => {
-  expect(hcArgv(["run", "--bg", "claude"])).toEqual(["run", "--no-notify", "--outlive-parent", "--bg", "claude"]);
-  expect(hcArgv(["run", "--outlive-parent", "ls"])).toEqual(["run", "--no-notify", "--outlive-parent", "ls"]);
+  const name = ["--name", expect.stringMatching(/^spawned-[0-9a-f]{12}$/)];
+  expect(hcArgv(["run", "--bg", "claude"])).toEqual([
+    "run",
+    "--no-notify",
+    "--outlive-parent",
+    ...name,
+    "--bg",
+    "claude",
+  ]);
+  expect(hcArgv(["run", "--outlive-parent", "ls"])).toEqual(["run", "--no-notify", ...name, "--outlive-parent", "ls"]);
   expect(hcArgv(["run", "echo", "--outlive-parent"]).slice(0, 3)).toEqual(["run", "--no-notify", "--outlive-parent"]);
+});
+
+test("run names a terminal that has no name, also one with a parent", () => {
+  for (const own of [["--name", "review"], ["--name=review"]])
+    expect(hcArgv(["run", ...own, "claude"]).join(" ")).not.toContain("spawned-");
+  for (const own of [
+    ["--parent", "t3", "claude"],
+    ["echo", "--name", "x"],
+  ])
+    expect(hcArgv(["run", ...own]).join(" ")).toContain("--name spawned-");
+});
+
+const planned = (...words: string[]) => planCall(["accept", ...words], CONTEXT);
+test("accept takes a terminal first, then labels, and text for a row that takes words", () => {
+  expect(planned("t3", "Yes, I trust this folder")).toEqual({
+    kind: "accept",
+    terminal: "t3",
+    acceptance: { labels: ["Yes, I trust this folder"], text: undefined },
+    scope: "act",
+  });
+  expect(planned("t3", "Type something else", "--text", "MongoDB")).toMatchObject({
+    acceptance: { labels: ["Type something else"], text: "MongoDB" },
+  });
+  expect(scopesFor(["accept", "box/t3", "Yes"], { scope: "act" })).toEqual(["act", "machines"]);
+  for (const words of [[], ["t3"], ["--text", "a", "box/t3", "Yes"], ["t3", "Yes", "--text"], ["t3", "Yes", "--force"]])
+    expect(planned(...words).kind).toBe("refused");
 });
 
 describe("the terminal a command types into", () => {
@@ -308,6 +342,7 @@ describe("the terminal a command types into", () => {
 });
 
 test("a terminal started here types no notes into another, whatever the args say", () => {
+  const name = ["--name", expect.stringMatching(/^spawned-/)];
   for (const args of [
     ["claude"],
     ["--bg", "--name", "x", "ls"],
@@ -320,6 +355,7 @@ test("a terminal started here types no notes into another, whatever the args say
     "run",
     "--no-notify",
     "--outlive-parent",
+    ...name,
     "--bg",
     "--parent",
     "t3",
@@ -330,6 +366,7 @@ test("a terminal started here types no notes into another, whatever the args say
   expect(hcArgv(["run", "--no-notify", "--parent", "t3", "ls"])).toEqual([
     "run",
     "--outlive-parent",
+    ...name,
     "--no-notify",
     "--parent",
     "t3",

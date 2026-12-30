@@ -9,7 +9,7 @@ export const { DesktopNotices } = await import("./desktop-notices.ts");
 export { REFUSAL_REPORT_MS, retryDelay } from "./notice-timing.ts";
 export { DESKTOP_NOTICES_KEY, parseSavedNotices } from "./saved-notices.ts";
 import { DESKTOP_NOTICES_KEY } from "./saved-notices.ts";
-export const { REPEAT_MS } = await import("./notice-trigger.ts");
+export { REPEAT_MS } from "@doriface/protocol";
 Reflect.deleteProperty(globalThis, "localStorage");
 
 /** Drains the microtasks a bridge answer or a failed subscribe takes to reach the view; never a timer. */

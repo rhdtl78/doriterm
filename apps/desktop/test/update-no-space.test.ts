@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LEGACY_STORAGE_DIR } from "../src/config/storage.ts";
 import { takeNoSpaceNotice } from "../src/main/update-no-space.ts";
-import { isUpdateNotice, type UpdateNotice } from "../src/shared/update.ts";
+import { isUpdateNotice, type UpdateNotice } from "@doriface/protocol/desktop";
 
 const installer = readFileSync(join(import.meta.dir, "..", "build", "installer.nsh"), "utf8");
 const dirs: string[] = [];

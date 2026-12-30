@@ -100,9 +100,7 @@ const osc = (fields: string): string => `printf '\\033]7501;${fields}\\033\\\\'`
 
 /** An agent that works until it gets a line, then reports its turn done; returns its address. */
 export function finishingAgent(name: string, endAfterTest: (end: () => void) => void): string {
-  const script = [osc("state=working:app=claude"), "read go", osc("state=done:app=claude"), "exec sleep 600"].join(
-    "; ",
-  );
+  const script = [osc("state=working:app=claude"), "read go", osc("state=done:app=claude"), "sleep 600; :"].join("; ");
   const out = hcOn("host", ["run", "--bg", "--name", name, "--label", "space=push", "--", "sh", "-c", script]);
   const address = String(Reflect.get(JSON.parse(out), "address"));
   endAfterTest(() => endAgent("host", address));

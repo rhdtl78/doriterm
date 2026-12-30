@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { dismissHistoryGap, historyGapFor, historyGaps, noteHistoryGap } from "./history-gap-notice.ts";
+import { dismissHistoryGap, historyGaps, noteHistoryGap } from "./history-gap-notice.ts";
 import { useForgetEndedNotes } from "./terminal-notes.ts";
 
 const NOTES = [historyGaps];
@@ -47,12 +47,12 @@ test("a terminal the loaded feed lists finished loses its note, and a live one k
   noteHistoryGap("t1", "reconnect");
   noteHistoryGap("t2", "reconnect");
   await act(async () => root.render(<Workspace loaded terminals={feed} />));
-  expect([historyGapFor("t1"), historyGapFor("t2")]).toEqual(["reconnect", null]);
+  expect([historyGaps.of("t1"), historyGaps.of("t2")]).toEqual(["reconnect", null]);
 });
 
 test("before the feed has loaded, no note is dropped: an empty first read is not an ended terminal (#2292)", async () => {
   noteHistoryGap("t1", "reconnect");
   noteHistoryGap("t2", "stream");
   await act(async () => root.render(<Workspace loaded={false} terminals={[]} />));
-  expect([historyGapFor("t1"), historyGapFor("t2")]).toEqual(["reconnect", "stream"]);
+  expect([historyGaps.of("t1"), historyGaps.of("t2")]).toEqual(["reconnect", "stream"]);
 });

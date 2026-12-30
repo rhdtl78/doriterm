@@ -43,6 +43,8 @@ export interface DialOptions {
   /** `"mcp"` opens the host's MCP stream instead of its hc stream (contract v1.12); pairing is the same either way. */
   readonly stream?: "mcp" | undefined;
   readonly traffic?: TrafficClass | undefined;
+  /** Offer the HC reply-shape compression (`"gzShape":1`) on an hc session; on unless false. */
+  readonly shapeGzip?: boolean | undefined;
 }
 
 export interface Dialed {
@@ -75,7 +77,7 @@ export async function dial(target: ConnectTarget, options: DialOptions): Promise
 /** A verified roster supplies the same pinned host key as an individual pairing. */
 export async function dialKnown(
   host: KnownHost,
-  options: Pick<DialOptions, "stateDir" | "device" | "relayUrl" | "createSocket" | "traffic">,
+  options: Pick<DialOptions, "stateDir" | "device" | "relayUrl" | "createSocket" | "traffic" | "shapeGzip">,
   stream: "roster" | "mcp" | undefined,
   signal?: AbortSignal,
 ): Promise<Dialed> {
@@ -97,7 +99,7 @@ export async function dialKnown(
         try {
           signal?.throwIfAborted();
           const held = new HeldLink(link);
-          const session = { ...initiator(host, options.device), suite };
+          const session = { ...initiator(host, options.device, undefined, options.shapeGzip), suite };
           const secure = await secureLink(held, stream === undefined ? session : { ...session, stream });
           return { secure, link, held };
         } catch (error) {
@@ -144,7 +146,7 @@ function refusal(hostId: string, error: unknown, stream?: "mcp"): Error {
 const socketOf = (options: Pick<DialOptions, "createSocket">): { readonly createSocket?: CreateSocket } =>
   options.createSocket === undefined ? {} : { createSocket: options.createSocket };
 
-const initiator = (host: KnownHost, device: KeyPair, pairing?: PairingSecret) =>
+const initiator = (host: KnownHost, device: KeyPair, pairing?: PairingSecret, shapeGzip?: boolean) =>
   ({
     role: "initiator",
     hostId: host.hostId,
@@ -152,6 +154,7 @@ const initiator = (host: KnownHost, device: KeyPair, pairing?: PairingSecret) =>
     remoteStatic: host.hostKey,
     pairing,
     recordBatching: true,
+    shapeGzip: shapeGzip !== false,
   }) as const;
 
 async function resolveHost(target: ConnectTarget, options: DialOptions): Promise<KnownHost> {
@@ -308,9 +311,11 @@ async function pair(
         // One socket: the pairing session closes once the host stored this machine (#1418).
         bestOf: 1,
       });
-      return secureLink(link, { ...initiator(host, options.device, pairing), suite }).catch((error: unknown) => {
-        throw refusal(host.hostId, error);
-      });
+      return secureLink(link, { ...initiator(host, options.device, pairing, options.shapeGzip), suite }).catch(
+        (error: unknown) => {
+          throw refusal(host.hostId, error);
+        },
+      );
     },
     (paired) => paired,
   );

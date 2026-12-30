@@ -28,7 +28,12 @@ describe("ResumeStore", () => {
     store.track("t1", TERMINAL);
     expect(store.accept("t1", record(42))).toBe("accepted");
     const again = ResumeStore.open(dir);
-    expect(again.entry("t1")).toEqual({ ...TERMINAL, record: record(42), lastTimes: { "42": 100 } });
+    expect(again.entry("t1")).toEqual({
+      ...TERMINAL,
+      record: record(42),
+      lastTimes: { "42": 100 },
+      byAgent: false,
+    });
     if (process.platform !== "win32") {
       expect(statSync(dir).mode & 0o777).toBe(0o700);
       expect(statSync(join(dir, "resume.json")).mode & 0o777).toBe(0o600);

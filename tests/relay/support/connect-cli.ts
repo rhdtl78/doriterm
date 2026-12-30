@@ -58,7 +58,7 @@ export function runConnect(stateDir: string, relayUrl: string, target: string, .
       return said;
     },
     async write(bytes) {
-      proc.stdin.write(bytes);
+      await proc.stdin.write(bytes);
       await proc.stdin.flush();
     },
     end() {

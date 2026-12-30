@@ -2,12 +2,12 @@
 // kind and msg), and an omo session, live or parked, with an open question in its record. Each
 // machine reads its own records; one that cannot be read is listed in `failed`, never as empty.
 import { answerApi, type WaitingDeps } from "./agents-answer.ts";
-import { agentTree } from "./agents.ts";
+import { agentTree, type AgentRow } from "./agents.ts";
 import { checkOptions } from "./dialect/refusals.ts";
-import { DoritermError, fail, unknownMachine } from "./errors.ts";
+import { DoritermError, fail, hasCode, unknownMachine } from "./errors.ts";
 import { list, rawOf, text } from "./json.ts";
 import type { Question } from "./question-records.ts";
-import { LOCAL, type Rpc } from "./rpc.ts";
+import { hcAddress, LOCAL, type Rpc } from "./rpc.ts";
 import { listedThreads } from "./omo-thread-sdk.ts";
 import { readSessions } from "./session-records.ts";
 import type { Opener } from "./terminals.ts";
@@ -53,7 +53,37 @@ export type WaitingList = {
   readonly failed: readonly WaitingFailure[];
 };
 export type WaitingOptions = { readonly on?: string | readonly string[]; readonly days?: number };
+/** The row of a terminal whose program said it is blocked. */
+const terminalRow = (row: AgentRow): WaitingRow => ({
+  machine: row.terminal.machine,
+  terminal: row.terminal.address,
+  thread: undefined,
+  name: row.terminal.name,
+  opener: row.opener,
+  protected: row.protected,
+  why: row.why ?? "blocked",
+  since: undefined,
+  text: row.message,
+  requestId: undefined,
+  questions: [],
+  record: undefined,
+  recordWrittenAt: undefined,
+  listed: undefined,
+  holds: [],
+});
+
 export const waitingApi = (rpc: Rpc, caller: string | undefined, deps: WaitingDeps = {}) => {
+  /** The row of this one terminal if it waits now, without asking any other machine. */
+  const waitingIn = async (terminal: string): Promise<WaitingRow | undefined> => {
+    try {
+      const reply = await rpc("terminal.get", { terminal: hcAddress(terminal) });
+      const [now] = agentTree({ terminals: [reply] });
+      return now?.status === "blocked" ? terminalRow(now) : undefined;
+    } catch (error) {
+      if (hasCode(error, "not_found")) return undefined;
+      throw error;
+    }
+  };
   const waiting = async (options: WaitingOptions = {}): Promise<WaitingList> => {
     checkOptions(fail, "agents.waiting", options, ["on", "days"]);
     const reply = await rpc("terminal.list", { all: true });
@@ -65,25 +95,7 @@ export const waitingApi = (rpc: Rpc, caller: string | undefined, deps: WaitingDe
     for (const machine of machines)
       if (!known.includes(machine)) throw unknownMachine(machine, known);
     const tree = agentTree(reply).filter((row) => machines.includes(row.terminal.machine));
-    const rows: WaitingRow[] = tree
-      .filter((row) => row.status === "blocked")
-      .map((row) => ({
-        machine: row.terminal.machine,
-        terminal: row.terminal.address,
-        thread: undefined,
-        name: row.terminal.name,
-        opener: row.opener,
-        protected: row.protected,
-        why: row.why ?? "blocked",
-        since: undefined,
-        text: row.message,
-        requestId: undefined,
-        questions: [],
-        record: undefined,
-        recordWrittenAt: undefined,
-        listed: undefined,
-        holds: [],
-      }));
+    const rows: WaitingRow[] = tree.filter((row) => row.status === "blocked").map(terminalRow);
     const failed: WaitingFailure[] = [];
     const threadsOn = async (
       machine: string,
@@ -163,5 +175,5 @@ export const waitingApi = (rpc: Rpc, caller: string | undefined, deps: WaitingDe
     return { rows: rows.sort((a, b) => (a.since ?? "").localeCompare(b.since ?? "")), failed };
   };
 
-  return { waiting, answer: answerApi(rpc, caller, waiting, deps) };
+  return { waiting, answer: answerApi(rpc, caller, { waiting, waitingIn }, deps) };
 };

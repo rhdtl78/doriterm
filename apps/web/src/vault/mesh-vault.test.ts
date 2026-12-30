@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { HcRpcError, type JsonValue } from "@doriface/protocol";
-import { parseVaultDoc } from "@doriface/vault";
+import { HcRpcError, type JsonValue, parseJson } from "@doriface/protocol";
+import { maintain, parseVaultDoc, writeEntry } from "@doriface/vault";
 import { openEvery, SUPERSEDED } from "../../../../packages/vault/src/entries.ts";
 import { openTier, resolveVault } from "../../../../packages/vault/src/resolve.ts";
-import { contextOf, type TestDevice, testDevice } from "../../../../packages/vault/src/testing.ts";
+import { contextOf, sealedByNewerBuild, type TestDevice, testDevice } from "../../../../packages/vault/src/testing.ts";
 import { memoryStore } from "../storage/idb.ts";
 import { MeshVault, type MeshVaultDeps, SONIOX_ENTRY } from "./mesh-vault.ts";
 import type { VaultReplica } from "./vault-sync.ts";
@@ -895,5 +895,74 @@ describe("rounds that overlap", () => {
     await syncing;
     expect(vault.snapshot.soniox.kind).toBe("saved");
     expect((await vault.sonioxKey())?.apiKey).toBe("sk-live");
+  });
+});
+
+/** A newer build on `author` starts a new generation in a format this one cannot open, with a new key in it. */
+async function movedOn(shared: VaultReplica, author: Awaited<ReturnType<typeof device>>, members: readonly string[]) {
+  const { value, version } = await shared.get();
+  const fresh = await testDevice();
+  const ctx = {
+    ...contextOf(author.me, []),
+    members: new Set(members),
+    memory: { holders: () => new Set(["a-removed-device"]), remember: () => undefined },
+    ledger: fresh.ledger,
+  };
+  const rotated = await maintain(parseVaultDoc(value), ctx);
+  const written = await writeEntry(rotated, ctx, SONIOX_ENTRY, { $default: { type: "secret", value: "sk-next" } });
+  await shared.set(parseJson(JSON.stringify(await sealedByNewerBuild(written, author.me))), version);
+}
+
+describe("a device whose app is too old for the vault (#3404)", () => {
+  const KEY = { apiKey: "sk-live", model: "stt-rt-v6", baseUrl: "https://api.soniox.com" };
+
+  test("it says to update, and dictation keeps the key it had, also after a reload", async () => {
+    const shared = machine();
+    const signPubs: string[] = [];
+    const laptop = await device(shared, () => signPubs);
+    const old = await device(shared, () => signPubs);
+    signPubs.push(laptop.me.signPub, old.me.signPub);
+    await laptop.vault.sync();
+    await old.vault.sync();
+    await laptop.vault.saveSoniox(KEY);
+    await old.vault.sync();
+    expect((await old.vault.sonioxKey())?.apiKey).toBe("sk-live");
+
+    await movedOn(shared, laptop, signPubs);
+    await old.vault.sync();
+    expect(old.vault.snapshot.soniox).toEqual({ kind: "outdated", kept: true });
+    expect((await old.vault.sonioxKey())?.apiKey).toBe("sk-live");
+    expect((await old.startsAgain().sonioxKey())?.apiKey).toBe("sk-live");
+    await expect(old.vault.saveSoniox(KEY)).rejects.toThrow("Update Doriterm");
+  });
+
+  test("a device that never opened the vault says to update and has no key", async () => {
+    const shared = machine();
+    const signPubs: string[] = [];
+    const laptop = await device(shared, () => signPubs);
+    const old = await device(shared, () => signPubs);
+    signPubs.push(laptop.me.signPub);
+    await laptop.vault.saveSoniox(KEY);
+    await movedOn(shared, laptop, signPubs);
+    signPubs.push(old.me.signPub);
+    await old.vault.sync();
+    expect(old.vault.snapshot.soniox).toEqual({ kind: "outdated", kept: false });
+    expect(await old.vault.sonioxKey()).toBeUndefined();
+  });
+
+  test("the key it had is not used once the device is no longer a member", async () => {
+    const shared = machine();
+    const signPubs: string[] = [];
+    const laptop = await device(shared, () => signPubs);
+    const old = await device(shared, () => signPubs);
+    signPubs.push(laptop.me.signPub, old.me.signPub);
+    await laptop.vault.sync();
+    await old.vault.sync();
+    await laptop.vault.saveSoniox(KEY);
+    await old.vault.sync();
+    signPubs.pop();
+    await movedOn(shared, laptop, signPubs);
+    await old.vault.sync();
+    expect(await old.vault.sonioxKey()).toBeUndefined();
   });
 });

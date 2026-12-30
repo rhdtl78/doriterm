@@ -16,14 +16,28 @@ export function scrollEdges(box: {
   return { start: box.scrollLeft > 1, end: box.scrollLeft + box.clientWidth < box.scrollWidth - 1 };
 }
 
-/** Tracks scrollEdges of the element as it scrolls and as it or its content resizes. */
-export function useScrollEdges(ref: RefObject<HTMLElement | null>): ScrollEdges {
-  const [edges, setEdges] = useState<ScrollEdges>({ start: false, end: false });
+export const NO_EDGES: ScrollEdges = { start: false, end: false };
+
+/**
+ * Tracks what `read` says of the element's edges as it scrolls and as it or its content resizes. While `enabled` is
+ * false nothing is watched and no edge hides content; a new `key` watches the element's children afresh.
+ */
+export function useEdges(
+  ref: RefObject<HTMLElement | null>,
+  read: (element: HTMLElement) => ScrollEdges,
+  enabled = true,
+  key = "",
+): ScrollEdges {
+  const [edges, setEdges] = useState<ScrollEdges>(NO_EDGES);
   useEffect(() => {
+    if (!enabled) {
+      setEdges(NO_EDGES);
+      return undefined;
+    }
     const element = ref.current;
     if (element === null) return undefined;
     const update = (): void => {
-      const next = scrollEdges(element);
+      const next = read(element);
       setEdges((current) => (current.start === next.start && current.end === next.end ? current : next));
     };
     update();
@@ -35,6 +49,9 @@ export function useScrollEdges(ref: RefObject<HTMLElement | null>): ScrollEdges 
       element.removeEventListener("scroll", update);
       resize.disconnect();
     };
-  }, [ref]);
-  return edges;
+  }, [ref, read, enabled, key]);
+  return enabled ? edges : NO_EDGES;
 }
+
+/** Tracks {@link scrollEdges} of the element. */
+export const useScrollEdges = (ref: RefObject<HTMLElement | null>): ScrollEdges => useEdges(ref, scrollEdges);

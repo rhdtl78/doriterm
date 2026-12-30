@@ -51,13 +51,25 @@ export interface CiTarget {
   readonly sha: string;
 }
 
+/** GitHub did not answer: the connection broke, or it had a fault of its own. The next read may well succeed. */
+class NoAnswer extends Error {}
+
 export async function api(io: Io, target: Pick<CiTarget, "repository" | "token">, path: string): Promise<unknown> {
   const url = `https://api.github.com/repos/${target.repository}/${path}`;
-  const response = await io.fetch(url, {
-    headers: { authorization: `Bearer ${target.token}`, accept: "application/vnd.github+json" },
+  const headers = { authorization: `Bearer ${target.token}`, accept: "application/vnd.github+json" };
+  const read = async () => {
+    const response = await io.fetch(url, { headers });
+    return { response, body: await response.text() };
+  };
+  // The connection can break while the answer is read, too.
+  const { response, body } = await read().catch((cause: unknown) => {
+    throw new NoAnswer(`deploy-web-check.ts: ${url} -> ${String(cause)}`, { cause });
   });
-  if (!response.ok) throw new Error(`deploy-web-check.ts: ${url} -> ${response.status} ${await response.text()}`);
-  return response.json();
+  if (!response.ok) {
+    const Failure = response.status >= 500 ? NoAnswer : Error;
+    throw new Failure(`deploy-web-check.ts: ${url} -> ${response.status} ${body}`);
+  }
+  return JSON.parse(body);
 }
 
 const status = (value: unknown): { status: string; conclusion: string | null } => ({
@@ -75,14 +87,26 @@ export async function readCi(io: Io, target: CiTarget): Promise<CiState> {
   return { run: status(newest), jobs: Object.fromEntries(jobs.map((job) => [field(job, "name"), status(job)])) };
 }
 
-/** Reads CI until the required jobs passed or one did not, or the deadline passes (a skip: a later run carries the commit). */
+/**
+ * Reads CI until the required jobs passed or one did not, or the deadline passes (a skip: a later run carries the commit).
+ * A read GitHub did not answer is made again at the next turn; the last one before the deadline fails the job.
+ */
 export async function waitForCheck(io: Io, target: CiTarget, timing: Timing): Promise<Verdict> {
-  const { value } = await poll(
-    io,
-    async () => checkVerdict(await readCi(io, target)),
-    (v) => v.kind !== "wait",
-    timing,
-  );
+  let unanswered: NoAnswer | undefined;
+  const read = async (): Promise<Verdict> => {
+    try {
+      const verdict = checkVerdict(await readCi(io, target));
+      unanswered = undefined;
+      return verdict;
+    } catch (error) {
+      if (!(error instanceof NoAnswer)) throw error;
+      unanswered = error;
+      console.log(`GitHub did not answer, asking again: ${error.message}`);
+      return { kind: "wait", reason: "GitHub did not answer" };
+    }
+  };
+  const { value } = await poll(io, read, (v) => v.kind !== "wait", timing);
+  if (unanswered !== undefined) throw unanswered;
   if (value.kind !== "wait") return value;
   return {
     kind: "fail",

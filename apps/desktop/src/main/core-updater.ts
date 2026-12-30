@@ -7,7 +7,7 @@ import { access, readFile, realpath, rm, stat } from "node:fs/promises";
 import { constants } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { isCoreVersion, type CoreUpdateAnswer, type CoreUpdateOffer } from "../shared/core-update.ts";
+import { isCoreVersion, type CoreUpdateAnswer, type CoreUpdateOffer } from "@doriface/protocol/desktop";
 import { backupCore } from "./core-update-backup.ts";
 import type { HostContext } from "./host-command.ts";
 

@@ -67,6 +67,7 @@ test("the card toggle opens the input card above the row, and Send keeps the #27
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
   await expect(card(page)).toBeVisible();
   await expect(field(page)).toBeFocused();
+  await atRest(page);
   expect((await box(card(page))).y + (await box(card(page))).height).toBeLessThanOrEqual((await box(keysPill(page))).y);
 
   await field(page).fill("echo card-");

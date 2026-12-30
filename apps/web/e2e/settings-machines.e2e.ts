@@ -1,3 +1,4 @@
+import { elapseOfflineGrace } from "./offline-grace.ts";
 import { expect, test } from "./fixtures.ts";
 import { MACHINE_NAME } from "./machine.ts";
 import { reconnect, STATE_BOUND_MS, switchTo, OFFLINE_BOUND_MS, OFFLINE_TEST_TIMEOUT_MS } from "./machine-switch.ts";
@@ -9,6 +10,7 @@ test.describe("Settings, Machines", () => {
     page,
   }) => {
     test.setTimeout(OFFLINE_TEST_TIMEOUT_MS);
+    await page.clock.install();
     await page.goto("/settings");
     await page.getByRole("button", { name: "Machines" }).click();
     await expect(page.getByRole("heading", { name: "Machines", level: 2 })).toBeVisible();
@@ -29,6 +31,7 @@ test.describe("Settings, Machines", () => {
     await expect(page.getByText(/ssh target/)).toHaveCount(0);
     try {
       switchTo("drop");
+      await elapseOfflineGrace(page);
       await expect(added).toContainText("Offline", { timeout: OFFLINE_BOUND_MS });
       await expect(added).toContainText(/Last seen (just now|\d+m ago)/);
       await expect(added).toContainText("isn't answering");

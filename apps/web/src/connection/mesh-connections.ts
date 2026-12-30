@@ -7,6 +7,7 @@ import { lockRelay, normalizeSettings, savedMembers, saveSettings } from "./sett
 import { placeInAddress } from "./place-in-address.ts";
 import { sameTarget, scopedSettings, shownSettings } from "./member-scope.ts";
 import { pageHidden, type ReconnectSight } from "./visibility-watch.ts";
+import { Listeners } from "../storage/listeners.ts";
 
 /**
  * What the mesh needs from one member's connection. `ConnectionStore` satisfies it structurally; declaring it here keeps this
@@ -79,7 +80,7 @@ export class MeshConnections {
   readonly #stores = new Map<string, MemberConnection>();
   readonly #targets = new Map<string, MemberTarget>();
   readonly #lastSeen = new Map<string, number>();
-  readonly #listeners = new Set<() => void>();
+  readonly #listeners = new Listeners();
   readonly #unsubscribes = new Map<string, () => void>();
   /**
    * The desktop app's own-host starter, kept here rather than handed to one connection.
@@ -143,10 +144,7 @@ export class MeshConnections {
     return this.selected?.state ?? UNSET;
   }
 
-  subscribe = (listener: () => void): (() => void) => {
-    this.#listeners.add(listener);
-    return () => this.#listeners.delete(listener);
-  };
+  readonly subscribe = this.#listeners.subscribe;
 
   /** Every member and its own connection state, for a list that marks one machine offline instead of the whole app. */
   entries(): readonly MemberEntry[] {
@@ -562,6 +560,6 @@ export class MeshConnections {
 
   #notify(): void {
     this.#refresh();
-    for (const listener of this.#listeners) listener();
+    this.#listeners.notify();
   }
 }

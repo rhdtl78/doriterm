@@ -4,31 +4,48 @@
  * shard and 9.8 on another in the same run (#2687).
  */
 
+import { RUNS_ALONE } from "./e2e.ts";
+
 export type Timings = Readonly<Record<string, number>>;
 
 interface ReportSuite {
   readonly file: string;
-  readonly specs?: readonly { readonly tests: readonly { readonly results: readonly { duration: number }[] }[] }[];
+  readonly specs?: readonly {
+    readonly tags?: readonly string[];
+    readonly tests: readonly { readonly results: readonly { duration: number }[] }[];
+  }[];
   readonly suites?: readonly ReportSuite[];
 }
 export interface Report {
+  readonly config?: { readonly workers: number };
   readonly suites: readonly ReportSuite[];
 }
 
-function suiteMs(suite: ReportSuite): number {
-  const own = (suite.specs ?? []).flatMap((spec) => spec.tests.flatMap((t) => t.results.map((r) => r.duration)));
-  return own.reduce((sum, ms) => sum + ms, 0) + (suite.suites ?? []).reduce((sum, inner) => sum + suiteMs(inner), 0);
+// The merged report keeps phase one's worker count. During phase two a test
+// occupies the entire runner, so a second of it costs one second per worker.
+// Playwright's JSON tags omit the leading @.
+const aloneTag = RUNS_ALONE.slice(1);
+
+function suiteMs(suite: ReportSuite, workers: number): number {
+  let total = 0;
+  for (const spec of suite.specs ?? []) {
+    const weight = spec.tags?.includes(aloneTag) ? workers : 1;
+    for (const test of spec.tests) {
+      for (const result of test.results) total += weight * result.duration;
+    }
+  }
+  return total + (suite.suites ?? []).reduce((sum, inner) => sum + suiteMs(inner, workers), 0);
 }
 
 /**
- * Each file the report ran and the summed duration of its tests. `prefix` is the test dir under apps/web (`e2e/`), since
+ * Each file the report ran and the worker milliseconds its tests occupy. `prefix` is the test dir under apps/web (`e2e/`), since
  * the report names files relative to it. A file whose tests were all skipped is still listed, at 0 ms: it ran.
  */
 export function reportTimings(report: Report, prefix: string): Record<string, number> {
   const timings: Record<string, number> = {};
   for (const suite of report.suites) {
     const file = `${prefix}${suite.file}`;
-    timings[file] = (timings[file] ?? 0) + suiteMs(suite);
+    timings[file] = (timings[file] ?? 0) + suiteMs(suite, report.config?.workers ?? 1);
   }
   return timings;
 }

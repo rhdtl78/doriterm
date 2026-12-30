@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { guardedLocalStorage } from "../storage/guarded.ts";
 import type { DisplayMode } from "./prediction-display.ts";
+import { Listeners } from "../storage/listeners.ts";
 
 const KEY = "doriface.terminal.predict-typing";
 const MODES: readonly DisplayMode[] = ["adaptive", "always", "never"];
@@ -16,18 +17,15 @@ function storedMode(): DisplayMode {
 
 class PredictionModeStore {
   #value = storedMode();
-  readonly #listeners = new Set<() => void>();
+  readonly #listeners = new Listeners();
   get value(): DisplayMode {
     return this.#value;
   }
-  subscribe = (listener: () => void): (() => void) => {
-    this.#listeners.add(listener);
-    return () => this.#listeners.delete(listener);
-  };
+  readonly subscribe = this.#listeners.subscribe;
   set(value: DisplayMode): void {
     this.#value = value;
     guardedLocalStorage().setItem(KEY, value);
-    for (const listener of this.#listeners) listener();
+    this.#listeners.notify();
   }
 }
 

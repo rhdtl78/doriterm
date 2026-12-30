@@ -301,6 +301,27 @@ export class HostSize {
   }
 
   /**
+   * A press in the terminal is use, as focus is: this view sizes the host again. With the field already focused no focus
+   * event says so, and the size says it to the core without telling the program of a focus that never changed (#5153).
+   * Without it the press is about to focus the field. A watching view still claims nothing (D1).
+   */
+  pressed(stream: SizedStream | null): void {
+    const view = this.#view;
+    if (!this.#focused || this.#watching || view === null) return;
+    this.#background = false;
+    this.#unsent = null;
+    if (this.#followingPty) {
+      this.#setFollowing(false);
+      this.#withMatchingPty(() => fitOwnBox(view));
+    }
+    const own = { cols: view.cols, rows: view.rows };
+    if (this.#holding) this.#held = own;
+    // A size the pty has already is only a sign of use: the program redraws nothing for it.
+    else if (own.cols === this.#sent?.cols && own.rows === this.#sent.rows) stream?.resize(own.cols, own.rows);
+    else this.#send(stream, own);
+  }
+
+  /**
    * The pty's size as the core has it (the attach's answer, then each core RESIZE). A watching view or an unfocused /
    * background desktop pane that gave the core this size leads and follows its own box; any other size belongs to another
    * viewer, which this view draws at so full-width TUI footers never wrap into ghost rows (#2974, #3594). `leads` is the

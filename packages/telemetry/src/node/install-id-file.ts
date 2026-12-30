@@ -27,10 +27,7 @@ export class FileInstallIdStore implements InstallIdStore {
     try {
       const value = readFileSync(this.filePath, "utf8").trim();
       return isInstallId(value) ? value : undefined;
-    } catch (error) {
-      if (error instanceof Error && "code" in error && error.code === "ENOENT") {
-        return this.#fallbackId;
-      }
+    } catch {
       return this.#fallbackId;
     }
   }

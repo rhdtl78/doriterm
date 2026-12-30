@@ -1,6 +1,7 @@
 import { MOTION, type MotionTiming } from "@doriface/ui";
 import type { PointerKind } from "../layout/pointer-kind.ts";
 import type { HoldSignal } from "../terminal/grid-hold.ts";
+import { Listeners } from "../storage/listeners.ts";
 
 /**
  * DESIGN.md section 6: splits, closes, zooms and pane moves animate on every pointer: on touch over 240 ms on
@@ -15,9 +16,9 @@ export function layoutMotion(pointer: PointerKind | null, matches: (query: strin
 }
 
 let playing = 0;
-const listeners = new Set<() => void>();
+const listeners = new Listeners();
 const tell = (): void => {
-  for (const listener of listeners) listener();
+  listeners.notify();
 };
 
 /**
@@ -39,8 +40,5 @@ export function layoutMoveStarted(move: Animation): void {
 export const LAYOUT_MOVE: HoldSignal = {
   kind: "span",
   active: () => playing > 0,
-  subscribe: (listener) => {
-    listeners.add(listener);
-    return () => void listeners.delete(listener);
-  },
+  subscribe: listeners.subscribe,
 };

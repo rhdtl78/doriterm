@@ -40,7 +40,11 @@ const STEP_MS = 90_000;
 
 export function startApp(exe: string, args: readonly string[], env: Record<string, string>): Promise<RunningApp> {
   const startedAt = Date.now();
-  const child = spawn(exe, ["--remote-debugging-port=0", ...args], { env, stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(exe, ["--remote-debugging-port=0", ...args], {
+    // A script's app is no user: its host counts as test traffic on the relay (#3463).
+    env: { DORIFACE_RELAY_TRAFFIC: "test", ...env },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
   const log: string[] = [];
   let hostReady: number | null = null;
   return new Promise((resolve, reject) => {

@@ -1,6 +1,7 @@
 import { readAsk } from "./approval-claude-ask.ts";
 import { readPlan } from "./approval-claude-plan.ts";
 import { readQuestion } from "./approval-claude-question.ts";
+import { readTrust } from "./approval-claude-trust.ts";
 import {
   AGENT,
   ASKED,
@@ -155,5 +156,11 @@ function readPermission(lines: readonly string[]): Found | undefined {
  */
 export function readClaudePrompt(lines: readonly string[]): ScreenPrompt | undefined {
   if (cutAtTop(lines)) return undefined;
-  return liveDialog(lines, [readQuestion(lines), readAsk(lines), readPlan(lines), readPermission(lines)]);
+  return liveDialog(lines, [
+    readQuestion(lines),
+    readAsk(lines),
+    readPlan(lines),
+    readPermission(lines),
+    readTrust(lines),
+  ]);
 }

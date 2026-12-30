@@ -33,10 +33,23 @@ const LINE_STATES: readonly Exclude<MeshLineState, "self">[] = [
 const lineState = (state: string): Exclude<MeshLineState, "self"> =>
   LINE_STATES.find((known) => known === state) ?? "connecting";
 
+/** The wall clock was set, or the computer slept, once it is this far from the mesh's clock; less is rounding and drift. */
+const WALL_STEP_MS = 1_000;
+
 /**
- * The live facts of the running mesh, each member keyed by its signPub. Times on the mesh's clock become wall times
- * through `wallNow`, so status shows when a probe is due and since when a member is unreachable.
+ * Dates for times on `clock`, so status shows when a probe is due and since when a member is unreachable. The same time
+ * is the same date at every call: one clock has whole milliseconds and the other fractions, so a difference read anew
+ * each time moved the dates by 1 ms, and a host at rest wrote its status again and again (#5610).
  */
+export function wallDates(clock: Pick<Clock, "now">, wallNow: () => number = Date.now): (at: number) => Date {
+  let offset: number | undefined;
+  return (at) => {
+    const read = wallNow() - clock.now();
+    if (offset === undefined || Math.abs(read - offset) >= WALL_STEP_MS) offset = read;
+    return new Date(offset + at);
+  };
+}
+
 /** The facts `HostSync` hands status, apart from the pending joins, which the inviting side holds. */
 export type SyncFacts = Omit<MeshLiveFacts, "pending">;
 
@@ -49,8 +62,8 @@ export const NOT_RUNNING: SyncFacts = {
   peerCounter: 0,
 };
 
-export function liveFactsOf(parts: LiveParts, clock: Clock, wallNow = Date.now()): SyncFacts {
-  const wallAt = (at: number): Date => new Date(wallNow + at - clock.now());
+/** The live facts of the running mesh, each member keyed by its signPub; `wallAt` dates times on the mesh's clock. */
+export function liveFactsOf(parts: LiveParts, wallAt: (at: number) => Date): SyncFacts {
   const wall = (at: number | undefined): Date | null => (at === undefined ? null : wallAt(at));
   const { policy, gossip } = parts;
   const members = gossip.view.members.filter((member) => member.signPub !== gossip.self);

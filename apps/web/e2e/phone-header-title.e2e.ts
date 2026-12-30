@@ -16,7 +16,7 @@ const TITLES = {
 
 /** An agent that needs the person (the widest status chip), renamed to `title`. */
 function startNamed(name: string, title: string): string {
-  const report = `printf '\\033]7501;state=blocked\\033\\\\'; exec sleep 600`;
+  const report = `printf '\\033]7501;state=blocked\\033\\\\'; sleep 600; :`;
   const out = hcOn("host", [
     "run",
     "--bg",

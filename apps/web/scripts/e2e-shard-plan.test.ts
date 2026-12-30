@@ -59,3 +59,16 @@ test("coverage names a spec no shard ran, one run by two shards, and a run of a 
     ]),
   ).toEqual(["not a spec file: e2e/x.e2e.ts", "not run: e2e/c.e2e.ts", "run by 2 shards: e2e/b.e2e.ts"]);
 });
+
+test("an exclusive phase costs every worker, including retries, without charging its parallel siblings twice", () => {
+  const file = "mixed.e2e.ts";
+  const suites = [
+    { file, specs: [{ tests: [{ results: [{ duration: 40 }] }] }] },
+    {
+      file,
+      suites: [{ file, specs: [{ tags: ["runs-alone"], tests: [{ results: [{ duration: 10 }, { duration: 20 }] }] }] }],
+    },
+  ];
+  expect(reportTimings({ config: { workers: 2 }, suites }, "")[file]).toBe(100);
+  expect(reportTimings({ config: { workers: 1 }, suites }, "")[file]).toBe(70);
+});

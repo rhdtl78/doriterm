@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { HcRpcError, type JsonValue, type MachineView } from "@doriface/protocol";
 import { LayoutDoc } from "@doriface/protocol/layout";
 import { graceViews, OFFLINE_GRACE_MS } from "../roster/machine-grace.ts";
@@ -12,6 +12,7 @@ import {
   noEditsWhy,
   readOnlyOf,
   unreadLayouts,
+  isCurrent,
 } from "./use-layout-docs.ts";
 
 const noChange = (): null => null;
@@ -238,4 +239,19 @@ test("one unreadable layout is one message per machine: read failed or content n
     { machine: "studio", reason: "doc.get did not answer" },
     { machine: "box", reason: "a bad tree" },
   ]);
+});
+
+describe("isCurrent (#2583)", () => {
+  const ready = { phase: "ready", doc: null, version: 1 } as const;
+
+  test("only a settled read over a live link says what a machine holds now", () => {
+    expect(isCurrent(ready, false, undefined, true)).toBe(true);
+    expect(isCurrent(ready, false, "connected", true)).toBe(true);
+    expect(isCurrent({ phase: "loading" }, false, "connected", true)).toBe(false);
+    expect(isCurrent({ phase: "unavailable", reason: "gone" }, false, "connected", true)).toBe(false);
+    expect(isCurrent(ready, true, "connected", true)).toBe(false);
+    expect(isCurrent(ready, false, "reconnecting", true)).toBe(false);
+    expect(isCurrent(ready, false, undefined, false)).toBe(false);
+    expect(isCurrent(undefined, false, "connected", true)).toBe(false);
+  });
 });

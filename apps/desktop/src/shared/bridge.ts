@@ -1,12 +1,15 @@
-import type { CoreUpdateBridge } from "./core-update.ts";
-import type { UpdateChannel, UpdateNotice, UpdateStatus } from "./update.ts";
+import type {
+  CoreUpdateBridge,
+  DictationBridge,
+  LocalFilesBridge,
+  OpenPathBridge,
+  UpdateBridge,
+} from "@doriface/protocol/desktop";
 import type { BrowserBridge } from "./browser.ts";
 import type { NoticeContext } from "@doriface/protocol";
 import type { PasteInviteAnswer, PasteTextAnswer } from "./paste-invite.ts";
-import type { LocalFilesBridge } from "./local-files.ts";
 import type { MeshJoinBridge } from "./mesh-join.ts";
 import type { MeshRevokeBridge } from "./mesh-revoke.ts";
-import type { OpenPathBridge } from "./open-path.ts";
 import type { TelemetryBridge } from "./telemetry.ts";
 
 /** IPC channels between the preload and the main process. */
@@ -122,85 +125,6 @@ export const MATERIAL_ARG = "--doriface-window-material";
 
 /** Present only when DORIFACE_RELAY_TRAFFIC=test|internal is set in the main process (#3463). */
 export const RELAY_TRAFFIC_ARG = "--doriface-relay-traffic=";
-
-/** Why a dictation did not start: a system setting, no on-device model, another session or prompt, or anything else. */
-export const DICTATION_REFUSALS = [
-  "mic-system",
-  "speech-system",
-  "device-mac",
-  "mic-windows",
-  "device-windows",
-  "busy",
-  "start-failed",
-  "service",
-] as const;
-export type DictationRefusal = (typeof DICTATION_REFUSALS)[number];
-
-/** `detail` comes with `start-failed` only: the native addon's own error message. */
-export type DictationStartAnswer =
-  { readonly session: number } | { readonly refused: DictationRefusal; readonly detail?: string };
-
-export const MAX_START_DETAIL = 200;
-
-/** Where macOS can recognize a language: on this Mac, only on Apple's servers (no on-device download), or nowhere. */
-export const DICTATION_REACHES = ["device", "server", "none"] as const;
-export type DictationReach = (typeof DICTATION_REACHES)[number];
-export const isDictationReach = (value: unknown): value is DictationReach =>
-  DICTATION_REACHES.some((known) => known === value);
-
-/**
- * One event of a dictation session, as the system recognizer reports it. Never carries audio. An error's `detail` is
- * the system's own error domain and code (`kAFAssistantErrorDomain 1101`), shown when the code names no reason.
- */
-export type DictationEvent =
-  | { readonly session: number; readonly kind: "speechstart" | "speechend" | "end" }
-  | { readonly session: number; readonly kind: "result"; readonly text: string; readonly final: boolean }
-  | { readonly session: number; readonly kind: "error"; readonly code: string; readonly detail?: string };
-
-/** An error domain and code: letters, digits, dots, dashes and underscores, a space, then a number. */
-export const isDictationDetail = (value: unknown): value is string =>
-  typeof value === "string" && value.length < 96 && /^[A-Za-z0-9._-]+ -?\d{1,20}$/.test(value);
-
-/** A BCP 47 tag of the shape the recognizer takes (`en-US`, `ko-KR`, `zh-Hant-TW`); nothing else reaches native code. */
-export const isDictationLanguage = (value: unknown): value is string =>
-  typeof value === "string" && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}$/.test(value);
-
-export const isDictationSession = (value: unknown): value is number =>
-  typeof value === "number" && Number.isSafeInteger(value) && value > 0;
-
-const MAX_DICTATION_TEXT = 10_000;
-
-export function isDictationEvent(value: unknown): value is DictationEvent {
-  if (typeof value !== "object" || value === null) return false;
-  const kind: unknown = Reflect.get(value, "kind");
-  if (!isDictationSession(Reflect.get(value, "session"))) return false;
-  if (kind === "speechstart" || kind === "speechend" || kind === "end") return true;
-  if (kind === "result") {
-    const text: unknown = Reflect.get(value, "text");
-    return (
-      typeof text === "string" && text.length <= MAX_DICTATION_TEXT && typeof Reflect.get(value, "final") === "boolean"
-    );
-  }
-  if (kind === "error") {
-    const code: unknown = Reflect.get(value, "code");
-    const detail: unknown = Reflect.get(value, "detail");
-    return (
-      typeof code === "string" && /^[a-z-]{1,32}$/.test(code) && (detail === undefined || isDictationDetail(detail))
-    );
-  }
-  return false;
-}
-
-export function isDictationStartAnswer(value: unknown): value is DictationStartAnswer {
-  if (typeof value !== "object" || value === null) return false;
-  if (isDictationSession(Reflect.get(value, "session"))) return true;
-  const refused: unknown = Reflect.get(value, "refused");
-  const detail: unknown = Reflect.get(value, "detail");
-  return (
-    DICTATION_REFUSALS.some((known) => known === refused) &&
-    (detail === undefined || (typeof detail === "string" && detail.length <= MAX_START_DETAIL))
-  );
-}
 
 export type DesktopPlatform = "darwin" | "linux" | "win32";
 
@@ -508,7 +432,15 @@ export interface LocalHostStartFailed {
 
 /** What the desktop shell exposes to the renderer as `window.doriface`. */
 export interface DorifaceBridge
-  extends CoreUpdateBridge, LocalFilesBridge, OpenPathBridge, MeshJoinBridge, MeshRevokeBridge, TelemetryBridge {
+  extends
+    CoreUpdateBridge,
+    LocalFilesBridge,
+    OpenPathBridge,
+    MeshJoinBridge,
+    MeshRevokeBridge,
+    TelemetryBridge,
+    UpdateBridge,
+    DictationBridge {
   readonly version: string;
   /** The mesh vault keyholder in the main process; its answers carry handles, never a key. */
   readonly vaultKeyholder: { call(request: unknown): Promise<unknown>; context(input: unknown): Promise<void> };
@@ -574,19 +506,6 @@ export interface DorifaceBridge
   onUpdateReady(listener: (update: UpdateReady) => void): void;
   /** Quits and installs the staged update; resolves false when none is staged. */
   installUpdate(): Promise<boolean>;
-  /** What the updater is doing now, then every change, until the answered function is called; null outside a packaged app. */
-  onUpdateStatus(listener: (status: UpdateStatus | null) => void): () => void;
-  /** The update channel, and choosing one; resolves false when the choice was not kept. */
-  updateChannel(): Promise<UpdateChannel | null>;
-  setUpdateChannel(channel: UpdateChannel): Promise<boolean>;
-  /** Checks for an update now; the answer arrives as a status. */
-  checkForUpdates(): Promise<void>;
-  /** Whether a staged update restarts the app on its own after time away; null in a build without an updater. */
-  autoInstallUpdates(): Promise<boolean | null>;
-  /** Turns Install updates automatically on or off for this and every later launch; resolves false when refused. */
-  setAutoInstallUpdates(enabled: boolean): Promise<boolean>;
-  /** Calls `listener` with each update notice, at once with one already waiting, until the answered function is called. */
-  onUpdateNotice(listener: (notice: UpdateNotice) => void): () => void;
   /** Whether this system shows native notifications at all (a Linux desktop may run no notification service). */
   noticesSupported(): Promise<boolean>;
   /** The OS's standing answer about this app's notifications; `unknown` where this shell cannot read one. */
@@ -612,14 +531,6 @@ export interface DorifaceBridge
    * open such ports; null when nothing is known because no core answers (#5048).
    */
   loopbackSupport(): Promise<LoopbackSupport | null>;
-  /** Dictation through the system recognizer: present only on a Mac build where it loaded (#726). */
-  dictationAvailable?(lang: string): Promise<DictationReach>;
-  /** `server`: the person said yes to Apple's servers for this language. */
-  dictationStart?(lang: string, server: boolean): Promise<DictationStartAnswer>;
-  dictationStop?(session: number): Promise<boolean>;
-  dictationAbort?(session: number): Promise<boolean>;
-  /** Calls `listener` with every event of the sessions this page started. */
-  onDictationEvent?(listener: (event: DictationEvent) => void): void;
   /**
    * Paste invite: the shell reads the clipboard itself, only right after the person's own click or key in this page,
    * and answers only an invite link; the page holds no clipboard read permission (#2656).

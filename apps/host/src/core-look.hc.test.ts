@@ -1,4 +1,5 @@
 import type { ByteLink } from "@doriface/client";
+import { type AcceptMark, markAccept, markApproval } from "@doriface/protocol";
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from "bun:test";
 import { join } from "node:path";
 import { coreLook } from "./core-look.ts";
@@ -6,6 +7,7 @@ import { memberLink } from "./member-link.ts";
 import { HcPipe } from "./hc-pipe.ts";
 import type { Link } from "./link.ts";
 import { openOnCore } from "./mesh/hc-machines.ts";
+import { lookOver } from "./person-only.ts";
 import { createHcSession, type HcSession } from "./testing/hc-session.ts";
 
 setDefaultTimeout(30_000);
@@ -75,7 +77,7 @@ test("on the real core, the keys of a call from another machine end where a perm
   const drawn = () => shows("later", "esc to cancel");
   const connect = (pause?: () => Promise<void>) => {
     const pipe = new HcPipe({ ...target, log: () => undefined });
-    const rules = { asksPerson: look.asksPerson, press: look.press, pause };
+    const rules = { asksPerson: look.asksPerson, accepts: look.accepts, press: look.press, pause };
     return openOnCore(asClients(memberLink(pipe, rules, () => undefined)), target);
   };
   const [first, second] = await Promise.all([connect(drawn), connect()]);
@@ -90,6 +92,41 @@ test("on the real core, the keys of a call from another machine end where a perm
   await look.stop();
 });
 
+test("on the real core, a trust question takes the marked option's keys from another machine, and nothing else", async () => {
+  const target = { hc: session.hc, session: session.name, env: session.env };
+  const agent = join(import.meta.dir, "testing/trust-agent.ts");
+  const names = ["trusts", "opened-0a1b"];
+  await Promise.all(names.map((name) => hc("run", "--bg", "--name", name, "--", process.execPath, agent)));
+  await Promise.all(names.map((name) => shows(name, "esc to cancel")));
+  const look = coreLook(target);
+  const pipe = new HcPipe({ ...target, log: () => undefined });
+  const far = await openOnCore(asClients(memberLink(pipe, look, () => undefined)), target);
+  const there = lookOver((method, params) => far.callByName(method, params));
+  const markOf = async (terminal: string): Promise<AcceptMark> => {
+    const approval = markApproval(await there.terminal(terminal), await there.screen(terminal));
+    if (approval === undefined) return markOf(terminal);
+    return markAccept(approval, ["Yes, I trust this folder"]);
+  };
+  const press = (terminal: string, accept: unknown, ...keys: readonly string[]) =>
+    far.callByName("terminal.keys", { terminal, keys, accept });
+  const mark = await markOf("trusts");
+  await expect(press("trusts", undefined, "down", "enter")).rejects.toMatchObject({ kind: "person_only" });
+  await expect(press("trusts", mark, "enter")).rejects.toMatchObject({ kind: "not_open" });
+  await expect(press("trusts", { ...mark, prompt: "1.0.0" }, "down", "enter")).rejects.toMatchObject({
+    kind: "not_open",
+  });
+  await expect(press("opened-0a1b", await markOf("opened-0a1b"), "down", "enter")).rejects.toMatchObject({
+    kind: "person_only",
+  });
+  expect(await hc("read", "trusts")).toContain(" ❯ No, exit");
+  await press("trusts", mark, "down", "enter");
+  await shows("trusts", "● Trusted");
+  expect(await hc("read", "opened-0a1b")).toContain(" ❯ No, exit");
+  far.close();
+  await look.stop();
+});
+
+const noop = async () => undefined;
 const plain = (value: object) =>
   new TextEncoder().encode(`${JSON.stringify({ jsonrpc: "2.0", ...value })}
 `);
@@ -98,7 +135,7 @@ test("on the real core, nothing follows a hello it does not take", async () => {
   await hc("run", "--bg", "--name", "quiet", "--", "sh", "-c", "stty raw -echo; echo ready; cat");
   await shows("quiet", "ready");
   const pipe = new HcPipe({ hc: session.hc, session: session.name, env: session.env, log: () => undefined });
-  const link = memberLink(pipe, { asksPerson: async () => false, press: async () => undefined }, () => undefined);
+  const link = memberLink(pipe, { asksPerson: async () => false, accepts: noop, press: noop }, () => undefined);
   const ended = Promise.withResolvers<void>();
   let said = "";
   link.onData((bytes) => void (said += new TextDecoder().decode(bytes)));

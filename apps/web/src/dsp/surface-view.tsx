@@ -112,10 +112,6 @@ export function DspSurfaceView({
   );
 }
 
-export function useDspSurface(session: DspSession): DspSurface | null {
-  return useSyncExternalStore(session.subscribe, session.getSnapshot).surface;
-}
-
 function FlowSurface({
   flow,
   box,

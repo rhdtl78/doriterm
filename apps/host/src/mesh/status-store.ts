@@ -81,10 +81,14 @@ function revocationsOf(parsed: readonly Parsed[], view: View): ReadonlyMap<strin
 
 const field = (value: unknown, key: string): unknown => (isRecord(value) ? value[key] : undefined);
 
-/** A record's `at` is the signer's display time, in any form it chose: an ISO instant when it reads as one. */
+/**
+ * A record's `at` is the signer's display time, in any form it chose: an ISO instant when it reads as one, with a
+ * year of four digits.
+ */
 function isoOf(value: string | undefined): string | null {
   const time = value === undefined ? Number.NaN : Date.parse(value);
-  return Number.isFinite(time) ? new Date(time).toISOString() : null;
+  const iso = Number.isFinite(time) ? new Date(time).toISOString() : "";
+  return /^\d{4}-/.test(iso) ? iso : null;
 }
 
 function dateOf(value: unknown): Date | null {

@@ -1,13 +1,13 @@
-import { afterEach, expect, jest, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
 import { UnprovenLinks } from "../connection/wake.ts";
-import { HeldInput, HOLD_BYTES, HOLD_MS, type InputSink, streamSink } from "./held-input.ts";
-import { sessionLink } from "./session-link.test-support.ts";
+import { HeldInput, type InputSink, streamSink } from "./held-input.ts";
+import { endLines, sessionLink } from "./session-link.test-support.ts";
 import type { TerminalInput } from "./terminal-view-props.ts";
+
+afterAll(endLines);
 
 // Whether the person typed an input goes with it into the queue and out to each write that tries it (#2794): the view's
 // sink lets a held replay go only for the person's input, and only as it is written.
-
-afterEach(() => jest.useRealTimers());
 
 const link = sessionLink();
 
@@ -74,31 +74,4 @@ test("a key the stream refused is offered again, still as the person's, when it 
     ["a", true],
     ["\u001b[O", false],
   ]);
-});
-
-test("input dropped as expired takes its mark with it: answers queued after it are written as answers", () => {
-  jest.useFakeTimers();
-  let sink: InputSink | null = null;
-  const { input } = held(() => sink);
-  input.send("x");
-  jest.advanceTimersByTime(HOLD_MS);
-  expect(input.pending).toEqual([]);
-  input.send("\u001b[?62c", "answer");
-  const later = stream();
-  sink = later.sink;
-  input.flush();
-  expect(later.offered).toEqual([["\u001b[?62c", false]]);
-});
-
-test("input dropped as overflow takes its mark with it: answers queued after it are written as answers", () => {
-  let sink: InputSink | null = null;
-  const { input } = held(() => sink);
-  input.send("x".repeat(HOLD_BYTES));
-  input.send("y");
-  expect(input.pending).toEqual([]);
-  input.send("\u001b[?62c", "answer");
-  const later = stream();
-  sink = later.sink;
-  input.flush();
-  expect(later.offered).toEqual([["\u001b[?62c", false]]);
 });

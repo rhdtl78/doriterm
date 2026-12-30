@@ -197,6 +197,7 @@ test("the From zero workflow runs the guide on a clean runner with no secrets", 
   expect(workflow.on.pull_request?.paths).toEqual([
     "CONTRIBUTING.md",
     ".github/workflows/from-zero.yml",
+    ".github/scripts/playwright-linux-deps.sh",
     "tests/ci/from-zero.ts",
     "package.json",
     "bun.lock",
@@ -219,8 +220,16 @@ test("the From zero workflow runs the guide on a clean runner with no secrets", 
   expect(job?.steps.filter((step) => step.uses !== undefined).map((step) => step.uses?.split("@")[0])).toEqual([
     "actions/checkout",
     "oven-sh/setup-bun",
+    "actions/cache/restore",
+    "actions/cache/save",
     "actions/upload-artifact",
   ]);
+  // The cache only spares the guide's own install a download (#5688): the package script never installs here, it offers
+  // apt the files before the guide and collects them after it. A guide without --with-deps still fails.
+  const outside = job?.steps.map((step) => /playwright-linux-deps\.sh(?: --\w+)?/.exec(step.run ?? "")?.[0]);
+  const at = job?.steps.indexOf(guide ?? {}) ?? -1;
+  expect(outside?.slice(0, at).filter(Boolean)).toEqual(["playwright-linux-deps.sh --offer"]);
+  expect(outside?.slice(at).filter(Boolean)).toEqual(["playwright-linux-deps.sh --collect"]);
   const kept = job?.steps.find((step) => step.uses?.startsWith("actions/upload-artifact@"));
   expect(kept?.["if"]).toBe("failure()");
   expect(JSON.stringify(kept?.with?.["path"])).toContain("from-zero-*/work-*/doriterm/apps/web/test-results");

@@ -26,9 +26,10 @@ export interface TerminalDrops {
   /** Whether the tab keyed `tab` takes tab `source`'s panes, dragged from the strip: another tab of the same machine. */
   readonly takesTab: (source: string, tab: string) => boolean;
   /**
-   * Makes the terminal a pane at `target` (terminal-drop.ts) and focuses it; true once the write landed. A terminal
-   * another machine's document showed leaves that document only after it has landed, so it is never in no tab. One of
-   * another machine whose core has no permanent id is refused and said so: its pane could not say where it runs.
+   * Makes the terminal a pane at `target` (terminal-drop.ts) and focuses it unless the person picked something meanwhile;
+   * true once the write landed. A terminal another machine's document showed leaves that document only after it has
+   * landed, so it is never in no tab. One of another machine whose core has no permanent id is refused and said so: its
+   * pane could not say where it runs.
    */
   readonly dropTerminal: (address: string, target: TerminalDropTarget) => Promise<boolean>;
   /**
@@ -58,6 +59,11 @@ export interface TerminalDropsContext {
   readonly focused: Readonly<Record<string, string>>;
   readonly layoutOf: (machine: string | null) => MachineLayout | undefined;
   readonly show: (key: string, pane: string | null) => void;
+  /**
+   * Notes that the person picks what has the focus next; the returned function tells whether that is still their last
+   * pick. A write can take a while, and what they picked meanwhile keeps the focus (#5568).
+   */
+  readonly nextPick: () => () => boolean;
   /** The tab in view. */
   readonly active: string | null;
   /** Says an outcome the person would otherwise have to look for. */
@@ -82,7 +88,8 @@ const NOT_SAVED = "this tab's layout cannot be changed right now.";
 const NO_MACHINE_ID =
   "its machine gave no permanent id, so the tab could not say where the terminal runs for every device that reads it.";
 
-export function useTerminalDrops({ tabs, focused, layoutOf, show, active, told }: TerminalDropsContext): TerminalDrops {
+export function useTerminalDrops(context: TerminalDropsContext): TerminalDrops {
+  const { tabs, focused, layoutOf, show, nextPick, active, told } = context;
   const place = useCallback(
     (key: string): Place | null => {
       const tab = tabs.find((each) => each.key === key);
@@ -145,17 +152,18 @@ export function useTerminalDrops({ tabs, focused, layoutOf, show, active, told }
       const drop = { tab: tab.id, target: target.pane, zone: target.zone };
       const fresh = { pane: freshId("p"), container: freshId("s") };
       let shown: string | null = null;
+      const lastPick = nextPick();
       const written = await layout.edit((doc, trial) => {
         const write = terminalDropWrite(doc, localOf(address), drop, fresh, core);
         if (trial !== true) shown = write?.pane ?? null;
         return write?.doc ?? null;
       });
-      if (written && shown !== null) show(tab.key, shown);
+      if (written && shown !== null && lastPick()) show(tab.key, shown);
       if (written && leaving !== null)
         void leaving.layout.edit((doc) => (doc === null ? null : withoutPane(doc, leaving.tab, leaving.pane)));
       return written;
     },
-    [layoutOf, show, told, writable],
+    [layoutOf, nextPick, show, told, writable],
   );
 
   const dropTab = useCallback(
@@ -170,11 +178,12 @@ export function useTerminalDrops({ tabs, focused, layoutOf, show, active, told }
       if (landing === null || pane == null || source.transient || source.readOnly !== null) return false;
       const drop = { tab: landing.tab.id, target: target.pane, zone: target.zone };
       const container = freshId("s");
+      const lastPick = nextPick();
       const written = await landing.layout.edit((doc) => tabDropWrite(doc, source.id, drop, container));
-      if (written) show(landing.tab.key, pane);
+      if (written && lastPick()) show(landing.tab.key, pane);
       return written;
     },
-    [dropTerminal, focused, show, tabs, takesTab, writableIn],
+    [dropTerminal, focused, nextPick, show, tabs, takesTab, writableIn],
   );
 
   const detachPane = useCallback(
@@ -184,7 +193,7 @@ export function useTerminalDrops({ tabs, focused, layoutOf, show, active, told }
       const layout = layoutOf(tab.machine);
       if (layout === undefined || layout.readOnly !== null) return null;
       // Focus goes with the pane only when it had it: moving another pane out leaves the person where they were.
-      const hadFocus = landingPane(tabs, focused, key) === pane;
+      const lastPick = landingPane(tabs, focused, key) === pane ? nextPick() : null;
       const newTab = freshId("tb");
       let createdTab: string | null = null;
       let createdPane: string | null = null;
@@ -195,11 +204,11 @@ export function useTerminalDrops({ tabs, focused, layoutOf, show, active, told }
       });
       if (!written || createdTab === null || createdPane === null) return null;
       const made = tabKey(layout.machineId, createdTab);
-      if (hadFocus) show(made, createdPane);
+      if (lastPick?.() === true) show(made, createdPane);
       told("Moved to a new tab");
       return made;
     },
-    [focused, layoutOf, show, tabs, told],
+    [focused, layoutOf, nextPick, show, tabs, told],
   );
 
   const spaceDrop = useCallback(
@@ -229,16 +238,16 @@ export function useTerminalDrops({ tabs, focused, layoutOf, show, active, told }
         told(`Can't move to ${name}: ${drop.kind === "refused" ? drop.reason : NOT_SAVED}`);
         return false;
       }
-      const hadFocus = active === key;
+      const lastPick = active === key ? nextPick() : null;
       const written = await layout.edit((doc) =>
         doc === null ? null : moveTabToSpace(doc, tab.id, docSpace, layout.pins, { tab: tab.spot }),
       );
       if (!written) return false;
-      if (hadFocus) show(key, landingPane(tabs, focused, key));
+      if (lastPick?.() === true) show(key, landingPane(tabs, focused, key));
       told(`Moved to ${name}`);
       return true;
     },
-    [active, focused, layoutOf, show, spaceDrop, tabs, told],
+    [active, focused, layoutOf, nextPick, show, spaceDrop, tabs, told],
   );
 
   const focusedTerminalOf = useCallback(

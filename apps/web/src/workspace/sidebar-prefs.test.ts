@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { loadSidebarPrefs, pruneFolded, SIDEBAR_KEY } from "./sidebar-prefs.ts";
+import { loadSidebarPrefs, pruneFolded, prunedColors, SIDEBAR_KEY } from "./sidebar-prefs.ts";
 
 const stored = (value: string | null) => ({ getItem: (key: string) => (key === SIDEBAR_KEY ? value : null) });
 
@@ -65,5 +65,29 @@ describe("pruneFolded", () => {
 
   test("while every folded agent is listed the saved list is the same one, so it is not written again", () => {
     expect(pruneFolded(folded, new Set(["t1", "box/t3"]), new Set(["t1", "box/t3"]), true, box)).toBe(folded);
+  });
+});
+
+const layout = (coreId: string, ids: readonly string[] | null, current = true) => ({
+  coreId,
+  doc: ids === null ? null : { spaces: ids.map((id) => ({ id, tabs: [] })) },
+  current,
+});
+
+describe("prunedColors (#2583)", () => {
+  const saved = { "space:m/s1": "teal", "space:m/s9": "orange", "space:x/s9": "blue", "space:s9": "teal" } as const;
+  test("a space gone from its machine's read layout loses its colour; an unread machine's colour stays", () => {
+    expect(prunedColors(saved, [layout("m", ["s1"])])).toEqual({
+      "space:m/s1": "teal",
+      "space:x/s9": "blue",
+      "space:s9": "teal",
+    });
+  });
+
+  test("a layout not read now, never published, or read on only one of two routes drops nothing", () => {
+    expect(prunedColors(saved, [layout("m", ["s1"], false)])).toBe(saved);
+    expect(prunedColors(saved, [layout("m", null)])).toBe(saved);
+    expect(prunedColors(saved, [layout("m", ["s1"]), layout("m", [], false)])).toBe(saved);
+    expect(prunedColors(saved, [layout("m", ["s1", "s9"])])).toBe(saved);
   });
 });

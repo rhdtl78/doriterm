@@ -1,6 +1,6 @@
 import type { HcConnection } from "@doriface/client";
 import type { MachineView, Terminal } from "@doriface/protocol";
-import { Button, Dialog, useToastManager } from "@doriface/ui";
+import { ConfirmDialog, useToastManager } from "@doriface/ui";
 import { useEffect, useRef, useState } from "react";
 import { useTerminalConfig } from "../ghostty/config-store.ts";
 import { single } from "../ghostty/config.ts";
@@ -115,11 +115,7 @@ export function CloseTabDialog({
   });
   if ((count === 0 && space === undefined) || quiet) return null;
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) onDone();
-      }}
+    <ConfirmDialog
       finalFocus={backTo}
       title={space !== undefined ? "Close space?" : tabs > 1 ? `Close ${tabs} tabs?` : "Close this tab?"}
       description={
@@ -129,16 +125,9 @@ export function CloseTabDialog({
             ? `The running program will end.${kept}`
             : `Its ${count} sessions will end.${kept}`
       }
-      actions={
-        <>
-          <Button variant="ghost" onClick={onDone}>
-            Cancel
-          </Button>
-          <Button variant="destructive" onClick={end}>
-            Close
-          </Button>
-        </>
-      }
+      action="Close"
+      onConfirm={end}
+      onCancel={onDone}
     />
   );
 }

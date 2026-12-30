@@ -1,7 +1,8 @@
 import type { HcConnection } from "@doriface/client";
 import { useToastManager } from "@doriface/ui";
 import { useCallback, useEffect, useState } from "react";
-import { desktopOpener, type OpenPathMode, openPathProblem } from "../desktop/open-path.ts";
+import type { OpenPathMode } from "@doriface/protocol/desktop";
+import { desktopOpener, openPathProblem } from "../desktop/open-path.ts";
 
 const opener = desktopOpener();
 

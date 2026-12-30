@@ -1,4 +1,4 @@
-import { Badge, Button, Dialog, Notice } from "@doriface/ui";
+import { Badge, Button, ConfirmDialog, Notice } from "@doriface/ui";
 import { asSentence } from "../storage/sentence.ts";
 import { useMemo, useState } from "react";
 import { ACTIONS, actionFor, SCOPE_LABEL, type ActionDef } from "../keys/actions.ts";
@@ -25,31 +25,18 @@ import { SettingsToolbar, Subgroup } from "./settings-layout.tsx";
 function ImportPreview({ parsed, onClose }: { readonly parsed: ParsedKeybinds; readonly onClose: () => void }) {
   const applied = parsed.lines.filter((line) => line.status === "applies").length;
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
+    <ConfirmDialog
       title="Import these keybindings?"
       description={`${applied} of ${parsed.lines.length} keybind lines apply; the rest are listed with the reason.`}
       className="w-[min(36rem,calc(100%-2rem))]"
-      actions={
-        <>
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            variant="primary"
-            disabled={applied === 0}
-            onClick={() => {
-              void keymapStore.update((current) => importKeybinds(currentPlatform(), current, parsed));
-              onClose();
-            }}
-          >
-            Import
-          </Button>
-        </>
-      }
+      action="Import"
+      variant="primary"
+      disabled={applied === 0}
+      onConfirm={() => {
+        void keymapStore.update((current) => importKeybinds(currentPlatform(), current, parsed));
+        onClose();
+      }}
+      onCancel={onClose}
     >
       <ul className="flex max-h-72 flex-col overflow-auto rounded-md border border-border font-mono text-sm">
         {parsed.lines.map((line) => (
@@ -70,7 +57,7 @@ function ImportPreview({ parsed, onClose }: { readonly parsed: ParsedKeybinds; r
           </li>
         ))}
       </ul>
-    </Dialog>
+    </ConfirmDialog>
   );
 }
 

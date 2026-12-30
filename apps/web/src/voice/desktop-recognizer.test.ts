@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { desktopDictation, parseDictationEvent } from "./desktop-recognizer.ts";
+import { desktopDictation } from "./desktop-recognizer.ts";
 import { desktop, Shell, until } from "./desktop-rig.ts";
 import { errorFor } from "./recognizer.ts";
 
@@ -109,18 +109,6 @@ describe("the bridge boundary", () => {
     expect(desktopDictation({ doriface: { ...full, platform: "win32" } })?.unavailableReason).toBe("device-windows");
     expect(desktopDictation({ doriface: { ...full, onDictationEvent: undefined } })).toBeNull();
     expect(desktopDictation({})).toBeNull();
-  });
-
-  test("only well-formed events are heard", () => {
-    expect(parseDictationEvent({ session: 1, kind: "end" })).toEqual({ session: 1, kind: "end" });
-    expect(parseDictationEvent({ session: 1, kind: "error", code: "mic-system" })).toEqual({
-      session: 1,
-      kind: "error",
-      code: "mic-system",
-    });
-    for (const bad of [null, { session: "1", kind: "end" }, { session: 1, kind: "result", text: 2, final: true }]) {
-      expect(parseDictationEvent(bad)).toBeNull();
-    }
   });
 
   test("the system's reasons pass through as they are; a busy shell reads as the service refusing", () => {

@@ -20,6 +20,7 @@ const whole = screens.filter(({ screen }) => !/^ ↑ \d+ more lines?$/m.test(scr
 const part = screens.filter((each) => !whole.includes(each));
 const read = (screen: string) => readScreenPrompt("claude-code", screen);
 const LAST = "tab to amend · esc to cancel";
+const REPORT = "tab to amend · ctrl+x r to report unwanted prompt · esc to cancel";
 
 test("both kinds are recorded, at a wide screen's size and a phone's", () => {
   expect(
@@ -85,6 +86,26 @@ describe("the other permission questions", () => {
     ]);
   });
 
+  test("each is whole too with the hint to report it, which 2.1.356 draws once its account's settings came", () => {
+    for (const what of ["bash", "edit", "write"])
+      expect(at("200x120", `report-hint-${what}`).trimEnd().split("\n").at(-1)).toBe(` ${REPORT}`);
+    expect(brief(at("200x120", "report-hint-bash"))?.slice(0, 3)).toEqual([
+      "wants to run",
+      "Do you want to proceed?",
+      "touch probe-a.txt",
+    ]);
+    expect(brief(at("200x120", "report-hint-edit"))?.slice(0, 3)).toEqual([
+      "wants to edit",
+      "Do you want to make this edit to README.md?",
+      "README.md",
+    ]);
+    expect(brief(at("200x120", "report-hint-write"))?.slice(0, 3)).toEqual([
+      "wants to create",
+      "Do you want to create notes.md?",
+      "notes.md",
+    ]);
+  });
+
   test("an edit is whole on a wide screen, and drawn in part on a phone's", () => {
     expect(brief(at("200x120", "edit-1-line"))?.slice(0, 4)).toEqual([
       "wants to edit",
@@ -131,6 +152,7 @@ describe("a dialog's last line", () => {
     ["up to 2.1.337", "Esc to cancel · Tab to amend"],
     ["2.1.339 and 2.1.340", "Tab to amend · Esc to cancel"],
     ["from 2.1.341 on", LAST],
+    ["2.1.356 with its account's settings", REPORT],
   ])("%s is known", (_, line) => {
     expect(read(drawn.replace(LAST, line))?.options).toHaveLength(4);
   });
@@ -142,6 +164,12 @@ describe("a dialog's last line", () => {
     "esc cancels",
     "tab to amend",
     "tab to amend | esc to cancel",
+    REPORT.replace("ctrl+x r", "ctrl+x"),
+    REPORT.replace("ctrl+x r", "ctrl+x y"),
+    REPORT.replace("unwanted prompt", "and allow"),
+    REPORT.replace("report unwanted prompt", "report unwanted prompts"),
+    REPORT.replace(" · esc to cancel", ""),
+    `${REPORT} · enter to approve`,
   ])("another one is not taken for it: %s", (line) => {
     expect(read(drawn.replace(LAST, line))).toBeUndefined();
   });

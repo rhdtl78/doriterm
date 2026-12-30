@@ -1,4 +1,5 @@
 import type { DocumentStore } from "./idb.ts";
+import { Listeners } from "./listeners.ts";
 
 /** How a document is kept: `T` is what the page works with, `unknown` what storage holds. */
 export interface DeviceDoc<T> {
@@ -24,7 +25,7 @@ export class DeviceDocStore<T> {
   #queue: Promise<void>;
   /** Changes shown here whose save failed: the next save makes them again first. */
   #unsaved: ((current: T) => T)[] = [];
-  readonly #listeners = new Set<() => void>();
+  readonly #listeners = new Listeners();
   readonly #storage: DocumentStore;
   readonly #key: string;
   readonly #doc: DeviceDoc<T>;
@@ -49,10 +50,7 @@ export class DeviceDocStore<T> {
     return this.#error;
   }
 
-  subscribe = (listener: () => void): (() => void) => {
-    this.#listeners.add(listener);
-    return () => this.#listeners.delete(listener);
-  };
+  readonly subscribe = this.#listeners.subscribe;
 
   /** Rejects when the change throws or its save fails; the changes after it still run. */
   update(change: (current: T) => T): Promise<void> {
@@ -124,6 +122,6 @@ export class DeviceDocStore<T> {
   }
 
   #tell(): void {
-    for (const listener of this.#listeners) listener();
+    this.#listeners.notify();
   }
 }

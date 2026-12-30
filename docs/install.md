@@ -85,7 +85,7 @@ This prints a QR code, a link and an 8-character code, valid once for 10 minutes
 
 Pair each device once with one machine; through the mesh it reaches all of them.
 
-A permission question, a plan or a sign-in in a terminal is answered by a person. Each machine's own host sees to that for keys and text that other machines send to its terminals by a command (`hc keys`, `hc send`), so keep the host of every member up to date: one from before this rule takes them as they come. An agent that starts a terminal on another machine gets no note when it ends; it waits for it with `hc wait <machine>/<terminal>`.
+A permission question, a plan or a sign-in in a terminal is answered by a person. In a terminal an agent opened, an agent may choose an option by its exact label, but never a sign-in, a password, an account or a purchase. Each machine's own host sees to that for keys and text that other machines send to its terminals by a command (`hc keys`, `hc send`), so keep the host of every member up to date: one from before this rule takes them as they come. An agent that starts a terminal on another machine gets no note when it ends; it waits for it with `hc wait <machine>/<terminal>`.
 
 ## Update, remove
 
@@ -101,7 +101,7 @@ A permission question, a plan or a sign-in in a terminal is answered by a person
 | `... runs another install`                                                            | A unit or plist from somewhere else (for example the one-step installer) already runs a host. Remove that install first, or run this one beside it with its own `--label`, `--state-dir` and `--listen 127.0.0.1:0`. |
 | `has local changes`                                                                   | Commit or drop your edits in the checkout, then run again.                                                                                                                                                           |
 | A member stays `connecting` in `mesh status` while `hc machine ls` shows it connected | The status keeps the line state of its last roster check and catches up at the next change. `verify` reads each line's state from `hc machine ls` instead.                                                           |
-| `verify` fails right after a join                                                     | A new member's line comes up about 20 seconds after the join, once the mesh settles; run `verify` again.                                                                                                             |
+| `verify` fails right after a join                                                     | A new member's line comes up some seconds after the join; run `verify` again.                                                                                                                                        |
 
 Every command takes `--state-dir`, `--src`, `--label`, `--listen` and `--session` (an hc session, which is a separate core) to override the defaults; `--help` lists them. To run a second host on one machine, for a second hc session, give it its own `--label`, `--state-dir` and `--listen 127.0.0.1:0` as well.
 

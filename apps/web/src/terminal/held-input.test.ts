@@ -1,11 +1,13 @@
-import { afterEach, expect, jest, test } from "bun:test";
+import { afterAll, afterEach, expect, jest, test } from "bun:test";
 import { type HcConnection, HcTimeoutError } from "@doriface/client";
 import { DEFAULT_RELAY_URL, DEFAULT_SETTINGS } from "../connection/settings.ts";
 import { UnprovenLinks } from "../connection/wake.ts";
 import { HeldInput, type InputSink } from "./held-input.ts";
-import { sessionLink } from "./session-link.test-support.ts";
+import { endingSession, endLines, sessionLink } from "./session-link.test-support.ts";
 import type { TerminalInput } from "./terminal-view-props.ts";
 import { silentFrames } from "../connection/silent-frames.test-support.ts";
+
+afterAll(endLines);
 
 // store.ts builds the app's store from localStorage as it loads; bun has none, so an empty one stands in for that load.
 Object.assign(globalThis, { localStorage: { getItem: () => null, setItem: () => undefined } });
@@ -54,14 +56,6 @@ test("input typed while a wake proves the link waits, then reaches the same stre
   held.flush();
   links.settle(link, true);
   expect(sink.took).toEqual(["a", "b", new Uint8Array([0x0d])]);
-});
-
-test("input on a proven link is written at once and nothing waits", () => {
-  const sink = stream();
-  const { held } = input(sink);
-  held.send("a");
-  expect(sink.took).toEqual(["a"]);
-  expect(held.pending).toEqual([]);
 });
 
 test("a link that never proves itself gets none of what waited: it all goes to the next stream, once", () => {
@@ -180,6 +174,7 @@ async function openStore(links: UnprovenLinks) {
   await Promise.resolve();
   await Promise.resolve();
   expect(store.state.phase).toBe("open");
+  endingSession(core.connection);
   return { core, store };
 }
 

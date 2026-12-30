@@ -1,5 +1,4 @@
 import {
-  Channel,
   type DictationEvent,
   type DictationReach,
   type DictationRefusal,
@@ -7,7 +6,8 @@ import {
   isDictationEvent,
   isDictationLanguage,
   MAX_START_DETAIL,
-} from "../shared/bridge.ts";
+} from "@doriface/protocol/desktop";
+import { Channel } from "../shared/bridge.ts";
 
 /** The native addon: macOS Speech or Windows SAPI, in this process; on the device unless the person allowed otherwise. */
 export interface SpeechAddon {

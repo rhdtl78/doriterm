@@ -95,6 +95,7 @@ import { applyMacTitlebar } from "./titlebar.ts";
 import { WINDOW_OPACITY, windowOpacity } from "../config/window-material.ts";
 import { applyWindowMaterial, systemMaterial } from "./material.ts";
 import { readSaved, rememberPlacement, placedWindow, savedPlacement, writeSaved } from "./window-state.ts";
+import { pageRecovery } from "./page-crash.ts";
 import { revealWhenReady } from "./window-reveal.ts";
 import { updatesOn } from "./update-mode.ts";
 import { takeNoSpaceNotice } from "./update-no-space.ts";
@@ -122,7 +123,7 @@ import { registerTelemetryIpc } from "./ipc-telemetry.ts";
 import { desktopSentryBuild, startDesktopCrashReporting } from "./crash-reporting.ts";
 import { isPanePage } from "./browser-views.ts";
 import { browserPanes } from "./browser-panes.ts";
-import { isUpdateChannel, type UpdateChannel } from "../shared/update.ts";
+import { isUpdateChannel, type UpdateChannel } from "@doriface/protocol/desktop";
 
 const platform = parsePlatform(process.platform);
 /** macOS: the installed app this program lies in. */
@@ -216,6 +217,7 @@ function showWindow(path = "/"): BrowserWindow {
   }
   const window = liveWindow();
   if (window === undefined) return createWindow(path);
+  showPage?.();
   if (window.isMinimized()) window.restore();
   window.show();
   window.focus();
@@ -281,6 +283,8 @@ const macKeeper =
           updateWaits(join(homedir(), "Library", "Caches"), bundleValue(macApp, "CFBundleIdentifier") ?? ""),
         log: (line) => console.log(line),
       });
+/** Reloads the window's page if it crashed and is still gone; set with each window. */
+let showPage: (() => void) | undefined;
 
 function createWindow(path: string): BrowserWindow {
   const placementFile = savedFile("window-placement.json");
@@ -317,9 +321,17 @@ function createWindow(path: string): BrowserWindow {
     (appImageKeeper ?? macKeeper)?.started();
     if (macKeeper !== undefined) startedVersions.shown(app.getVersion());
   });
+  const recovery = pageRecovery(window.webContents, () => performance.now(), realTimer);
+  showPage = recovery.shown;
+  window.webContents.on("render-process-gone", (_event, { reason, exitCode }) => {
+    if (reason === "clean-exit") return;
+    console.error(`the window's page ended: ${reason}, exit code ${exitCode}`);
+    recovery.crashed();
+  });
   // A page reload or crash drops the panes it drew; their views go with them.
   window.webContents.on("did-start-loading", () => browserViews.closeAll());
   window.on("closed", () => {
+    recovery.closed();
     browserViews.closeAll();
     dropForwards();
     if (mainWindow === window) mainWindow = undefined;

@@ -1,6 +1,7 @@
 import { Button } from "@doriface/ui";
 import { useEffect, useState } from "react";
-import type { DesktopDictation, DictationReach } from "../voice/desktop-recognizer.ts";
+import type { DictationReach } from "@doriface/protocol/desktop";
+import type { DesktopDictation } from "../voice/desktop-recognizer.ts";
 import { serverLanguages, useServerLanguages } from "../voice/server-languages.ts";
 import { languageName, recognitionLanguage } from "../voice/voice-settings.ts";
 import { useVoiceSettings } from "../voice/voice-store.ts";

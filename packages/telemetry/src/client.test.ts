@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { MemoryInstallIdStore, MemoryTelemetryQueue, TelemetryClient } from "./client.ts";
 import type { HttpFetch } from "./http-transport.ts";
@@ -169,7 +169,7 @@ describe("TelemetryClient lifecycle, zero-send, opt-out purge, and forget", () =
       featureEnabled: true,
       fetch: async (url, init) => {
         if (url.endsWith("/v1/forget")) {
-          forgetPayload = String(init.body ?? "");
+          forgetPayload = await new Response(init.body).text();
           return forgetStatus === 202
             ? new Response(JSON.stringify({ status: "scheduled", deadline_days: 30 }), { status: 202 })
             : new Response(JSON.stringify({ error: "try_later" }), { status: 503 });
@@ -248,7 +248,7 @@ describe("flush while a flush is in flight", () => {
       preferences: { consent: "accepted", analyticsEnabled: true, crashReportingEnabled: false },
       featureEnabled: true,
       fetch: async (url) => {
-        const path = new URL(String(url)).pathname;
+        const path = new URL(url).pathname;
         if (path === "/v1/register") return new Response(JSON.stringify({ key: "k" }), { status: 200 });
         posted.push(path);
         return new Promise<Response>((resolve) => {
@@ -267,6 +267,30 @@ describe("flush while a flush is in flight", () => {
   });
 });
 
+test("the flush that follows a joined one may fail without anybody waiting for it", async () => {
+  const { client, queue } = makeClient({
+    preferences: { consent: "accepted", analyticsEnabled: true, crashReportingEnabled: true },
+    featureEnabled: true,
+    fetch: async () => new Response("{}"),
+  });
+  const escaped: unknown[] = [];
+  const onEscape = (reason: unknown): void => void escaped.push(reason);
+  process.on("unhandledRejection", onEscape);
+  try {
+    const first = client.flush();
+    void client.flush();
+    spyOn(queue, "peekBatch").mockImplementation(() => {
+      throw new Error("EIO: i/o error, scandir");
+    });
+    expect(await first).toEqual({ kind: "empty" });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(escaped).toEqual([]);
+    await expect(client.flush()).rejects.toThrow("EIO");
+  } finally {
+    process.off("unhandledRejection", onEscape);
+  }
+});
+
 test("a record queued while a flush is in flight goes out in one more flush after it", async () => {
   const posted: number[] = [];
   const answers: ((response: Response) => void)[] = [];
@@ -274,9 +298,8 @@ test("a record queued while a flush is in flight goes out in one more flush afte
     preferences: { consent: "accepted", analyticsEnabled: true, crashReportingEnabled: false },
     featureEnabled: true,
     fetch: async (url, init) => {
-      if (new URL(String(url)).pathname === "/v1/register")
-        return new Response(JSON.stringify({ key: "k" }), { status: 200 });
-      posted.push(String(init?.body ?? "").split('"logRecords"').length - 1);
+      if (new URL(url).pathname === "/v1/register") return new Response(JSON.stringify({ key: "k" }), { status: 200 });
+      posted.push((await new Response(init.body).text()).split('"logRecords"').length - 1);
       return new Promise<Response>((resolve) => answers.push(resolve));
     },
   });

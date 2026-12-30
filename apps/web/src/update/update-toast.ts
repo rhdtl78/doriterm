@@ -1,4 +1,4 @@
-import type { DesktopUpdateNotice } from "../desktop/update-setting.ts";
+import type { UpdateNotice } from "@doriface/protocol/desktop";
 
 /**
  * The one toast a staged update owns: ready, then restarting, replace each other in place, and someone coming back
@@ -20,7 +20,7 @@ export interface UpdateToast {
 const sentence = (reason: string): string => `${reason.replace(/[.\s]+$/, "")}.`;
 
 /** The toast for `notice`, or null when the update toast should close (someone came back during the countdown). */
-export function updateToast(notice: DesktopUpdateNotice): UpdateToast | null {
+export function updateToast(notice: UpdateNotice): UpdateToast | null {
   const version = notice.version;
   switch (notice.kind) {
     case "ready":
