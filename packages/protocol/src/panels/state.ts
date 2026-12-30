@@ -30,17 +30,6 @@ export type FilesState = Target & {
   readonly places?: Readonly<Record<string, string>>;
 };
 
-export type FilesEntry = {
-  readonly path: string;
-  readonly name: string;
-  readonly type: "dir" | "file" | "link";
-  readonly size?: number;
-  readonly git?: ChangeStatus;
-};
-
-/** herdr-app's bounds for a file tree: a result past either carries `limited: true` and says so. */
-export const FILES_LIMITS = { perFolder: 500, total: 5000 } as const;
-
 export type ChangesState = Target & {
   readonly folder: string;
   /** The file whose diff the pane shows. */

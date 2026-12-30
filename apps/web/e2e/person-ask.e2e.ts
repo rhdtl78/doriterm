@@ -28,7 +28,8 @@ const choice = (page: Page, label: string) => card(page).getByRole("button", { n
 /** Presses until it takes: a press right after a card comes up answers nothing. */
 const press = (page: Page, label: string, says: string): Promise<void> =>
   expect(async () => {
-    await choice(page, label).click({ timeout: 1_000 });
+    // Once a press has taken, the choices are gone and only the outcome is still to come.
+    if (await choice(page, label).isVisible()) await choice(page, label).click({ timeout: 1_000 });
     await expect(card(page)).toContainText(says, { timeout: 500 });
   }).toPass({ timeout: 30_000 });
 

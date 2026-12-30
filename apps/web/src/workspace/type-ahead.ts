@@ -1,6 +1,7 @@
 // Type-ahead for a terminal that is still being started: from the moment a new tab or split is asked for, the keyboard
 // belongs to the terminal that will appear, not to the one that had focus. Keys are held here and replayed into the new
 // terminal's own input once it exists, so the terminal emulator encodes them exactly as if they had been typed there.
+import { pasteEvent } from "../terminal/terminal-port.ts";
 
 /** One held input, in the order it was typed. */
 export type HeldInput =
@@ -34,9 +35,7 @@ export function replay(input: HTMLTextAreaElement, held: readonly HeldInput[]): 
       input.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
       input.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: each.data }));
     } else {
-      const clipboardData = new DataTransfer();
-      clipboardData.setData("text/plain", each.text);
-      input.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }));
+      input.dispatchEvent(pasteEvent(each.text));
     }
   }
 }

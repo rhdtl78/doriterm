@@ -40,6 +40,8 @@ export interface MeshDepsOptions {
   readonly program?: string | undefined;
   /** The running mesh parts the commands and status reach; defaults to this host's own sync (`syncHooks`). */
   readonly hooks?: MeshHooks | undefined;
+  /** Offer the HC reply-shape compression (`"gzShape":1`) on dialed member hc lines; on unless false. */
+  readonly shapeGzip?: boolean | undefined;
   /** Records each join, admission, leave and revoke this host runs. */
   readonly events?: HostEvents | undefined;
   readonly log: (line: string) => void;
@@ -54,7 +56,18 @@ export function meshDeps(options: MeshDepsOptions) {
   const program = options.program ?? meshProgram(stateDir);
   const closeRevoked = (): void => sessions.closeRevoked();
   const openFrom = (noisePub: string): boolean => sessions.has(noisePub);
-  const sync = new HostSync({ identity, mesh, relay, hc, stateDir, program, openFrom, closeRevoked, log });
+  const sync = new HostSync({
+    identity,
+    mesh,
+    relay,
+    hc,
+    stateDir,
+    program,
+    openFrom,
+    closeRevoked,
+    shapeGzip: options.shapeGzip,
+    log,
+  });
   sync.changed();
   const hostMesh = new HostMesh({
     stateDir,

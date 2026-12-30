@@ -6,6 +6,13 @@ export interface LocalHostEndpoint {
   readonly url: string;
   readonly token: string;
 }
+import type {
+  CoreUpdateBridge,
+  DictationBridge,
+  LocalFilesBridge,
+  OpenPathBridge,
+  UpdateBridge,
+} from "@doriface/protocol/desktop";
 import type { KeyholderRequest } from "@doriface/vault";
 import type { VaultVouch } from "../vault/mesh-vault.ts";
 
@@ -191,6 +198,24 @@ function isEndpoint(value: unknown): value is LocalHostEndpoint {
     typeof Reflect.get(value, "url") === "string" &&
     typeof Reflect.get(value, "token") === "string"
   );
+}
+
+/** The parts of the shell whose types page and shell share. A method is absent where this system does not offer it. */
+export type DesktopShell = Partial<
+  CoreUpdateBridge & DictationBridge & LocalFilesBridge & OpenPathBridge & UpdateBridge & { readonly platform: string }
+>;
+
+export const desktopShell = (scope: object = globalThis): DesktopShell | undefined => Reflect.get(scope, "doriface");
+
+/** The shell when it offers all of `members`, else null: a browser tab, or a build without them. */
+export function shellWith<K extends keyof DesktopShell>(
+  members: readonly K[],
+  scope: object = globalThis,
+): Required<Pick<DesktopShell, K>> | null {
+  const shell = desktopShell(scope);
+  return shell !== undefined && members.every((member) => shell[member] !== undefined)
+    ? (shell as Required<Pick<DesktopShell, K>>)
+    : null;
 }
 
 /** The desktop shell's method `name`, or null outside the desktop app or in a build without it. */

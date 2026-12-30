@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, jest, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, expect, jest, test } from "bun:test";
 import type { HcConnection } from "@doriface/client";
 import type { SecureSession } from "@doriface/crypto";
 import { HeldInput, HOLD_MS, type InputSink } from "../terminal/held-input.ts";
@@ -7,6 +7,9 @@ import { typingOf, typingStates } from "../terminal/typing-state.ts";
 import type { OpenConnection } from "./connect.ts";
 import { wireResume } from "./resume-wiring.ts";
 import { UnprovenLinks } from "./wake.ts";
+import { endingSession, endLines } from "../terminal/session-link.test-support.ts";
+
+afterAll(endLines);
 
 // #5183: two terminals share one session. Whatever is typed and pasted into them, and however the line breaks, each
 // program gets the beginning of it in order, once; and where something is missing, the person is told in that terminal.
@@ -39,7 +42,14 @@ type Record_ =
       readonly program: number;
       readonly breaks: number;
     }
+  | { readonly kind: "leave"; readonly confirmed: () => void }
   | { readonly kind: "question"; readonly answer: () => void; readonly fail: () => void };
+
+/** A view that was left: until the core confirms, or the stream ends, the page still hears that stream (#5183). */
+interface Leaving {
+  readonly view: HeldInput;
+  readonly program: number;
+}
 
 /** One connection after the other to one core, with two terminals; the real wiring carries each session on. */
 function shared(id: string) {
@@ -71,16 +81,20 @@ function shared(id: string) {
   let next: Next = { arrives: Number.POSITIVE_INFINITY, stays: true };
   let detached = false;
   let closed = false;
-  const held = [0, 1].map((nth) => {
+  /** The terminals' views; null for one the person has left. */
+  const held: (HeldInput | null)[] = [null, null];
+  const stops: (() => void)[] = [];
+  const leaving = [new Set<Leaving>(), new Set<Leaving>()] as const;
+  const view = (nth: 0 | 1): void => {
     const input = new HeldInput(
       links,
       () => connection,
       () => sinks[nth] ?? null,
       { ...settings, typing: typingOf(() => `${id}-${nth}`) },
     );
-    input.watch();
-    return input;
-  });
+    held[nth] = input;
+    stops[nth] = input.watch();
+  };
   /** The host takes `count` more records into its queue. */
   const arrive = (count: number): void => void (received = Math.min(records.length, received + count));
   /** The core takes `count` of the host's queue. */
@@ -89,16 +103,26 @@ function shared(id: string) {
       const record = records[taken];
       taken += 1;
       if (record?.kind === "question") said.push({ read: record.answer, fail: record.fail });
+      else if (record?.kind === "leave") said.push({ read: record.confirmed });
       else if (record !== undefined && runs[record.to] === record.program) got[record.to]?.push(record.name);
     }
   };
-  /** The page hears that a terminal's program is lost, and attaches to the one that runs there now. */
-  const lose = (nth: number): void => {
-    if (knows[nth] === runs[nth]) return;
-    sinks[nth] = null;
+  const excuse = (nth: number, program: number | undefined): void => {
     for (const record of records)
-      if (record.kind === "input" && record.to === nth && record.program === knows[nth])
+      if (record.kind === "input" && record.to === nth && record.program === program)
         if (record.breaks === breaks && !waited.has(record.name)) unknowable.add(record.name);
+  };
+  /** The page hears that a terminal's program is lost, and attaches to the one that runs there now. */
+  const lose = (nth: 0 | 1): void => {
+    for (const left of leaving[nth])
+      if (left.program !== runs[nth]) {
+        leaving[nth].delete(left);
+        excuse(nth, left.program);
+        left.view.programLost();
+      }
+    if (held[nth] === null || knows[nth] === runs[nth]) return;
+    sinks[nth] = null;
+    excuse(nth, knows[nth]);
     held[nth]?.programLost();
     held[nth]?.lost(held[nth].pending.splice(0), "restarted");
     attach(nth);
@@ -132,7 +156,11 @@ function shared(id: string) {
     for (const each of said.splice(0)) each.fail?.();
     for (const record of records.slice(taken)) if (record.kind === "question") record.fail();
     sinks = [null, null];
-    for (const each of held) each.ended();
+    for (const each of held) each?.ended();
+    for (const each of leaving) {
+      for (const left of each) left.view.ended();
+      each.clear();
+    }
   };
   const open = (): void => {
     const mine: Record_[] = [];
@@ -191,12 +219,16 @@ function shared(id: string) {
       } as unknown as OpenConnection,
       { resuming: () => undefined, links },
     );
+    endingSession(connection);
     // A program that restarted meanwhile gets nothing typed for the one before it (use-terminal-attach.ts).
-    for (const nth of [0, 1]) {
+    for (const nth of [0, 1] as const) {
+      if (held[nth] === null) continue;
       if (knows[nth] !== runs[nth]) held[nth]?.lost(held[nth].pending.splice(0), "restarted");
       attach(nth);
     }
   };
+  view(0);
+  view(1);
   open();
   return {
     got,
@@ -209,8 +241,28 @@ function shared(id: string) {
       listen();
     },
     give: (nth: number, name: number, kind: "key" | "paste") => {
+      if (held[nth] === null) return false;
       if (line !== "up" || links.has(connection)) waited.add(name);
       held[nth]?.send(`${name} `, kind);
+      return true;
+    },
+    /** The person goes back to the list: the view closes its stream, which the core confirms once it reads that. */
+    leaves: (nth: 0 | 1) => {
+      const input = held[nth];
+      if (input === null || input === undefined) return;
+      input.lost(input.pending.splice(0), "left");
+      stops[nth]?.();
+      held[nth] = null;
+      if (sinks[nth] === null) return;
+      sinks[nth] = null;
+      const left = { view: input, program: knows[nth] ?? 0 };
+      leaving[nth].add(left);
+      records.push({ kind: "leave", confirmed: () => void leaving[nth].delete(left) });
+    },
+    returns: (nth: 0 | 1) => {
+      if (held[nth] !== null) return;
+      view(nth);
+      if (line === "up") attach(nth);
     },
     /** The line goes away; the session is carried on as `how` says, once the time for a try has come. */
     breaks: (ms: number, how: Next) => {
@@ -233,7 +285,7 @@ function shared(id: string) {
       if (closed) open();
     },
     /** A terminal's program is lost and another one starts. The page hears of it with what the core says next. */
-    restarts: (nth: number) => {
+    restarts: (nth: 0 | 1) => {
       runs[nth] = (runs[nth] ?? 0) + 1;
       said.push({ read: () => lose(nth) });
     },
@@ -274,6 +326,29 @@ test("the host had it in its queue as an old key in the other terminal ended the
   await settle(20);
   expect([both.got, both.holdOf(0)?.why]).toEqual([[[], []], "unknown"]);
 });
+
+for (const [what, then] of [
+  ["the line dies for good", (both: ReturnType<typeof shared>) => both.over()],
+  [
+    "its program is replaced during a break",
+    (both: ReturnType<typeof shared>) => {
+      both.restarts(0);
+      both.breaks(2_000, { arrives: 9, stays: true });
+    },
+  ],
+] as const)
+  test(`a paste into a terminal the person has left, then ${what}: told when it is opened again`, async () => {
+    const both = shared(what);
+    both.give(0, 1, "paste");
+    both.leaves(0);
+    then(both);
+    await settle();
+    both.opens();
+    both.deliver(9);
+    await settle();
+    both.returns(0);
+    expect([both.got[0], both.holdOf(0)?.why]).toEqual([[], "unknown"]);
+  });
 
 test("a program lost behind the answer to a break: what waited for it is in doubt; long after, nothing is", async () => {
   const late = shared("behind");
@@ -325,18 +400,24 @@ test("two terminals, keys, pastes and breaks in any order: nothing is missing wi
     };
     /* oxlint-disable no-await-in-loop -- the steps follow each other */
     for (let step = 0; step < 24; step += 1) {
-      const nth = below(2);
-      const action = below(15);
+      const nth = below(2) === 0 ? 0 : 1;
+      const action = below(18);
       if (action <= 4) {
         name += 1;
-        if (both.holdOf(nth) === null) given[nth]?.push(name);
-        both.give(nth, name, below(3) === 0 ? "paste" : "key");
+        const open = both.holdOf(nth) === null;
+        if (both.give(nth, name, below(3) === 0 ? "paste" : "key") && open) given[nth]?.push(name);
         steps.push(`${nth}:${name}`);
       } else if (action <= 7) {
         const count = 1 + below(6);
         const core = below(2) === 0 ? below(2) : Number.POSITIVE_INFINITY;
         both.deliver(count, core);
         steps.push(`arrive ${count}, ${core} to the core`);
+      } else if (action === 15) {
+        both.leaves(nth);
+        steps.push(`${nth} left`);
+      } else if (action >= 16) {
+        both.returns(nth);
+        steps.push(`${nth} opened`);
       } else if (action === 8 || action >= 13) {
         const ms = [500, 3_000, HOLD_MS + 1, HOLD_MS + 1][below(4)] ?? 0;
         const arrives = below(3) === 0 ? below(2) : Number.POSITIVE_INFINITY;

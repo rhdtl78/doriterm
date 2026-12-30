@@ -1,5 +1,5 @@
 import type { UpdateReady } from "../shared/bridge.ts";
-import type { UpdateChannel, UpdateFailure, UpdateStatus } from "../shared/update.ts";
+import type { UpdateChannel, UpdateFailure, UpdateStatus } from "@doriface/protocol/desktop";
 import type { DownloadedUpdate } from "./update-verify.ts";
 
 /** The update host the packaged app reads its feed from (#1969); `/desktop/<channel>/latest*.yml` under it. */

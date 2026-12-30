@@ -1,8 +1,10 @@
 import { ipcRenderer, webUtils } from "electron";
-import { LocalFilesChannel, type LocalFilesBridge } from "../shared/local-files.ts";
+import { type LocalFilesBridge } from "@doriface/protocol/desktop";
+import { LocalFilesChannel } from "../shared/local-files.ts";
 import { isMeshJoinAnswer, MeshJoinChannel, type MeshJoinBridge } from "../shared/mesh-join.ts";
 import { isMeshRevokeAnswer, MeshRevokeChannel, type MeshRevokeBridge } from "../shared/mesh-revoke.ts";
-import { isOpenPathAnswer, OpenPathChannel, type OpenPathBridge } from "../shared/open-path.ts";
+import { isOpenPathAnswer, type OpenPathBridge } from "@doriface/protocol/desktop";
+import { OpenPathChannel } from "../shared/open-path.ts";
 
 /** Electron gives a File's disk path only here, in the preload; the page never reads it off the File itself. */
 export const localFiles: LocalFilesBridge & OpenPathBridge & MeshJoinBridge & MeshRevokeBridge = {

@@ -138,6 +138,7 @@ export async function answerClientFlight(
   test: HostFlightTestOptions = {},
   recordBatching = false,
   record?: Uint8Array,
+  shapeGzip = false,
 ): Promise<Uint8Array> {
   const { role, handshake, cpace } = flight;
   let share: Uint8Array = new Uint8Array(0);
@@ -153,10 +154,10 @@ export async function answerClientFlight(
   }
   if (flight.suite === "hybrid" && record === undefined) throw new Error("a hybrid reply carries the suite record");
   const sent = flight.suite === "hybrid" || flight.hello.pq === true ? record : undefined;
-  const options = { recordBatching, pq: sent !== undefined };
+  const options = { recordBatching, pq: sent !== undefined, shapeGzip };
   const replyPayload =
-    recordBatching || sent !== undefined
-      ? encodeReply(fitLanUrls(lanUrls, options), { recordBatching }, sent)
+    recordBatching || sent !== undefined || shapeGzip
+      ? encodeReply(fitLanUrls(lanUrls, options), options, sent)
       : encodeReply(lanUrls);
   return concatBytes(share, await handshake.writeMessage(replyPayload));
 }

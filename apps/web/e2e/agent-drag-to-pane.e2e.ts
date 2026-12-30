@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import { startIdleShell } from "./agents.ts";
 import { getCoreDoc, machineCore } from "./core-doc.ts";
 import { expect, test } from "./fixtures.ts";
+import { routeHcSocket } from "./hc-socket.ts";
 import { fractionOf, LAYOUT_DOC, paneOf, savedTab, seedLayout, shownPaneOf } from "./layout-doc.ts";
 import { MACHINE_NAME } from "./machine.ts";
 import { hcOn } from "./machine-switch.ts";
@@ -118,10 +119,40 @@ test("the middle trades places, Escape and a release off the panes drop nothing,
   await page.mouse.up();
   await expect.poll(() => savedTab("tb-sa"), { timeout: 15_000 }).toBe("tb-sa(p-tb-sa-1,p-tb-sb-1)");
   await expect.poll(() => savedTab("tb-sb")).toBe("tb-sb(p-tb-sa-2)");
+  // The document has it before the page has its answer, and a click before that is another matter (the next test).
+  await expect(paneOf(page, t6 ?? "")).toHaveAttribute("data-focused", "true", { timeout: 15_000 });
 
   // A plain click on a row is still a click: it shows that agent, now in the other tab.
   await rowOf(page, "swap-5").click();
   await expect(paneOf(page, t5 ?? "")).toHaveAttribute("data-focused", "true", { timeout: 15_000 });
+});
+
+test("an agent clicked while a drop is still being saved keeps the focus once it is (#5568)", async ({ page }) => {
+  const [t7, t8, t9] = ["late-7", "late-8", "late-9"].map((name) => shell(name));
+  seedTwoTabs("tb-la", "tb-lb", [t7 ?? "", t8 ?? "", t9 ?? ""]);
+  const link = await routeHcSocket(page);
+  await page.goto("/");
+  await expect(paneOf(page, t8 ?? "")).toBeVisible({ timeout: 15_000 });
+  await expect(rowOf(page, "late-9")).toBeVisible({ timeout: 15_000 });
+
+  // The pane clicked below is not in focus yet, so the click moves the keyboard.
+  await rowOf(page, "late-8").click();
+  await expect(paneOf(page, t8 ?? "").getByRole("textbox")).toBeFocused({ timeout: 15_000 });
+
+  const save = link.hold("doc.set");
+  await dragRowTo(page, rowOf(page, "late-9"), paneOf(page, t8 ?? ""), 0.92, 0.5);
+  await page.mouse.up();
+  await expect(overlay(page)).toHaveCount(0);
+  await rowOf(page, "late-7").click();
+  await expect(paneOf(page, t7 ?? "")).toHaveAttribute("data-focused", "true", { timeout: 15_000 });
+  save();
+
+  await expect.poll(() => savedTab("tb-la"), { timeout: 15_000 }).toBe("tb-la(p-tb-la-1,p-tb-la-2@0.5,p-tb-lb-1@0.5)");
+  await expect(paneOf(page, t9 ?? "")).toBeVisible({ timeout: 15_000 });
+  // The focus used to go there with the answer to the write, right behind the pane.
+  await page.waitForTimeout(1_000);
+  await expect(paneOf(page, t7 ?? "")).toHaveAttribute("data-focused", "true");
+  await expect(paneOf(page, t7 ?? "").getByRole("textbox")).toBeFocused();
 });
 
 /** Whether a machine's own layout document (this core's with no `on`) names the terminal `local` in a pane of its own. */

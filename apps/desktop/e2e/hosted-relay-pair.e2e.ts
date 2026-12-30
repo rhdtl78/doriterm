@@ -153,9 +153,18 @@ async function completePairing(browser: Page, dialog: Locator, fingerprint: stri
   // telemetry choice over the pair page, and a user answers it, as this browser does. The dialog loads in a chunk of its
   // own, so it can mount before or after the pair page: the handler answers it whenever it shows, through pairing.
   const consent = browser.getByRole("alertdialog", { name: "Diagnostics and usage analytics" });
-  await browser.addLocatorHandler(consent, (choice) => choice.getByRole("button", { name: "Decline all" }).click(), {
-    times: 1,
-  });
+  await browser.addLocatorHandler(
+    consent,
+    async (choice) => {
+      // Once in CI this press closed the dialog and click() never came back, which used up the wait for the page behind it.
+      // The dialog closes only when it is answered, so that decides.
+      const press = choice.getByRole("button", { name: "Decline all" }).click({ timeout: 15_000 });
+      await press.catch(async (error: unknown) => {
+        if (await consent.isVisible()) throw error;
+      });
+    },
+    { times: 1 },
+  );
   const alert = browser.getByRole("alert");
   const checkKey = browser.getByRole("heading", { name: "Check the host's key" });
   const match = browser.getByRole("button", { name: "They match", exact: true });

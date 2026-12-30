@@ -5,8 +5,8 @@ import { hostFailure, isFinal } from "./host-failure.ts";
 import { LinkCloseError } from "./ws-link.ts";
 import { type ConnectionSettings, DEFAULT_SETTINGS } from "./settings.ts";
 
-// #2003 (DORITERM-04): a loopback link the host refuses for its token is final and says so, as a relay link the host no
-// longer knows is (DeviceNotPairedError); a host that is not there is still tried again.
+// #2003 (DORITERM-04): a loopback link the host refuses for its token says so. It is dialed again all the same, as a host
+// that is not there is: a host that restarts can refuse the page once and take the same token a moment later (#5578).
 
 Object.assign(globalThis, { localStorage: { getItem: () => null, setItem: () => undefined } });
 const { ConnectionStore } = await import("./store.ts");
@@ -62,10 +62,10 @@ const failure = (loopbackUrl: string): Promise<Error> =>
     (error: unknown) => (error instanceof Error ? error : new Error(String(error))),
   );
 
-test("a host that answers but refuses the token is a final failure that names the token", async () => {
+test("a host that answers but refuses the token is a failure that names the token, and is tried again", async () => {
   const error = await failure(refusing);
   expect(error).toBeInstanceOf(LoopbackTokenError);
-  expect(isFinal(error)).toBe(true);
+  expect(isFinal(error)).toBe(false);
   expect(hostFailure(error)).toContain("token");
 });
 
@@ -77,7 +77,7 @@ test("a host that is not there, or whose answer cannot be told from absence, is 
   ]);
 });
 
-/** The back-off the store shows after a refused token: null when it stops trying. */
+/** The back-off the store shows after a refused token. */
 async function retryAfterRefusal(withStarter: boolean): Promise<number | null> {
   const store = new ConnectionStore(settings(refusing), () => Promise.reject(new LoopbackTokenError()));
   if (withStarter)
@@ -99,9 +99,9 @@ async function retryAfterRefusal(withStarter: boolean): Promise<number | null> {
   return retry;
 }
 
-test("the store stops retrying a refused token, unless the desktop app's host can be asked for the current one", async () => {
+test("the store dials on after a refused token, with or without the desktop app's host to ask for the current one", async () => {
   jest.useFakeTimers();
-  expect(await retryAfterRefusal(false)).toBeNull();
+  expect(await retryAfterRefusal(false)).not.toBeNull();
   expect(await retryAfterRefusal(true)).not.toBeNull();
 });
 

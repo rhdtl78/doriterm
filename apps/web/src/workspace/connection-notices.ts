@@ -28,6 +28,13 @@ export function reconnectingLabel(machine: string, seconds: number | null): stri
   return seconds === null ? `Reconnecting${to}…` : `Reconnecting${to} in ${seconds} s`;
 }
 
+/** Said while the line looks open and nothing has come back for 10 s (KEY_LATE_MS) after something was typed (#5149). */
+export function noAnswer(machine: string): ConnectionNotice {
+  const label = machine === "" ? "No answer" : `No answer from ${machine}`;
+  const detail = `${label} for 10 seconds. What you typed may arrive late, or not at all.`;
+  return { label, detail, why: null, offline: false };
+}
+
 /** Connected is the open session's baseline only while no notice (Reconnecting, Offline) applies. */
 export const showsConnected = (phase: string, notice: ConnectionNotice | null): boolean =>
   phase === "open" && notice === null;

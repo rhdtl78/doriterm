@@ -19,17 +19,6 @@ export const rawStaticKey = (pair: KeyPair): StaticKey => ({
 
 const X25519 = { name: "X25519" } as const;
 
-/** Whether this runtime's WebCrypto can generate X25519 keys and derive bits with them (one real DH). */
-export async function supportsWebCryptoX25519(): Promise<boolean> {
-  try {
-    const { staticKey } = await generateWebCryptoStaticKey();
-    await staticKey.dh(x25519.getPublicKey(x25519.utils.randomSecretKey()));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /** A static key over a WebCrypto X25519 private key, which may be non-extractable. */
 export function webCryptoStaticKey(privateKey: CryptoKey, publicKey: Uint8Array): StaticKey {
   return {

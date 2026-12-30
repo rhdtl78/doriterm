@@ -18,6 +18,4 @@ export const noteHistoryGap = historyGaps.note;
 export const dismissHistoryGap = historyGaps.dismiss;
 /** The view was attached anew, with its history played back: nothing it shows is missing any more. */
 export const clearHistoryGap = historyGaps.dismiss;
-export const keepHistoryGapsOf = historyGaps.keepOf;
-export const historyGapFor = historyGaps.of;
 export const useHistoryGap = historyGaps.use;

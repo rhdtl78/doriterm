@@ -7,7 +7,7 @@ export const transcriptRows = (nodes: readonly DspNode[]): readonly TurnRow[] =>
     // A turn with an action of its own stays one row: the action covers all of it.
     node.k === "turn" && node.p["actions"] === undefined
       ? turnRows(node)
-      : [{ key: node.id, section: { kind: "message", node }, finished: false }],
+      : [{ key: node.id, section: { kind: "message", node }, finished: false, tight: false }],
   );
 
 /** The rows to draw, in order: those on screen, those the user acted in, and all of a text selection. */

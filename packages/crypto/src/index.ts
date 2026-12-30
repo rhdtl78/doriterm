@@ -1,4 +1,3 @@
-export { CPACE_SUITE } from "./cpace.ts";
 export { base32Decode, base32Encode, base64urlDecode, base64urlEncode, bytesEqual, concatBytes } from "./encoding.ts";
 export {
   ed25519FromSecret,
@@ -145,13 +144,7 @@ export {
   type ResumeKeys,
 } from "./resume.ts";
 export { generateKeyPair } from "./generate-key-pair.ts";
-export {
-  generateWebCryptoStaticKey,
-  rawStaticKey,
-  supportsWebCryptoX25519,
-  webCryptoStaticKey,
-  type StaticKey,
-} from "./static-key.ts";
+export { generateWebCryptoStaticKey, rawStaticKey, webCryptoStaticKey, type StaticKey } from "./static-key.ts";
 export { MAX_PLAINTEXT, REKEY_INTERVAL } from "./transport.ts";
 export {
   decodeRestoreFrame,

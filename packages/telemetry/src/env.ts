@@ -160,17 +160,14 @@ export function buildPropagatedTelemetryEnv(
     ...baseEnv,
     DORITERM_BUNDLED_HOST: "1",
   };
-  const dnt = isTruthy(baseEnv["DO_NOT_TRACK"]);
-  if (dnt) out["DO_NOT_TRACK"] = "1";
+  if (isTruthy(baseEnv["DO_NOT_TRACK"])) out["DO_NOT_TRACK"] = "1";
 
   const analyticsOff =
-    dnt ||
     isAnalyticsDisabledByEnv(baseEnv) ||
     preferences.consent === "declined" ||
     (preferences.consent === "accepted" && !preferences.analyticsEnabled);
 
   const sentryOff =
-    dnt ||
     isSentryDisabledByEnv(baseEnv) ||
     preferences.consent === "declined" ||
     (preferences.consent === "accepted" && !preferences.crashReportingEnabled);

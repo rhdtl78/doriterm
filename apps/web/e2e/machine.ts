@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { E2E_MACHINE_DIR } from "./config.ts";
 import { startMachineHost } from "./machine-host.ts";
 import { scratchHome } from "./scratch-home.ts";
+import { replyPid } from "./reply-pid.ts";
 
 export const MACHINE_NAME = "build-box";
 /** Holds `off` or `login`, or `slow` for a dial that answers late; absent means the machine answers. */
@@ -23,7 +24,7 @@ export const MACHINE_CONNECT = fileURLToPath(new URL("./machine-connect.ts", imp
 const agent = (state: string, msg: string, line: string): string[] => [
   "sh",
   "-c",
-  `printf '\\033]7501;state=${state}:msg=${btoa(msg)}\\033\\\\'; printf '%s\\n' '${line}'; exec sleep 3600`,
+  `printf '\\033]7501;state=${state}:msg=${btoa(msg)}\\033\\\\'; printf '%s\\n' '${line}'; sleep 3600; :`,
 ];
 
 /** One demo terminal: `hc run` arguments before `--`, then its program. */
@@ -72,7 +73,7 @@ export function viaCommand(own: Readonly<Record<string, string>>, spec: MachineS
     `[ "$m" = slow ] && { echo $$ >> "${join(spec.dir, "dialing")}"; sleep 10; [ -d "${spec.dir}" ] || { echo "${spec.name} is stopped" >&2; exit 1; }; }`,
   ];
   // Ignore the appended hc connect command: an admitted dial can be paused here until after stop (#2525).
-  return `sh -c '${refusals.join("; ")}; echo $$ >> "${MACHINE_LINE_PID}"; exec env ${env} bun "${MACHINE_CONNECT}"' sh`;
+  return `sh -c '${refusals.join("; ")}; echo $$ >> "${join(spec.dir, "line.pid")}"; exec env ${env} bun "${MACHINE_CONNECT}"' sh`;
 }
 
 /** Starts each seed with `hc run --bg` in `cwd`. */
@@ -131,26 +132,6 @@ export function running(pid: number): boolean {
   } catch (error) {
     return Reflect.get(Object(error), "code") === "EPERM";
   }
-}
-
-/**
- * The `pid` of the reply with `id` in hc connect's output (one JSON-RPC reply per line); undefined when it has none.
- * A line that is not JSON (hc's own words on a failed connect) is no reply and is passed over.
- */
-export function replyPid(output: string, id: number): number | undefined {
-  for (const line of output.split("\n")) {
-    if (line.trim() === "") continue;
-    let reply: unknown;
-    try {
-      reply = JSON.parse(line);
-    } catch {
-      continue;
-    }
-    if (Reflect.get(Object(reply), "id") !== id) continue;
-    const pid: unknown = Reflect.get(Object(Reflect.get(Object(reply), "result")), "pid");
-    return typeof pid === "number" ? pid : undefined;
-  }
-  return undefined;
 }
 
 /**
@@ -229,11 +210,11 @@ export async function addMachine(
     const control = Bun.spawn([peer, "connect", "--session", session], { env: there, stdin: "pipe", stdout: "pipe" });
     // Read while it runs, so a stopping core can never wait on a full pipe; the status reply names the core's pid.
     const replies = new Response(control.stdout).text();
-    control.stdin.write(
+    await control.stdin.write(
       '{"jsonrpc":"2.0","id":1,"method":"server.status"}\n{"jsonrpc":"2.0","id":2,"method":"server.stop"}\n',
     );
     await control.stdin.flush();
-    void control.stdin.end();
+    await control.stdin.end();
     await control.exited;
     // The stop resolves once the core has exited, not once it has answered: a check right after it, or a dial that
     // follows, then never meets a core still on its way out (#2525).

@@ -1,0 +1,4 @@
+? What account do you want to log out of?  [Use arrows to move, type to filter]
+> someone (github.com)
+  someone-at-work (github.com)
+  someone-else (github.com)

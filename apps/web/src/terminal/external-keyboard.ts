@@ -35,7 +35,6 @@ export interface ExternalKeyboardSnapshot {
 
 export interface ExternalKeyboardState extends ExternalKeyboardSnapshot {
   readonly toggleKeybar: () => void;
-  readonly setPreference: (next: KeybarPreference) => void;
 }
 
 export function loadKeybarPreference(storage: Pick<Storage, "getItem"> = guardedLocalStorage()): KeybarPreference {
@@ -115,11 +114,6 @@ export class ExternalKeyboardDetector {
     return this.snapshot();
   }
 
-  setPreference(next: KeybarPreference): ExternalKeyboardSnapshot {
-    this.#preference = next;
-    return this.snapshot();
-  }
-
   /** Flips effective touch-keybar visibility immediately while keeping auto-return clean. */
   toggleKeybar(): ExternalKeyboardSnapshot {
     const current = this.snapshot();
@@ -144,7 +138,6 @@ const DESKTOP_STATE: ExternalKeyboardState = {
   preference: "auto",
   showTouchKeybar: false,
   toggleKeybar: () => undefined,
-  setPreference: () => undefined,
 };
 
 /**
@@ -223,14 +216,6 @@ export function useExternalKeyboard(enabled: boolean): ExternalKeyboardState {
     return () => abort.abort();
   }, [enabled, detector, commit]);
 
-  const setPreference = useCallback(
-    (next: KeybarPreference) => {
-      saveKeybarPreference(next);
-      commit(detector.setPreference(next));
-    },
-    [detector, commit],
-  );
-
   const toggleKeybar = useCallback(() => {
     const next = detector.toggleKeybar();
     saveKeybarPreference(next.preference);
@@ -238,5 +223,5 @@ export function useExternalKeyboard(enabled: boolean): ExternalKeyboardState {
   }, [detector, commit]);
 
   if (!enabled) return DESKTOP_STATE;
-  return { ...state, toggleKeybar, setPreference };
+  return { ...state, toggleKeybar };
 }

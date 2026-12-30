@@ -1,8 +1,9 @@
 import { Button, SettingRow } from "@doriface/ui";
 import { useState } from "react";
-import type { CoreUpdateSetting, CoreUpdateStatus } from "../desktop/core-update-setting.ts";
+import type { CoreUpdateAnswer } from "@doriface/protocol/desktop";
+import type { CoreUpdateSetting } from "../desktop/core-update-setting.ts";
 
-function description(status: CoreUpdateStatus | undefined): string {
+function description(status: CoreUpdateAnswer | undefined): string {
   switch (status?.state) {
     case undefined:
       return "Checks for a newer herdr-core on this computer.";
@@ -21,7 +22,7 @@ function description(status: CoreUpdateStatus | undefined): string {
 }
 
 export function CoreUpdateRow({ setting }: { readonly setting: CoreUpdateSetting }) {
-  const [status, setStatus] = useState<CoreUpdateStatus>();
+  const [status, setStatus] = useState<CoreUpdateAnswer>();
   const [busy, setBusy] = useState(false);
   const offered = status?.state === "available";
   const act = async (): Promise<void> => {

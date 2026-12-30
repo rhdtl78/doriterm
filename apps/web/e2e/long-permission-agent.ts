@@ -44,9 +44,10 @@ function draw(): void {
 }
 
 report("state=working:app=claude-code");
+// Listening comes first: a size that changes between the first drawing and the listener would never be drawn.
+process.stdout.on("resize", draw);
 draw();
 report("state=blocked:kind=permission:app=claude-code");
-process.stdout.on("resize", draw);
 process.stdin.setRawMode(true);
 process.stdin.on("data", (chunk) => {
   const key = chunk.toString("utf8");

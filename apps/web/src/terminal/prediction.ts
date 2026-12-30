@@ -247,12 +247,6 @@ export class Predictor {
     return cells;
   }
 
-  /** Where the predicted cursor is drawn: after the last drawn cell, else null (the real cursor shows). */
-  visibleCursor(): CursorPosition | null {
-    const last = this.visible().at(-1);
-    return last === undefined ? null : { row: last.row, col: last.col + last.width };
-  }
-
   #predict(text: string, width: 1 | 2, at: CursorPosition): Prediction {
     const { screen } = this.#sources;
     // The last column, as mosh predicts it (terminaloverlay.cc:752-756, 789-795): tentatively, since a program may draw

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { guardedLocalStorage } from "../storage/guarded.ts";
+import { Listeners } from "../storage/listeners.ts";
 
 const KEY = "doriface.terminal.native-surfaces";
 
@@ -9,18 +10,15 @@ const KEY = "doriface.terminal.native-surfaces";
  */
 class NativeSurfacesStore {
   #value = guardedLocalStorage().getItem(KEY) === "on";
-  readonly #listeners = new Set<() => void>();
+  readonly #listeners = new Listeners();
   get value(): boolean {
     return this.#value;
   }
-  subscribe = (listener: () => void): (() => void) => {
-    this.#listeners.add(listener);
-    return () => this.#listeners.delete(listener);
-  };
+  readonly subscribe = this.#listeners.subscribe;
   set(value: boolean): void {
     this.#value = value;
     guardedLocalStorage().setItem(KEY, value ? "on" : "off");
-    for (const listener of this.#listeners) listener();
+    this.#listeners.notify();
   }
 }
 

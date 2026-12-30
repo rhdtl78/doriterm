@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { statusEvent, terminal } from "../testing/push-rig.ts";
-import { NoticeTrigger, REPEAT_MS } from "./trigger.ts";
+import { NoticeTrigger, REPEAT_MS } from "@doriface/protocol";
 
 const blocked = { state: "blocked", kind: "question" };
 

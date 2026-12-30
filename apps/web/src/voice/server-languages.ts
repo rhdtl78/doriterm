@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { guardedLocalStorage } from "../storage/guarded.ts";
+import { Listeners } from "../storage/listeners.ts";
 
 /**
  * The languages the person sent to Apple's servers in the macOS app, each after one yes (#3186's Settings keep their own
@@ -22,14 +23,11 @@ export function parseServerLanguages(raw: string | null): readonly string[] {
 /** The yes per language; refused storage keeps it for this session only, as the other voice settings do. */
 class ServerLanguages {
   #value: readonly string[] = parseServerLanguages(guardedLocalStorage().getItem(SERVER_LANGUAGES_KEY));
-  readonly #listeners = new Set<() => void>();
+  readonly #listeners = new Listeners();
   get value(): readonly string[] {
     return this.#value;
   }
-  subscribe = (listener: () => void): (() => void) => {
-    this.#listeners.add(listener);
-    return () => this.#listeners.delete(listener);
-  };
+  readonly subscribe = this.#listeners.subscribe;
   has(lang: string): boolean {
     return this.#value.includes(lang);
   }
@@ -43,7 +41,7 @@ class ServerLanguages {
   #save(value: readonly string[]): void {
     this.#value = value;
     guardedLocalStorage().setItem(SERVER_LANGUAGES_KEY, JSON.stringify(value));
-    for (const listener of this.#listeners) listener();
+    this.#listeners.notify();
   }
 }
 

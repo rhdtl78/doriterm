@@ -128,7 +128,7 @@ const nextFor = (address: string, happened: ChildHappened, facts: Raw): string =
     case "blocked":
       if (why === "auth") return `it ${SIGN_IN}: tell them, then wait again with this cursor`;
       return answeredInTerminal(facts)
-        ? `it waits on a person: ${term}.read() shows the question; dt.agents.answer(${JSON.stringify(address)}, answer) answers it`
+        ? `it waits on a person: ${term}.read() shows what it asks; dt.agents.answer(${JSON.stringify(address)}, "<label>") chooses an option by its exact label. A sign-in, a password, an account or a purchase is a person's: tell them`
         : `it waits on a person: ${term}.read() shows what it asks. A person answers it in the app: tell them, then wait again with this cursor`;
     case "error":
       return `read why: ${term}.read(100); then send it on with ${term}.send(text, { key }), or end it with ${term}.close()`;

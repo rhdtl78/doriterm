@@ -13,6 +13,7 @@ import {
   OFFLINE_BOUND_MS,
   OFFLINE_TEST_TIMEOUT_MS,
 } from "./machine-switch.ts";
+import { elapseOfflineGrace } from "./offline-grace.ts";
 import { endOwnTerminals } from "./own-terminals.ts";
 
 const { defaultBrowserType: _browser, ...phone } = devices["iPhone 14"];
@@ -79,6 +80,7 @@ test("the phone header's ... is one sheet: where the session lives, the next age
 
 test("the session sheet offers Find in terminal only while its machine is online (#1482)", async ({ page }) => {
   test.setTimeout(OFFLINE_TEST_TIMEOUT_MS);
+  await page.clock.install();
   const local = startIdleShell("machine", "find-offline");
   try {
     await page.goto("/");
@@ -102,6 +104,7 @@ test("the session sheet offers Find in terminal only while its machine is online
 
     // Offline, the terminal keeps its screen, but there is nothing to search or type into: the keys bar goes with it.
     switchTo("drop");
+    await elapseOfflineGrace(page);
     await expect(page.getByRole("toolbar", { name: "Terminal keys" })).toHaveCount(0, { timeout: OFFLINE_BOUND_MS });
     await expect(terminal).toBeVisible();
     await actions.click();

@@ -18,6 +18,7 @@ import { trackFeatureUsed, trackNotificationStep } from "../telemetry/track.ts";
 import { reconcile } from "./reconcile.ts";
 import { type HeldKeys, pushRegistrar } from "./registrar.ts";
 import { migratedPrefs } from "./route-cores.ts";
+import { Listeners } from "../storage/listeners.ts";
 
 /** A feed the desktop app could not follow and tries again: why, and how long until the next try. */
 export interface FeedRetry {
@@ -75,7 +76,7 @@ const failure = (what: string, error: unknown): string =>
 /** Settings > Notifications: this device's permission, its subscription on the host, and what it asks to hear. */
 class PushSettings {
   #view: PushView = INITIAL;
-  readonly #listeners = new Set<() => void>();
+  readonly #listeners = new Listeners();
   /** What changes the saved route runs one at a time: a step that read it before a move would write the old host back. */
   readonly #moves = new MoveQueue();
   /**
@@ -84,10 +85,7 @@ class PushSettings {
    */
   #unmoved: string | null = null;
 
-  subscribe = (listener: () => void): (() => void) => {
-    this.#listeners.add(listener);
-    return () => this.#listeners.delete(listener);
-  };
+  readonly subscribe = this.#listeners.subscribe;
 
   get view(): PushView {
     return this.#view;
@@ -297,7 +295,7 @@ class PushSettings {
 
   #set(change: Partial<PushView>): void {
     this.#view = { ...this.#view, ...change };
-    for (const listener of this.#listeners) listener();
+    this.#listeners.notify();
   }
 }
 

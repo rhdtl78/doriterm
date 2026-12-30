@@ -3,6 +3,7 @@ import type { Locator, Page } from "@playwright/test";
 import { expect, openNewTerminal, test } from "./fixtures.ts";
 import { endOwnTerminals } from "./own-terminals.ts";
 import { commandModifier, pressShortcut } from "./platform-keys.ts";
+import { drawWithWebgl } from "./preedit-ink.ts";
 import { disableCopyTrim, enableCopyOnSelection } from "./terminal-settings.ts";
 
 endOwnTerminals();
@@ -12,7 +13,11 @@ const LINES = "one\nsecond two\n\nfourth";
 const clipboard = (page: Page): Promise<string> => page.evaluate(() => navigator.clipboard.readText());
 
 /** A terminal showing four lines, the third empty, and the drag from "one" on the first to "fourth" on the last. */
-async function fourLines(page: Page): Promise<{ terminal: Locator; select: () => Promise<void> }> {
+async function fourLines(
+  page: Page,
+  renderer: "dom" | "webgl" = "dom",
+): Promise<{ terminal: Locator; select: () => Promise<void> }> {
+  if (renderer === "webgl") await drawWithWebgl(page);
   await page.goto("/");
   const terminal = await openNewTerminal(page);
   await terminal.getByRole("textbox").focus();
@@ -128,26 +133,62 @@ async function boxOf(target: Locator) {
   return box;
 }
 
-test("a drag let go over the pane beside it copies this terminal's text to its end, and none of the other's", async ({
-  page,
-}) => {
-  const { terminal } = await fourLines(page);
-  await pressShortcut(page, "pane.split:right");
-  const panes = page.locator(".wterm");
-  await expect(panes).toHaveCount(2);
-  await expect(panes.last()).toContainText("$", { timeout: 15_000 });
-  const start = await boxOf(
-    terminal
-      .locator(".term-row")
-      .filter({ hasText: /^second two/ })
-      .last(),
-  );
-  const beside = await boxOf(panes.last());
-  await page.evaluate(() => navigator.clipboard.writeText("before"));
-  await page.mouse.move(start.x + 1, start.y + start.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(beside.x + beside.width / 2, beside.y + 12, { steps: 12 });
-  await page.mouse.up();
-  await pressShortcut(page, "terminal.copy");
-  await expect.poll(() => clipboard(page)).toMatch(/^second two\n\nfourth/);
-});
+for (const renderer of ["dom", "webgl"] as const)
+  for (const shift of [false, true])
+    test(`a drag let go over the pane beside it copies up to the row at its height, and none of the other's (${shift ? "Shift" : "plain"}, ${renderer})`, async ({
+      page,
+    }) => {
+      const { terminal } = await fourLines(page, renderer);
+      await pressShortcut(page, "pane.split:right");
+      const panes = page.locator(".wterm");
+      await expect(panes).toHaveCount(2);
+      await expect(panes.last()).toContainText("$", { timeout: 15_000 });
+      await panes.last().getByRole("textbox").focus();
+      await page.keyboard.type("clear; echo other-pane-word");
+      await page.keyboard.press("Enter");
+      await expect(panes.last()).toContainText("other-pane-word", { timeout: 15_000 });
+      await terminal.getByRole("textbox").focus();
+      const beside = await boxOf(panes.last());
+      const pressed = await boxOf(
+        terminal
+          .locator(".term-row")
+          .filter({ hasText: /^second two/ })
+          .last(),
+      );
+      const fourth = await boxOf(
+        terminal
+          .locator(".term-row")
+          .filter({ hasText: /^fourth four/ })
+          .last(),
+      );
+      const draggedTo = async (to: { readonly x: number; readonly y: number }): Promise<string> => {
+        await page.evaluate(() => navigator.clipboard.writeText("before"));
+        await page.mouse.move(pressed.x + 1, pressed.y + pressed.height / 2);
+        if (shift) await page.keyboard.down("Shift");
+        await page.mouse.down();
+        await page.mouse.move(to.x, to.y, { steps: 12 });
+        await page.mouse.up();
+        if (shift) await page.keyboard.up("Shift");
+        await pressShortcut(page, "terminal.copy");
+        await expect.poll(() => clipboard(page)).not.toBe("before");
+        const got = await clipboard(page);
+        expect(got, "none of the other pane's text").not.toContain("other-pane-word");
+        return got;
+      };
+      expect(
+        await draggedTo({ x: beside.x + beside.width / 2, y: pressed.y + pressed.height / 2 }),
+        "at the pressed row's height",
+      ).toBe("second two");
+      expect(
+        await draggedTo({ x: beside.x + beside.width / 2, y: fourth.y + fourth.height / 2 }),
+        "at fourth's height",
+      ).toBe("second two\n\nfourth four");
+      await disableCopyTrim(page);
+      await terminal.getByRole("textbox").focus();
+      const up = await draggedTo({ x: beside.x + beside.width / 2, y: beside.y + 12 });
+      expect(up, "the upward drag holds something").not.toBe("");
+      expect(up.trim(), "nothing below the press").toBe("");
+      expect(up, "nothing below the press").not.toContain("second two");
+      expect(up, "nothing below the press").not.toContain("fourth");
+      expect(up, "nothing below the press").not.toContain("$");
+    });

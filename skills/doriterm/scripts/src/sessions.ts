@@ -8,20 +8,15 @@ import { commit, type Deps } from "./commit.ts";
 import { checkOptions } from "./dialect/refusals.ts";
 import { readDoc, viewOf, type SpaceView } from "./doc.ts";
 import { DoritermError, fail } from "./errors.ts";
-import { compact, count, list, rawOf, text, type Raw } from "./json.ts";
+import { compact, list, rawOf, text } from "./json.ts";
+import { restoredName } from "./launch-name.ts";
 import { asNode, type Node } from "./pane-tree.ts";
 import { hcAddress, LOCAL, onOf } from "./rpc.ts";
 import { startOnce } from "./session-claim.ts";
-import { programOf, rerunsSafely, stripControls } from "./session-command.ts";
+import { rowOf, type Restorable } from "./session-row.ts";
+import { isAgents } from "./shown-terminal.ts";
 import { wordsOf } from "./targets.ts";
-import {
-  isProtected,
-  labelsOf,
-  machinesIn,
-  parseTerminal,
-  unlessGone,
-  type Labels,
-} from "./terminals.ts";
+import { labelsOf, machinesIn, parseTerminal, unlessGone, type Labels } from "./terminals.ts";
 import {
   panesOf,
   remoteTerminalBlock,
@@ -30,29 +25,9 @@ import {
   terminalBlock,
 } from "./vendor/doriterm-layout/layout/tree.ts";
 
-/** hc's reasons for a program that did not end by itself but went with its core or machine. */
-const WENT_WITH_ITS_MACHINE = new Set([
-  "stopped_by_restart",
-  "server_stop",
-  "host_shutdown",
-  "holder_lost",
-]);
 const PEEK_LINES = 40;
 
-export type Restorable = {
-  readonly address: string;
-  readonly name: string;
-  readonly machine: string;
-  readonly folder: string;
-  readonly command: readonly string[];
-  readonly endedMs: number | null;
-  /** A bare shell or an agent re-runs; anything else gets a new shell, and its command only back as text. */
-  readonly rerun: boolean;
-  /** A person opened it: restored or dismissed only with their words in `asked`. */
-  readonly protected: boolean;
-  /** The pane that showed it, when a tab still does. */
-  readonly pane?: string;
-};
+export type { Restorable } from "./session-row.ts";
 export type Restored = {
   readonly stopped: string;
   /** The new terminal; null on a dry run or when none is known to have started. */
@@ -68,27 +43,7 @@ export type Restored = {
 const quote = (word: string): string =>
   /^[\w./:=@%+-]+$/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`;
 
-const machineOf = (address: string): string => {
-  const slash = address.lastIndexOf("/");
-  return slash < 0 ? LOCAL : address.slice(0, slash);
-};
 const localOf = (address: string): string => address.slice(address.lastIndexOf("/") + 1);
-
-const rowOf = (raw: Raw): Restorable | null => {
-  const address = text(raw, "address");
-  if (address === undefined || !WENT_WITH_ITS_MACHINE.has(text(raw, "reason") ?? "")) return null;
-  const command = list(raw, "argv").filter((word) => typeof word === "string");
-  return {
-    address,
-    name: stripControls(text(raw, "name") ?? text(raw, "title") ?? programOf(command)),
-    machine: machineOf(address),
-    folder: text(raw, "cwd") ?? "",
-    command,
-    endedMs: count(raw, "finished_ms") ?? null,
-    rerun: rerunsSafely(command),
-    protected: isProtected({ name: text(raw, "name") }),
-  };
-};
 
 const mayAct = (row: Restorable, asked: string | undefined, action: string): void => {
   if (row.protected && asked === undefined)
@@ -107,6 +62,7 @@ type Window = {
 };
 type Stopped = {
   readonly row: Restorable;
+  readonly wasAgents: boolean;
   readonly labels: Labels;
   readonly windows: readonly Window[];
 };
@@ -142,7 +98,7 @@ export const sessionsApi = (deps: Deps, caller: string | undefined) => {
       const core = cores.get(row.machine);
       const borrowing = core === undefined ? [] : [{ machine: LOCAL, core }];
       const windows = [{ machine: row.machine }, ...borrowing];
-      return { row, labels: labelsOf(rawOf(each)), windows };
+      return { row, wasAgents: isAgents(rawOf(each)), labels: labelsOf(rawOf(each)), windows };
     });
   };
   const pick = async (addresses: readonly string[]): Promise<readonly Stopped[]> => {
@@ -183,8 +139,9 @@ export const sessionsApi = (deps: Deps, caller: string | undefined) => {
         return { ops: to === null ? [] : [{ kind: "tab.root", tab, from, to }], notes: [] };
       },
     });
-  const run = async (row: Restorable): Promise<string> => {
+  const run = async ({ row, wasAgents }: Stopped): Promise<string> => {
     const params = compact({
+      name: restoredName(wasAgents),
       argv: row.rerun ? row.command : undefined,
       cwd: row.folder,
       ...onOf(row.machine),
@@ -194,14 +151,15 @@ export const sessionsApi = (deps: Deps, caller: string | undefined) => {
     return parseTerminal(await deps.rpc("terminal.run", params)).address;
   };
   /** Its failure is part of the result: thrown, it would hide what the call already started. */
-  const restoreOne = async ({ row, labels, windows }: Stopped, given: Given): Promise<Restored> => {
+  const restoreOne = async (each: Stopped, given: Given): Promise<Restored> => {
+    const { row, labels, windows } = each;
     const typed = row.rerun ? null : row.command.map(quote).join(" ");
     let address: string | null = null;
     let placed = false;
     try {
       mayAct(row, given.asked, "restore");
       const stopped = { address: row.address, labels };
-      address = await startOnce(deps.rpc, stopped, given, () => run(row));
+      address = await startOnce(deps.rpc, stopped, given, () => run(each));
       const restored = localOf(address ?? "<restored>");
       for (const window of windows) {
         const change = await placeIn(window, localOf(row.address), restored, given);

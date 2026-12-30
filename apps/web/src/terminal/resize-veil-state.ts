@@ -1,4 +1,5 @@
 import { ShowGate, type ShowTiming } from "@doriface/ui";
+import { Listeners } from "../storage/listeners.ts";
 
 /** A networked terminal's grid held through a move shows the veil after 120 ms, so a quick nudge never flashes it. */
 const VEIL_TIMING: ShowTiming = { delayMs: 120, minMs: 0 };
@@ -6,10 +7,10 @@ const VEIL_TIMING: ShowTiming = { delayMs: 120, minMs: 0 };
 /** Whether the veil over a held grid is up: grid-hold.ts holds and settles it, the view draws it. */
 export class ResizeVeilState {
   #shown = false;
-  readonly #listeners = new Set<() => void>();
+  readonly #listeners = new Listeners();
   readonly #gate = new ShowGate(VEIL_TIMING, (shown) => {
     this.#shown = shown;
-    for (const listener of this.#listeners) listener();
+    this.#listeners.notify();
   });
 
   /** The grid is held (true), or the hold has settled (false): the veil goes at once, or never shows. */
@@ -19,8 +20,5 @@ export class ResizeVeilState {
 
   readonly shown = (): boolean => this.#shown;
 
-  readonly subscribe = (listener: () => void): (() => void) => {
-    this.#listeners.add(listener);
-    return () => void this.#listeners.delete(listener);
-  };
+  readonly subscribe = this.#listeners.subscribe;
 }

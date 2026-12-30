@@ -2,7 +2,6 @@ import {
   type ClientForgetResult,
   type FlushResult,
   type ForgetOptions,
-  type HttpFetch,
   isCiOrTestEnv,
   type TelemetryAttributes,
   type TelemetryClient,
@@ -16,6 +15,7 @@ import {
   type DiskTelemetryQueue,
   type FileInstallIdStore,
   type FilePreferencesStore,
+  type NodeTelemetryClientOptions,
   TELEMETRY_SUBDIR,
 } from "@doriface/telemetry/node";
 import { rmSync } from "node:fs";
@@ -28,18 +28,7 @@ import { defaultStateDir } from "../state/files.ts";
 export const TELEMETRY_NOTICE_URL = "https://doriterm.com/telemetry/";
 export const PRIVACY_POLICY_URL = "https://doriterm.com/privacy/";
 
-export interface HostTelemetryOptions {
-  readonly stateDir: string;
-  readonly env?: TelemetryEnv | undefined;
-  readonly endpoint?: string | undefined;
-  readonly featureEnabled?: boolean | undefined;
-  readonly ingestKey?: string | undefined;
-  readonly fetch?: HttpFetch | undefined;
-  readonly sleep?: ((ms: number, signal?: AbortSignal) => Promise<void>) | undefined;
-  readonly random?: (() => number) | undefined;
-  readonly now?: (() => number) | undefined;
-  readonly timeoutMs?: number | undefined;
-}
+export type HostTelemetryOptions = Omit<NodeTelemetryClientOptions, "surface" | "serviceVersion">;
 
 export interface HostTelemetryUpdate {
   readonly consent?: TelemetryPreferences["consent"] | undefined;
@@ -64,20 +53,8 @@ export class HostTelemetrySurface {
   constructor(options: HostTelemetryOptions) {
     this.#env = options.env ?? process.env;
     this.#stateDir = options.stateDir;
-    const bundle = createNodeTelemetryClient({
-      stateDir: options.stateDir,
-      surface: "host",
-      serviceVersion: HOST_VERSION,
-      env: this.#env,
-      endpoint: options.endpoint,
-      featureEnabled: options.featureEnabled,
-      ingestKey: options.ingestKey,
-      fetch: options.fetch,
-      sleep: options.sleep,
-      random: options.random,
-      now: options.now,
-      timeoutMs: options.timeoutMs,
-    });
+    const own = { surface: "host", serviceVersion: HOST_VERSION, env: this.#env } as const;
+    const bundle = createNodeTelemetryClient({ ...options, ...own });
     this.#client = bundle.client;
     this.#installIdStore = bundle.installIdStore;
     this.#queue = bundle.queue;

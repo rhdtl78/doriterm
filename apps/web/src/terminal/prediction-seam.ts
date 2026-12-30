@@ -1,5 +1,6 @@
 import type { WTerm } from "@wterm/react";
 import { cellText, type OverlaySource } from "./prediction-cells.ts";
+import { Listeners } from "../storage/listeners.ts";
 
 /** What a spec's stand-in predictor reads of a view: its cursor, and a cell's text from the terminal's own core. */
 export interface SeamScreen {
@@ -17,17 +18,14 @@ export interface SeamScreen {
 export function predictionSeam(wt: WTerm | null): OverlaySource | null {
   const seam: unknown = Reflect.get(globalThis, "__dorifacePredict");
   if (wt === null || typeof seam !== "function") return null;
-  const writes = new Set<() => void>();
+  const writes = new Listeners();
   const write = wt.write.bind(wt);
   wt.write = (data) => {
     write(data);
-    for (const listener of writes) listener();
+    writes.notify();
   };
   const screen: SeamScreen = {
-    onWrite: (listener) => {
-      writes.add(listener);
-      return () => writes.delete(listener);
-    },
+    onWrite: writes.subscribe,
     cursor: () => {
       const cursor = wt.bridge?.getCursor();
       return { row: cursor?.row ?? 0, col: cursor?.col ?? 0 };

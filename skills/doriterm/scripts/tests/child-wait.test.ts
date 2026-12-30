@@ -54,7 +54,7 @@ describe("what a wait on children answers", () => {
     ["omo", "question", false],
     ["a-program", "question", false],
     ["claude", "auth", false],
-    ["claude", "permission", false],
+    ["claude", "permission", true],
     ["claude", "a reason of its own", false],
     ["claude", undefined, false],
   ])("%p that waits for %p is one to answer with the call: %p", async (program, kind, byCall) => {

@@ -19,7 +19,7 @@
     },
     "apps/desktop": {
       "name": "@doriface/desktop",
-      "version": "0.1.165",
+      "version": "0.1.174",
       "devDependencies": {
         "@doriface/crypto": "workspace:*",
         "@doriface/host": "workspace:*",
@@ -183,6 +183,7 @@
         "@noble/curves": "2.5.1",
         "@noble/hashes": "2.5.1",
         "@noble/post-quantum": "0.8.0",
+        "fflate": "0.8.4",
       },
     },
     "packages/ghostty-wasm": {
@@ -251,6 +252,7 @@
         "tailwind-merge": "3.7.3",
       },
       "devDependencies": {
+        "@happy-dom/global-registrator": "21.0.4",
         "@playwright/test": "1.66.1",
         "@tailwindcss/vite": "4.3.5",
         "@types/react": "19.3.4",

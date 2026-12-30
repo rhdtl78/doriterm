@@ -1,10 +1,11 @@
-import { Button, Dialog, Notice, SettingRow, Switch, useToastManager } from "@doriface/ui";
+import { Button, ConfirmDialog, Notice, SettingRow, useToastManager } from "@doriface/ui";
 import { useState } from "react";
 import { openPolicyLink } from "../desktop/telemetry-bridge.ts";
 import type { HostSyncStatus, TelemetryForgetAnswer } from "../telemetry/consent.ts";
 import { ENV_DISABLED_REASON, TELEMETRY_LINKS } from "../telemetry/feature-flag.ts";
 import { forgetTelemetryData, telemetryConsentStore, useTelemetryConsent } from "../telemetry/runtime.ts";
 import { SectionHeader, SettingsCard } from "./settings-layout.tsx";
+import { SwitchRow } from "./switch-row.tsx";
 
 function hostSyncText(status: HostSyncStatus): string {
   switch (status.state) {
@@ -75,50 +76,20 @@ export function PrivacySection() {
       <section className="flex flex-col">
         <SectionHeader title="Diagnostics & analytics" />
         <SettingsCard>
-          {envDisabled ? (
-            <SettingRow
-              inline
-              title="Usage analytics"
-              description="Anonymous app launch, pairing, session, and mesh events sent over OTLP to t.omo.dev. Turning off deletes any unsent local queue immediately."
-              disabledReason={ENV_DISABLED_REASON}
-              control={(reason) => <Switch aria-label="Usage analytics" checked={false} disabled {...reason} />}
-            />
-          ) : (
-            <SettingRow
-              inline
-              title="Usage analytics"
-              description="Anonymous app launch, pairing, session, and mesh events sent over OTLP to t.omo.dev. Turning off deletes any unsent local queue immediately."
-              control={
-                <Switch
-                  aria-label="Usage analytics"
-                  checked={usageChecked}
-                  onCheckedChange={(checked) => telemetryConsentStore.setUsageAnalytics(checked).catch(reportError)}
-                />
-              }
-            />
-          )}
-          {sentryEnvDisabled ? (
-            <SettingRow
-              inline
-              title="Crash reports"
-              description="Error and crash diagnostics only. Performance traces, session replays, terminal buffers, and IP addresses are disabled."
-              disabledReason={ENV_DISABLED_REASON}
-              control={(reason) => <Switch aria-label="Crash reports" checked={false} disabled {...reason} />}
-            />
-          ) : (
-            <SettingRow
-              inline
-              title="Crash reports"
-              description="Error and crash diagnostics only. Performance traces, session replays, terminal buffers, and IP addresses are disabled."
-              control={
-                <Switch
-                  aria-label="Crash reports"
-                  checked={crashChecked}
-                  onCheckedChange={(checked) => telemetryConsentStore.setCrashReporting(checked).catch(reportError)}
-                />
-              }
-            />
-          )}
+          <SwitchRow
+            title="Usage analytics"
+            description="Anonymous app launch, pairing, session, and mesh events sent over OTLP to t.omo.dev. Turning off deletes any unsent local queue immediately."
+            disabledReason={envDisabled ? ENV_DISABLED_REASON : undefined}
+            checked={usageChecked}
+            onCheckedChange={(checked) => telemetryConsentStore.setUsageAnalytics(checked).catch(reportError)}
+          />
+          <SwitchRow
+            title="Crash reports"
+            description="Error and crash diagnostics only. Performance traces, session replays, terminal buffers, and IP addresses are disabled."
+            disabledReason={sentryEnvDisabled ? ENV_DISABLED_REASON : undefined}
+            checked={crashChecked}
+            onCheckedChange={(checked) => telemetryConsentStore.setCrashReporting(checked).catch(reportError)}
+          />
           <SettingRow
             inline
             title="Turn off all telemetry"
@@ -182,22 +153,15 @@ export function PrivacySection() {
           />
         </SettingsCard>
       </section>
-      <Dialog
+      <ConfirmDialog
         open={confirmForget}
-        onOpenChange={setConfirmForget}
         alert
         title="Delete telemetry data?"
         description="This clears any unsent local events, submits a deletion request for this device's random install ID to t.omo.dev, and deletes the local install ID."
-        actions={
-          <>
-            <Button variant="ghost" disabled={forgetting} onClick={() => setConfirmForget(false)}>
-              Cancel
-            </Button>
-            <Button variant="destructive" loading={forgetting} onClick={() => void runForget()}>
-              Delete data
-            </Button>
-          </>
-        }
+        action="Delete data"
+        busy={forgetting}
+        onConfirm={() => void runForget()}
+        onCancel={() => setConfirmForget(false)}
       />
     </>
   );

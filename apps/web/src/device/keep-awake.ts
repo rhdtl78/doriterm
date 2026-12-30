@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useSyncExternalStore } from "react";
 import { ScreenAwake, type ScreenWakeLock } from "./wake-lock.ts";
 import { guardedLocalStorage } from "../storage/guarded.ts";
+import { Listeners } from "../storage/listeners.ts";
 
 const KEY = "doriface.device.keep-awake";
 
@@ -21,18 +22,15 @@ function storedKeepAwake(): boolean {
 
 class KeepAwakeStore {
   #value = storedKeepAwake();
-  #listeners = new Set<() => void>();
+  readonly #listeners = new Listeners();
   get value(): boolean {
     return this.#value;
   }
-  subscribe = (listener: () => void): (() => void) => {
-    this.#listeners.add(listener);
-    return () => this.#listeners.delete(listener);
-  };
+  readonly subscribe = this.#listeners.subscribe;
   set(value: boolean): void {
     this.#value = value;
     guardedLocalStorage().setItem(KEY, String(value));
-    for (const listener of this.#listeners) listener();
+    this.#listeners.notify();
   }
 }
 

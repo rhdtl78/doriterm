@@ -1,5 +1,4 @@
-import type { NoticeContext } from "@doriface/protocol";
-import type { Trigger } from "./notice-trigger.ts";
+import type { NoticeContext, NoticeHit } from "@doriface/protocol";
 
 /** The OS's standing answer about the desktop app's notifications, as apps/desktop/src/shared/bridge.ts names it. */
 export type NoticeAuthorization = "authorized" | "denied" | "not-determined" | "unknown";
@@ -12,7 +11,7 @@ export interface NoticeBridge {
   supported(): Promise<boolean>;
   permission(): Promise<NoticeAuthorization>;
   show(notice: {
-    readonly kind: Trigger["kind"] | "test";
+    readonly kind: NoticeHit["kind"] | "test";
     readonly terminal: string | null;
     readonly context?: NoticeContext;
   }): Promise<NoticeAnswer>;

@@ -7,7 +7,6 @@ import {
   Notice,
   SegmentedControl,
   SettingRow,
-  Switch,
   ThemeBrowser,
   type ThemeOption,
 } from "@doriface/ui";
@@ -31,6 +30,7 @@ import { trackFeatureUsed } from "../telemetry/track.ts";
 import { useDarkScheme } from "../terminal/use-dark-scheme.ts";
 import { stepTerminalFont } from "../workspace/terminal-text-size.ts";
 import { importThemeFile } from "./import-theme.ts";
+import { SwitchRow } from "./switch-row.tsx";
 
 const MODES = [
   { value: "system", label: "System" },
@@ -240,17 +240,11 @@ export function AppearanceSection() {
       {desktopTakesWindowOpacity() ? <WindowOpacityRow /> : null}
       <AnimationRow />
       <TextSizeRow />
-      <SettingRow
-        inline
+      <SwitchRow
         title="Show app name"
         description="Show Doriterm beside the icon in the workspace sidebar."
-        control={
-          <Switch
-            aria-label="Show app name"
-            checked={appearance.showWordmark}
-            onCheckedChange={(showWordmark) => appearanceStore.update({ showWordmark })}
-          />
-        }
+        checked={appearance.showWordmark}
+        onCheckedChange={(showWordmark) => appearanceStore.update({ showWordmark })}
       />
       <SettingRow
         title="Import a herdr-app theme"

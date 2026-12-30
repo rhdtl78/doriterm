@@ -31,6 +31,8 @@ export interface MachineLayout {
   readonly coreId?: string;
   readonly doc: JsonObject | null;
   readonly loaded: boolean;
+  /** `doc` is what the machine holds now (`isCurrent`), not a kept or unsaved one. */
+  readonly current?: boolean;
   /** Why its read failed while nothing was ever read from it (`unreadOf`); absent once a read lands (#2443). */
   readonly unread?: string | undefined;
   /** Why edits are refused now, or null when they are taken. */
@@ -47,6 +49,21 @@ export interface MachineLayout {
   /** The `doriterm.ui` document has been read (ui before then is the empty document, not what the machine holds). */
   readonly uiLoaded?: boolean;
   readonly editUi?: (change: DocEdit) => Promise<boolean>;
+}
+
+/**
+ * Whether a document says what its machine holds now: read, with no write out, over a live link. `machineState` is
+ * undefined for this core, which has no machine row.
+ */
+export function isCurrent(
+  state: DocState | undefined,
+  saving: boolean,
+  machineState: string | undefined,
+  connectionUp: boolean,
+): boolean {
+  return (
+    state?.phase === "ready" && !saving && connectionUp && (machineState === undefined || machineState === "connected")
+  );
 }
 
 /** Why a machine's layout takes no edits while it is still being read. */
@@ -185,17 +202,19 @@ function readMachine(
     keptUi: roster.ui.kept(machineId),
     why,
     readOnly: layoutFreeze(machineState, state, why, !connection.closed),
+    current: isCurrent(state, live?.saving ?? false, machineState, !connection.closed),
   };
 }
 
 function layoutOf(read: ReturnType<typeof readMachine>): MachineLayout {
-  const { machine, machineId, coreId, state, kept, readOnly, why } = read;
+  const { machine, machineId, coreId, state, kept, readOnly, why, current } = read;
   return {
     machine,
     machineId,
     coreId,
     doc: state?.phase === "ready" ? state.doc : (kept ?? null),
     loaded: state?.phase === "ready" || kept !== undefined,
+    current,
     unread: unreadOf(state, kept),
     readOnly,
     ...(state?.phase === "unreadable" ? { unreadable: state.reason } : {}),

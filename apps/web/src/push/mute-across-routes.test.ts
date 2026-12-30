@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { DEFAULT_PUSH_PREFS, migrateMuted, muteKey, routeCores } from "@doriface/protocol";
-import { wanted } from "./notice-trigger.ts";
+import { wanted } from "./notice-wanted.ts";
 
 // #2567: core A lists core B as "box", B lists A as "studio". A mute is a choice about machine B, kept by B's permanent
 // core id, so it holds whichever of the two hosts the page and its notices go through.

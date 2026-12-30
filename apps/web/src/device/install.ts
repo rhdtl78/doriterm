@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { desktopBridge } from "../desktop/bridge.ts";
+import { Listeners } from "../storage/listeners.ts";
 
 /** Chromium's `beforeinstallprompt` event: the browser's own install dialog, usable once. */
 export interface InstallPrompt {
@@ -42,7 +43,7 @@ export const isIos = (): boolean =>
 
 let deferred: InstallPrompt | null = null;
 let installed = false;
-const listeners = new Set<() => void>();
+const listeners = new Listeners();
 let offer: InstallOffer = null;
 
 function refresh(): void {
@@ -52,7 +53,7 @@ function refresh(): void {
     ios: isIos(),
     prompt: deferred,
   });
-  for (const listener of listeners) listener();
+  listeners.notify();
 }
 
 /**
@@ -86,11 +87,5 @@ export async function install(using: InstallPrompt): Promise<boolean> {
 }
 
 export function useInstallOffer(): InstallOffer {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => offer,
-  );
+  return useSyncExternalStore(listeners.subscribe, () => offer);
 }

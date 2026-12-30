@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { UpdateStatus } from "../src/shared/update.ts";
+import type { UpdateStatus } from "@doriface/protocol/desktop";
 import { type Updater, UpdateWatch } from "../src/main/updater.ts";
 
 const RELEASE = { version: "2.0.0", downloadedFile: "/tmp/doriterm-2.0.0.zip" };

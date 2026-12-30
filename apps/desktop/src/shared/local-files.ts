@@ -5,10 +5,3 @@
 export const LocalFilesChannel = {
   core: "doriface:local-core",
 } as const;
-
-export interface LocalFilesBridge {
-  /** The file's path on this computer; "" for one no file on disk backs (a screenshot, a browser-made image). */
-  pathForFile(file: File): string;
-  /** This computer's hc core id; null while no hc answers here. */
-  localCore(): Promise<string | null>;
-}

@@ -347,6 +347,37 @@ test("a pane reattached in the background with nobody else on the terminal leads
   expect(host.pty()).toEqual({ cols: 40, rows: 20 });
 });
 
+test("a press in a view whose field kept the focus takes the size back from the device used since, with no focus frame (#5153)", () => {
+  const host = core();
+  const [desk, other] = [host.viewer("desk"), host.viewer("other")];
+  const [deskSize, otherSize] = [new HostSize(false), new HostSize(false)];
+  const view = grid({ cols: 100, rows: 30 });
+  deskSize.asks(view);
+  deskSize.resize(desk, 100, 30);
+  deskSize.focus(desk, true);
+  otherSize.resize(other, 60, 20);
+  otherSize.focus(other, true);
+  expect(host.pty()).toEqual({ cols: 60, rows: 20 });
+  deskSize.ptySized(desk, view, { cols: 60, rows: 20 });
+  const before = host.frames.length;
+  deskSize.pressed(desk);
+  expect(host.pty()).toEqual({ cols: 100, rows: 30 });
+  expect(host.frames.slice(before)).toEqual(["desk resize 100x30"]);
+});
+
+test("a press claims nothing while its view only watches, or before its field has the focus the press gives it (#5153)", () => {
+  const phone = new HostSize(true);
+  const pane = new HostSize(false);
+  const stream = recorder();
+  const view = grid({ cols: 40, rows: 30 });
+  phone.asks(view);
+  phone.focus(stream, true);
+  phone.pressed(stream);
+  pane.asks(view);
+  pane.pressed(stream);
+  expect(stream.frames).toEqual([]);
+});
+
 test("a pane in the background leads once the device in use leaves, and gives the core the size it held (#2390)", () => {
   const host = core();
   const desk = host.viewer("desk");

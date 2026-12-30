@@ -9,6 +9,7 @@ import {
 import {
   type Display,
   HcRpcError,
+  machineOf,
   type OutputPosition,
   type TerminalAttachParams,
   type TerminalRunParams,
@@ -40,15 +41,10 @@ const opening = new WeakMap<object, Map<string, OpeningAttach>>();
 /** Opening attaches not yet answered, by connection and by the machine their address names (null: the core itself). */
 const unanswered = new WeakMap<object, Map<string | null, Set<Promise<unknown>>>>();
 
-const machineOfAddress = (address: string): string | null => {
-  const slash = address.indexOf("/");
-  return slash === -1 ? null : address.slice(0, slash);
-};
-
 function track(connection: object, address: string, stream: Promise<unknown>): void {
   const byMachine = unanswered.get(connection) ?? new Map<string | null, Set<Promise<unknown>>>();
   unanswered.set(connection, byMachine);
-  const machine = machineOfAddress(address);
+  const machine = machineOf(address) ?? null;
   const pending = byMachine.get(machine) ?? new Set<Promise<unknown>>();
   byMachine.set(machine, pending);
   pending.add(stream);
@@ -90,7 +86,7 @@ export function isOpeningName(name: string | null | undefined): boolean {
   return name?.startsWith(OPENING_NAME_PREFIX) === true;
 }
 
-function openingName(): string {
+export function openingName(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(6));
   return OPENING_NAME_PREFIX + Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
@@ -201,8 +197,8 @@ export function takeOpeningAttach(
   name?: string | null,
 ): OpeningAttach | undefined {
   const byAddress = opening.get(connection);
-  const machine = machineOfAddress(address);
-  const named = machine === null ? name : `${machine}/${name}`;
+  const machine = machineOf(address);
+  const named = machine === undefined ? name : `${machine}/${name}`;
   for (const key of [address, named]) {
     const found = key == null ? undefined : byAddress?.get(key);
     if (key == null || found === undefined) continue;

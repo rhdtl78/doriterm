@@ -139,7 +139,7 @@ describe("an empty space on the desktop (#5378)", () => {
     expect(page.layout().active).toBeNull();
     expect(page.layout().shown).toEqual([]);
 
-    await act(async () => page.layout().openTerminal("t2", false, page.layout().selectedSpace ?? undefined, true));
+    await act(async () => page.layout().openTerminal("t2", false, page.layout().selectedSpace ?? undefined));
 
     const spaces = docSpaces(page.doc() ?? {});
     expect(spaces.map((each) => [each.id, each.tabs.length])).toEqual([
@@ -160,7 +160,7 @@ describe("an empty space on the desktop (#5378)", () => {
     );
     expect(page.layout().selectedSpace).toBe(spaceKey(null, "spc-a"));
 
-    await act(async () => page.layout().openTerminal("t2", false, page.layout().selectedSpace ?? undefined, true));
+    await act(async () => page.layout().openTerminal("t2", false, page.layout().selectedSpace ?? undefined));
 
     expect(page.writes()).toBe(0);
     expect(page.layout().active?.panes.map((each) => each.address)).toEqual(["t2"]);

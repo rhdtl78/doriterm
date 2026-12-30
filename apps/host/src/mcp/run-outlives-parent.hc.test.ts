@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from "bun:test";
 import type { HcConnection } from "@doriface/client";
-import { eventAddress, isJsonObject } from "@doriface/protocol";
+import { eventAddress, isJsonObject, openedByAgent } from "@doriface/protocol";
 import { openOnCore, spawnHcLink } from "../mesh/hc-machines.ts";
 import type { PushLink } from "../push/push-stream.ts";
 import { createHcSession, type HcSession } from "../testing/hc-session.ts";
@@ -79,4 +79,28 @@ test("a terminal an agent starts through the MCP server keeps running, ownerless
     parent: lead.address,
   });
   await core.call("terminal.kill", { terminal: after.address });
+});
+
+test("the name tells whose a terminal is: a person's hc run has none, ours has one, and no call changes it", async () => {
+  const persons = await core.call("terminal.run", { argv: ["sleep", "600"], name: "opened-0a1b2c3d4e5f", keep: true });
+  const typed = await core.call("terminal.run", { argv: ["sleep", "600"], caller: persons.address });
+  expect(typed.parent).toBe(persons.address);
+  const ran = await mcpCall(["run", "--bg", "--json", "--parent", persons.address, "sleep", "600"]);
+  const started: unknown = JSON.parse(String(ran["stdout"]));
+  const address = String(isJsonObject(started) ? started["address"] : "");
+  const isAgents = async (terminal: string) => openedByAgent(await core.call("terminal.get", { terminal }));
+  expect(await Promise.all([persons.address, typed.address, address].map(isAgents))).toEqual([false, false, true]);
+
+  const name = "spawned-aabbccddeeff";
+  for (const { address: terminal } of [persons, typed]) {
+    // oxlint-disable-next-line no-await-in-loop -- one after the other
+    await core.call("terminal.label", { terminal, labels: { name, "herdr.name": name } });
+    for (const method of ["terminal.label", "terminal.keep"] as const)
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      await core.callByName(method, { terminal, name, labels: {}, keep: true });
+  }
+  expect(await Promise.all([persons.address, typed.address].map(isAgents))).toEqual([false, false]);
+  for (const terminal of [persons.address, typed.address, address])
+    // oxlint-disable-next-line no-await-in-loop -- one after the other
+    await core.call("terminal.kill", { terminal });
 });

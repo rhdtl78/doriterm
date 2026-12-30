@@ -3,6 +3,15 @@ import type { GhosttyCore } from "@wterm/ghostty";
 import { useEffect, useState } from "react";
 import { terminalConfigStore } from "../ghostty/config-store.ts";
 import { rendererOptions } from "../ghostty/render-options.ts";
+import { touchScreen } from "./use-terminal-sizing.ts";
+
+/**
+ * Decoded image bytes one terminal keeps. A full-screen omo sends each image once and counts on 64 MiB of them staying
+ * stored out of view; the other half is for the images in view. Past it the engine evicts images without the program
+ * knowing, and they are blank when scrolled back to. A phone or tablet has less room, and loses the page when it runs
+ * out: there a terminal keeps the engine's own 32 MiB.
+ */
+const imageStorageBytes = (): number => (touchScreen() ? 32 : 128) * 1024 * 1024;
 
 /** The view's libghostty engine, loaded once the stored config is; freed once the view closes and its renderer is gone. */
 export function useTerminalCore(): { readonly core: GhosttyCore | null; readonly error: string | null } {
@@ -12,7 +21,12 @@ export function useTerminalCore(): { readonly core: GhosttyCore | null; readonly
     let mounted = true;
     // scrollback-limit applies to new terminals, so the core reads it once, after the stored config loads.
     terminalConfigStore.loaded
-      .then(() => loadGhosttyCore({ scrollbackLimit: rendererOptions(terminalConfigStore.config).scrollbackBytes }))
+      .then(() =>
+        loadGhosttyCore({
+          scrollbackLimit: rendererOptions(terminalConfigStore.config).scrollbackBytes,
+          imageStorageLimit: imageStorageBytes(),
+        }),
+      )
       .then(
         (loaded) => (mounted ? setCore(loaded) : loaded.dispose()),
         (cause: unknown) => setError(`The terminal renderer failed to load: ${String(cause)}`),

@@ -104,6 +104,11 @@ export class LayoutDoc {
     return this.#state;
   }
 
+  /** A write is out and unanswered: the state may show what the core has not taken. */
+  get saving(): boolean {
+    return this.#out !== null;
+  }
+
   #publish(state: DocState): void {
     this.#state = state;
     this.#changed(state);

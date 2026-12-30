@@ -42,15 +42,15 @@ export function hostFailure(error: Error): string {
 }
 
 /**
- * A failure a retry cannot fix: the host does not know this device, the address is not on this computer, this
- * computer's host turned the token down, or its core has to be updated on one side or the other (#462, #515, #651,
- * #2003). None of them is helped by dialing again.
+ * A failure a retry cannot fix: the host does not know this device, the address is not on this computer, or its core has
+ * to be updated on one side or the other (#462, #651). None of them is helped by dialing again. A token this computer's
+ * host turned down is not one: a host that restarts can refuse the page once and take the same token a moment later
+ * (#5578).
  */
 export function isFinal(error: Error): boolean {
   return (
     error instanceof DeviceNotPairedError ||
     error instanceof LoopbackAddressError ||
-    error instanceof LoopbackTokenError ||
     error instanceof HcCoreMismatchError
   );
 }

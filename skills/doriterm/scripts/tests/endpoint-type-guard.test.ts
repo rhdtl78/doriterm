@@ -111,6 +111,7 @@ describe("write_stdin on the executor", () => {
     ["Claude's place for a code, idle", idle("claude-code"), PASTE_CODE],
     ["Codex's place for a key, idle", idle("codex"), CODEX_KEY],
     ["own words in the answer", blocked("claude-code", "question"), OWN_WORDS],
+    ["a whole question to choose from", blocked("claude-code", "question"), CHOICE],
   ])("a program the executor started gets nothing at %s", async (_, status, screen) => {
     const { record, write } = executorOn(screen, { status });
     const taken = record("t3");
@@ -118,15 +119,15 @@ describe("write_stdin on the executor", () => {
     expect(taken).toEqual([]);
   });
 
-  test.each<[string, Raw, string]>([
-    ["a whole question to choose from", blocked("claude-code", "question"), CHOICE],
-    ["a prompt", idle("claude-code"), "~/work $ "],
-  ])("a program the executor started is typed into at %s", async (_, status, screen) => {
-    const { record, write } = executorOn(screen, { status });
-    const taken = record("t3");
-    await write("t3", "yes\n");
-    expect(taken.join("")).toContain("yes");
-  });
+  test.each<[string, Raw, string]>([["a prompt", idle("claude-code"), "~/work $ "]])(
+    "a program the executor started is typed into at %s",
+    async (_, status, screen) => {
+      const { record, write } = executorOn(screen, { status });
+      const taken = record("t3");
+      await write("t3", "yes\n");
+      expect(taken.join("")).toContain("yes");
+    },
+  );
 
   test.each(["a program the executor started", "another terminal"])(
     "%s gets no further line once one made it ask a person",

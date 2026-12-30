@@ -21,7 +21,7 @@ and consented client events are never double-counted.
 1. **Disjoint event namespace.**
    - Every client OTLP event is named `omo.doriterm_*` on the wire and `doriterm_*` in PostHog.
    - Client schemas must never declare `relay_daily_counts` or any `relay_*` event.
-   - Enforced in code by `assertDisjointFromRelay()` in `packages/telemetry-schema/src/index.ts`.
+   - Enforced by `packages/telemetry-schema/src/schema.test.ts`.
 
 2. **Disjoint identity space.**
    - Client OTLP events require `omo.install.hash` matching `^[0-9a-f]{64}$`.

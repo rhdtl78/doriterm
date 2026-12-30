@@ -2,6 +2,20 @@
   "version": 1,
   "models": [
     {
+      "id": "hc-shape-gzip",
+      "spec": "specs/tla/hc-shape-gzip.tla.ts",
+      "watch": [
+        "packages/crypto/src/payloads.ts",
+        "packages/crypto/src/client-flight.ts",
+        "packages/crypto/src/host-flight.ts",
+        "packages/crypto/src/secure-link.ts",
+        "packages/crypto/src/transport.ts",
+        "packages/crypto/src/shape-gzip.ts",
+        "packages/crypto/src/session-resume.ts"
+      ],
+      "description": "Only mutually capable HC peers use gzip, retaining it on resume but not on a fresh dial"
+    },
+    {
       "id": "mesh-traffic",
       "spec": "specs/tla/mesh-traffic.tla.ts",
       "watch": [
@@ -48,6 +62,17 @@
       "spec": "specs/tla/paste-completion.tla.ts",
       "watch": ["apps/web/perf/typing.ts"],
       "description": "The paste probe accepts a printed marker across rows, never the command echo, and settles once"
+    },
+    {
+      "id": "layout-first-view",
+      "spec": "specs/tla/layout-first-view.tla.ts",
+      "watch": [
+        "apps/web/src/workspace/use-machine-runs.ts",
+        "apps/web/src/panels/use-panels.ts",
+        "apps/web/src/workspace/use-tab-opening.ts",
+        "apps/web/src/workspace/use-type-ahead.ts"
+      ],
+      "description": "A view opened before the first terminal's run answers shares its space and stays in view, and of two starts the newest stays in front"
     },
     {
       "id": "skill-undo-pane-move",
@@ -135,10 +160,22 @@
       "description": "A stopped reconciler cannot rearm a stuck retry or restore a view from a due callback"
     },
     {
+      "id": "terminal-attach-owner",
+      "spec": "specs/tla/terminal-attach-owner.tla.ts",
+      "watch": ["apps/web/src/terminal/use-terminal-attach.ts"],
+      "description": "Only the latest attach of a mounted view holds a viewer and draws, however late an earlier one is answered"
+    },
+    {
       "id": "relay-attach-lifecycle",
       "spec": "specs/tla/relay-attach-lifecycle.tla.ts",
       "watch": ["packages/relay-client/**/*.ts", "packages/mesh/**/*.ts"],
       "description": "Single-owner attach/detach epoch fence for relay viewer lifecycle"
+    },
+    {
+      "id": "session-resumer",
+      "spec": "specs/tla/session-resumer.tla.ts",
+      "watch": ["apps/web/src/connection/session-resume.ts"],
+      "description": "A session resume ends once, never gives up behind a hidden page, and every wait on a visible page ends"
     },
     {
       "id": "skill-place-labels",
@@ -151,6 +188,18 @@
       "spec": "specs/tla/output-pacer-credit.tla.ts",
       "watch": ["apps/web/src/terminal/output-pacer.ts"],
       "description": "Ordinary PTY output stays ordered across frames, visibility changes and drains, with credit only for written bytes"
+    },
+    {
+      "id": "history-backfill",
+      "spec": "specs/tla/history-backfill.tla.ts",
+      "watch": ["apps/web/src/terminal/history-backfill.ts"],
+      "description": "A reattach adds exactly the rows that left the screen while the line was down, though the program prints during the read"
+    },
+    {
+      "id": "dsp-frame-flow",
+      "spec": "specs/tla/dsp-frame-flow.tla.ts",
+      "watch": ["extensions/doriterm-dsp/index.ts", "apps/web/src/dsp/session.ts"],
+      "description": "Appended text matches across time-outs and lost links, and a late answer never ends the wait for a newer frame"
     },
     {
       "id": "fold-font-grid",
@@ -173,6 +222,16 @@
       "spec": "specs/tla/review-evidence-runner.tla.ts",
       "watch": ["scripts/ci/review-evidence.mjs", "scripts/ci/review-evidence-worker.mjs"],
       "description": "Every TLA-ts run ends with one outcome per model, a time-out blamed on the model that was running"
+    },
+    {
+      "id": "approval-claim",
+      "spec": "specs/tla/approval-claim.tla.ts",
+      "watch": [
+        "packages/protocol/src/approval-answer.ts",
+        "packages/protocol/src/approval-clock.ts",
+        "packages/protocol/src/approval-records.ts"
+      ],
+      "description": "Two clients answering one prompt press its key at most once, and never after the prompt has gone"
     },
     {
       "id": "skill-journal-lock",
@@ -253,8 +312,8 @@
     {
       "id": "skill-agent-answer",
       "spec": "specs/tla/skill-agent-answer.tla.ts",
-      "watch": ["skills/doriterm/scripts/src/agents-answer.ts"],
-      "description": "The SDK's answer to a blocked terminal is taken, only for the words that were listed, and never reported closed while its question is open"
+      "watch": ["packages/protocol/src/approval-accept.ts", "packages/protocol/src/terminal-opener.ts"],
+      "description": "An option accepted by its label is pressed only in a terminal an agent opened, never on a sign-in, only on the prompt that was read, once across every client, and never reported accepted while that prompt stands"
     },
     {
       "id": "skill-ask-person",

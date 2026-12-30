@@ -1,3 +1,4 @@
+import { elapseOfflineGrace } from "./offline-grace.ts";
 import type { Locator, Page } from "@playwright/test";
 import { skillOnHost } from "./agent-skill-host.ts";
 import { E2E_HOST_ENV } from "./config.ts";
@@ -59,10 +60,12 @@ test.describe("an offline machine with a long name", () => {
 
   test("keeps Try again and Remove… inside the screen, under its description", async ({ page }) => {
     test.setTimeout(OFFLINE_TEST_TIMEOUT_MS);
+    await page.clock.install();
     const list = await openMachines(page);
     const row = list.getByRole("listitem").filter({ hasText: LONG });
     await expect(row).toBeVisible({ timeout: STATE_BOUND_MS });
     switchTo("drop");
+    await elapseOfflineGrace(page, LONG);
     await expect(row).toContainText("Offline", { timeout: OFFLINE_BOUND_MS });
     const setting = row.locator("[data-setting-row]");
     const [box, text, ...buttons] = await Promise.all([

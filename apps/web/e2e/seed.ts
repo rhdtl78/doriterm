@@ -9,7 +9,7 @@ import { IDLE_SHELL } from "./agents.ts";
 const agent = (state: string, msg: string, lines: readonly string[]): string[] => [
   "sh",
   "-c",
-  `printf '\\033]7501;state=${state}:msg=${btoa(msg)}\\033\\\\'; printf '%s\\n' ${lines.map((line) => `'${line}'`).join(" ")}; exec sleep 3600`,
+  `printf '\\033]7501;state=${state}:msg=${btoa(msg)}\\033\\\\'; printf '%s\\n' ${lines.map((line) => `'${line}'`).join(" ")}; sleep 3600; :`,
 ];
 
 const SEEDS: readonly { readonly name: string; readonly space: string; readonly argv: readonly string[] }[] = [

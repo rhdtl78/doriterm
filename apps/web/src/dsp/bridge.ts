@@ -1,4 +1,5 @@
 import type { DspSession } from "./session.ts";
+import { Listeners } from "../storage/listeners.ts";
 
 /**
  * The terminal's door to a pane's surface session. The session's modules load only once the setting is on, so the pane
@@ -22,12 +23,12 @@ export function createDspBridge(): DspBridge {
   let stopWatching: (() => void) | null = null;
   let pending: Uint8Array[] = [];
   let drawn = false;
-  const listeners = new Set<() => void>();
+  const listeners = new Listeners();
   const publish = (): void => {
     const next = session !== null && session.getSnapshot().surface !== null;
     if (next === drawn) return;
     drawn = next;
-    for (const listener of listeners) listener();
+    listeners.notify();
   };
   return {
     read(bytes) {
@@ -61,12 +62,7 @@ export function createDspBridge(): DspBridge {
         publish();
       };
     },
-    subscribe(listener) {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
+    subscribe: listeners.subscribe,
     surfaceDrawn() {
       return drawn;
     },

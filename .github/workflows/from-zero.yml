@@ -28,6 +28,7 @@ on:
     paths:
       - CONTRIBUTING.md
       - .github/workflows/from-zero.yml
+      - .github/scripts/playwright-linux-deps.sh
       - tests/ci/from-zero.ts
       - package.json
       - bun.lock
@@ -74,11 +75,40 @@ jobs:
       # The guide runs `playwright install --with-deps` as written; this only bounds the apt requests it makes (doriterm#914).
       - name: Bound apt's mirror requests
         run: bash .github/scripts/apt-bounds.sh
+      # The mirror can serve Chromium's 22 MB of system packages at 60 kB/s, 7 minutes of this job's 50 (doriterm#5688).
+      # The guide still installs them itself; apt only finds the files it would download. dev fills this cache for the
+      # pull requests too: a set that one of them saves is out of reach for every other.
+      - name: Playwright version
+        id: playwright
+        run: |
+          version=$(sed -nE 's/^ *"playwright": \["playwright@([^"]+)".*/\1/p' bun.lock)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "distro=$(. /etc/os-release && echo "$ID-$VERSION_ID")" >> "$GITHUB_OUTPUT"
+      - name: Restore the Playwright system packages
+        id: playwright-apt
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/playwright-apt
+          key: playwright-apt-${{ runner.os }}-${{ runner.arch }}-${{ github.workspace }}-${{ steps.playwright.outputs.distro }}-${{ steps.playwright.outputs.version }}-${{ hashFiles('.github/scripts/playwright-linux-deps.sh') }}-${{ github.run_id }}
+          restore-keys: playwright-apt-${{ runner.os }}-${{ runner.arch }}-${{ github.workspace }}-${{ steps.playwright.outputs.distro }}-${{ steps.playwright.outputs.version }}-${{ hashFiles('.github/scripts/playwright-linux-deps.sh') }}-
+      - name: Offer apt the cached packages
+        run: bash .github/scripts/playwright-linux-deps.sh --offer "$HOME/.cache/playwright-apt"
       - name: Follow CONTRIBUTING.md from zero
         run: bun tests/ci/from-zero.ts CONTRIBUTING.md
         env:
           FROM_ZERO_REV: ${{ github.sha }}
           FROM_ZERO_E2E_SHARD: ${{ matrix.shard }}/4
+      - name: Collect the Playwright system packages
+        if: matrix.shard == 2 && github.event_name != 'pull_request'
+        id: collect
+        run: bash .github/scripts/playwright-linux-deps.sh --collect "$HOME/.cache/playwright-apt"
+      - name: Save the Playwright system packages
+        if: steps.collect.outputs.save-debs == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/playwright-apt
+          key: ${{ steps.playwright-apt.outputs.cache-primary-key }}
       # The guide clones into its own temp tree, so a failing e2e case leaves its trace there and nowhere the workspace's
       # own artifact steps would find it (#1343). No HTML report is kept: Playwright writes one only when CI is set, and
       # the guide's environment does not pass CI (#1353).

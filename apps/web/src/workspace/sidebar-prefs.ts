@@ -1,11 +1,14 @@
 import type { AvatarColor } from "@doriface/ui";
 import { AVATAR_COLORS } from "@doriface/ui";
-import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { docSpaces } from "@doriface/protocol/layout";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { machineOf } from "./model.ts";
 import { assignColors, type AgentSort } from "./sidebar-model.ts";
 import { guardedLocalStorage } from "../storage/guarded.ts";
 import { LocalDocStore } from "../storage/local-doc.ts";
 import { spaceKeyOn, storedSpaceKey } from "../layout/view-keys.ts";
+import { spaceKey } from "../layout/view.ts";
+import type { MachineLayout } from "./use-layout-docs.ts";
 
 /** The sidebar's own choices that outlive a reload: how agents sort, and each space's avatar colour. */
 export interface SidebarPrefs {
@@ -84,6 +87,49 @@ export function colorsByCore(
   const bare = Object.keys(saved).filter((key) => storedSpaceKey(key, core) !== key);
   if (core === "" || bare.length === 0) return null;
   return Object.fromEntries(Object.entries(saved).map(([key, color]) => [storedSpaceKey(key, core), color]));
+}
+
+type SpacesRead = Pick<MachineLayout, "coreId" | "doc" | "current">;
+
+/**
+ * The saved colours without those of spaces deleted from a machine whose layout is read now; every other machine keeps
+ * all of its own (#2583). An unpublished document (null) says nothing, and a machine read on only one of two routes is
+ * not read. The same record comes back when nothing is dropped.
+ */
+export function prunedColors(saved: SidebarPrefs["colors"], layouts: readonly SpacesRead[]): SidebarPrefs["colors"] {
+  const listed = new Set<string>();
+  const read = new Set<string>();
+  const unread = new Set<string>();
+  for (const { coreId, doc, current } of layouts) {
+    if (coreId === undefined || coreId === "") continue;
+    if (current !== true || doc === null) {
+      unread.add(coreId);
+      continue;
+    }
+    read.add(coreId);
+    for (const space of docSpaces(doc)) listed.add(spaceKey(coreId, space.id));
+  }
+  const gone = (key: string): boolean =>
+    !listed.has(key) && [...read].some((core) => !unread.has(core) && key.startsWith(spaceKey(core, "")));
+  const kept = Object.entries(saved).filter(([key]) => !gone(key));
+  return kept.length === Object.keys(saved).length ? saved : Object.fromEntries(kept);
+}
+
+/**
+ * Applies `prunedColors` once to each document as it lands. An old one is never judged again: another tab of this
+ * browser may since have saved the colour of a space it does not list yet.
+ */
+export function usePrunedSpaceColors(layouts: readonly SpacesRead[]): void {
+  const judged = useRef(new WeakSet<object>());
+  useEffect(() => {
+    const fresh = layouts.map((layout) => ({
+      ...layout,
+      current: layout.current === true && layout.doc !== null && !judged.current.has(layout.doc),
+    }));
+    for (const { doc, current } of fresh) if (current && doc !== null) judged.current.add(doc);
+    if (prunedColors(sidebarPrefs.value.colors, fresh) === sidebarPrefs.value.colors) return;
+    sidebarPrefs.update(({ colors }) => ({ colors: prunedColors(colors, fresh) }));
+  }, [layouts]);
 }
 
 /** The colours `next` gives the spaces in `ids` that have none in `saved`, keyed as this page keys spaces. */

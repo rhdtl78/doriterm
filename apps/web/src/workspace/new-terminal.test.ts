@@ -1,6 +1,6 @@
-import type { Terminal } from "@doriface/protocol";
+import { openedByAgent, type Terminal } from "@doriface/protocol";
 import { describe, expect, test } from "bun:test";
-import { runParamsFor } from "./new-terminal.ts";
+import { runParamsFor, templateRun } from "./new-terminal.ts";
 
 const terminal = (address: string, fields: Partial<Terminal> = {}): Terminal => ({
   address,
@@ -48,4 +48,13 @@ describe("runParamsFor", () => {
       labels: { space: "infra" },
     });
   });
+});
+
+test("a template a person picked is no agent's, also when the core shows no template any more", () => {
+  const { argv, name = null } = templateRun("claude");
+  expect(argv).toEqual(["claude"]);
+  const started = terminal("t1", { name, template: "claude", argv: ["sh", "-c", "claude"] });
+  expect(openedByAgent(started)).toBe(false);
+  expect(openedByAgent({ ...started, template: null })).toBe(false);
+  expect(templateRun("claude").name).not.toBe(name);
 });

@@ -202,6 +202,29 @@ test('2: the New tab chord and "+" append a focused tab, in the space\'s folder,
   await expect(tabBar(page).nth(3)).toHaveAttribute("aria-selected", "true");
 });
 
+test("New tab right after picking a tab that is still connecting: the new tab is in view and has the keyboard (#5676)", async ({
+  page,
+}) => {
+  const { beta, shells } = twoSpaces();
+  const socket = await routeHcSocket(page);
+  await page.goto("/");
+  await expect(spaceRow(page, "beta")).toBeVisible();
+  const connect = socket.hold("terminal.attach");
+  await spaceRow(page, "beta").click();
+  await tabBar(page).filter({ hasText: "b-one" }).click();
+  await paneOf(page, shells.b1).getByRole("textbox").focus();
+  const answer = socket.holdFromHost('"result":{"address"');
+  await page.keyboard.press(await chord(page, "new"));
+  await page.keyboard.type("echo at-$PWD-late");
+  // The picked terminal connects while the new one is still starting.
+  connect();
+  await expect(paneOf(page, shells.b1)).toContainText("$");
+  await page.keyboard.press("Enter");
+  answer();
+  await expect(tabBar(page)).toHaveCount(3, { timeout: 15_000 });
+  await expect(focusedTerminal(page)).toContainText(`at-${beta}-late`, { timeout: 15_000 });
+});
+
 test("3: the split chords split only the current tab, nested, and a tab whose last pane ends closes", async ({
   page,
 }) => {
@@ -270,7 +293,7 @@ test("4 (#1541): an unnamed tab that runs an agent reads the agent's title; a sh
   page,
 }, info) => {
   const folder = mkdtempSync(join(tmpdir(), "tabs-parity-agent-"));
-  const report = "printf '\\033]7501;state=blocked\\033\\\\'; exec sleep 600";
+  const report = "printf '\\033]7501;state=blocked\\033\\\\'; sleep 600; :";
   const started: unknown = JSON.parse(
     hcOn("host", ["run", "--bg", "--name", "reviewer", "--cwd", folder, "--", "sh", "-c", report]),
   );

@@ -4,6 +4,7 @@ import { wideGlyphScaler } from "./face-scales.ts";
 import { CodepointWidths, type PreeditCodepoint, preeditRange } from "./preedit.ts";
 import { ptyFitScaleOf, shownCellWidth } from "./pty-fit-scale.ts";
 import type { PredictedCursor } from "./use-prediction-overlay.ts";
+import { Listeners } from "../storage/listeners.ts";
 
 export interface LivePreedit {
   readonly text: () => string;
@@ -12,19 +13,14 @@ export interface LivePreedit {
 
 function preeditChannel(): LivePreedit & { readonly set: (next: string) => void } {
   let current = "";
-  const listeners = new Set<() => void>();
+  const listeners = new Listeners();
   return {
     text: () => current,
-    subscribe: (changed) => {
-      listeners.add(changed);
-      return () => {
-        listeners.delete(changed);
-      };
-    },
+    subscribe: listeners.subscribe,
     set: (next) => {
       if (next === current) return;
       current = next;
-      for (const listener of listeners) listener();
+      listeners.notify();
     },
   };
 }

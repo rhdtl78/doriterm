@@ -1,9 +1,11 @@
-import { afterEach, beforeEach, expect, jest, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, expect, jest, test } from "bun:test";
 import { UnprovenLinks } from "../connection/wake.ts";
 import { type Dropped, HeldInput, HOLD_MS, type InputSink } from "./held-input.ts";
-import { sessionLink } from "./session-link.test-support.ts";
+import { endLines, sessionLink } from "./session-link.test-support.ts";
 import { MachineLines } from "./machine-lines.ts";
 import type { TerminalInput } from "./terminal-view-props.ts";
+
+afterAll(endLines);
 
 // #5286: a typed key reaches the program within HOLD_MS of the keystroke, or the person is told that it was not sent.
 // The time is the key's own: not counted from when the line went, nor from when its session was given up.

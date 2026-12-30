@@ -30,7 +30,6 @@ export {
   requestForget,
   type AttemptGate,
   type HttpFetch,
-  type PartialSuccess,
   type PostLogsOutcome,
   type PostOtlpLogsInput,
   type RegisterInstallKeyInput,

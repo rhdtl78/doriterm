@@ -262,12 +262,14 @@ export function mountQuietBusyEnv(
       },
     }) as unknown as MediaQueryList) as typeof matchMedia;
 
+  // The component asks its document's own window for frames, and only those are counted. A frame asked for through the
+  // globals comes from something an earlier test file left running (#5485): it never runs, and counts nowhere.
+  const outsiders = { requestAnimationFrame: () => 0, cancelAnimationFrame: () => undefined };
   Object.assign(globalThis, {
     IS_REACT_ACT_ENVIRONMENT: true,
-    window: doc.defaultView,
+    window: { ...doc.defaultView, ...outsiders },
     document: doc,
-    requestAnimationFrame: doc.defaultView.requestAnimationFrame,
-    cancelAnimationFrame: doc.defaultView.cancelAnimationFrame,
+    ...outsiders,
   });
 
   const root = createRoot(container as unknown as Element);

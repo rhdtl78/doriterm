@@ -29,7 +29,7 @@ describe("the last column and the wrap, as mosh predicts them (terminaloverlay.c
     expect(texts(h)).toEqual([]);
     h.hostEchoes("c");
     expect(texts(h)).toEqual(["d", "e"]);
-    expect(h.predictor.visibleCursor()).toEqual({ row: 1, col: 3 });
+    expect(h.predictor.visible().at(-1)).toMatchObject({ row: 1, col: 2 });
     h.hostEchoes("de");
     expect([texts(h), judgements(h)]).toEqual([[], []]);
   });

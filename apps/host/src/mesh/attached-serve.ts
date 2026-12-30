@@ -53,7 +53,7 @@ export interface AttachedServeOptions {
   readonly shareable: (machine: MachineView) => boolean;
   readonly spawn: (argv: readonly string[]) => ByteLink;
   /** This core's own look at a terminal and its keys: a terminal of the machine is `<name>/<terminal>` there. */
-  readonly look: Pick<CoreLook, "asksPerson" | "press">;
+  readonly look: Pick<CoreLook, "asksPerson" | "accepts" | "press">;
   /** Why this member's hello may not name that core, as on its line to this host's own core; undefined when it may. */
   readonly refusal: (coreId: string | undefined) => string | undefined;
   readonly log: (line: string) => void;
@@ -167,6 +167,8 @@ export function serveAttached(secure: ByteLink, from: string, options: AttachedS
       const there = (terminal: unknown): string => `${name}/${String(terminal)}`;
       const rules = {
         asksPerson: (terminal: string) => options.look.asksPerson(there(terminal)),
+        accepts: ((terminal, mark, typed) =>
+          options.look.accepts(there(terminal), mark, typed)) satisfies CoreLook["accepts"],
         press: (params: object) => options.look.press({ ...params, terminal: there(field(params, "terminal")) }),
       };
       link = withoutLateInput(memberLink(linkTo(options.spawn(reachOf(machine))), rules, options.log), options.log);

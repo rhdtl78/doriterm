@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import { guardedLocalStorage, type StorageLike } from "../storage/guarded.ts";
 import { trackOnboardingStep } from "../telemetry/track.ts";
 import { type MachineIds, storedTerminalKey, tabAddress, tabKey, terminalKeyOn } from "../layout/tab-keys.ts";
+import { Listeners } from "../storage/listeners.ts";
 
 /**
  * The first run on a newly paired device (#668): pair, then start or pick an agent, then see it in the agents list.
@@ -48,7 +49,7 @@ export function loadGuide(storage: Pick<StorageLike, "getItem"> = guardedLocalSt
 export class GuideStore {
   #value: GuideState;
   readonly #storage: StorageLike;
-  readonly #listeners = new Set<() => void>();
+  readonly #listeners = new Listeners();
 
   constructor(storage: StorageLike = guardedLocalStorage()) {
     this.#storage = storage;
@@ -59,12 +60,7 @@ export class GuideStore {
     return this.#value;
   }
 
-  subscribe = (listener: () => void): (() => void) => {
-    this.#listeners.add(listener);
-    return () => {
-      this.#listeners.delete(listener);
-    };
-  };
+  readonly subscribe = this.#listeners.subscribe;
 
   /** A pairing finished on this device, or Settings reopened the guide: every step after pairing starts over. */
   start(): void {
@@ -96,7 +92,7 @@ export class GuideStore {
   #set(next: GuideState): void {
     this.#value = next;
     this.#storage.setItem(GUIDE_KEY, JSON.stringify(next));
-    for (const listener of this.#listeners) listener();
+    this.#listeners.notify();
   }
 }
 

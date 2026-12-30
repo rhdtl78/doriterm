@@ -1,11 +1,13 @@
-import { afterEach, beforeEach, expect, jest, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, expect, jest, test } from "bun:test";
 import type { TerminalStream } from "@doriface/client";
 import { UnprovenLinks } from "../connection/wake.ts";
 import { type Dropped, HeldInput, HOLD_MS, type InputSink, streamSink } from "./held-input.ts";
-import { answering, answersHeard, sessionLink } from "./session-link.test-support.ts";
+import { answering, answersHeard, endLines, sessionLink } from "./session-link.test-support.ts";
 import { MachineLines } from "./machine-lines.ts";
 import type { TerminalInput } from "./terminal-view-props.ts";
 import { typingOf, typingStates } from "./typing-state.ts";
+
+afterAll(endLines);
 
 // #5286: after a key that was not sent, or that may not have arrived, nothing the person types, pastes or clicks into that
 // terminal is sent or kept until they say "Type on": the rest of a line must never run without its beginning.

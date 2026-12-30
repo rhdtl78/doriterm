@@ -44,7 +44,7 @@ export function useFocusAfterSelect(wt: WTerm | null, trimCopy: boolean): void {
       const range = selection !== null && selection.rangeCount > 0 ? within(element, selection.getRangeAt(0)) : null;
       // The selection is emptied before the input takes focus, so focusing puts the input's caret back as the document's
       // selection. Emptied after, the input keeps focus with no caret, and macOS's Korean input method commits each jamo.
-      if (!longPressed(element)) keepPressSelection(selection, element, range);
+      if (!longPressed(element) && heldSelection(element) === null) keepPressSelection(selection, element, range);
       wt.focus();
     };
     const press = (event: MouseEvent): void => {

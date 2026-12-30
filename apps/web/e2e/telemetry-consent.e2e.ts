@@ -24,6 +24,7 @@ test.describe("telemetry first-run consent and Settings > Privacy (#3471)", () =
     });
 
     await page.goto("/");
+    await expect(page.getByRole("complementary", { name: "Workspace" })).toBeVisible();
     await expect(page.getByRole("alertdialog", { name: "Diagnostics and usage analytics" })).toHaveCount(0);
     expect(externalRequests).toEqual([]);
 
@@ -119,13 +120,14 @@ test.describe("telemetry first-run consent and Settings > Privacy (#3471)", () =
   }) => {
     await page.addInitScript(() => Reflect.set(globalThis, "__DORITERM_TELEMETRY_ENABLED__", true));
     await page.route(/\/assets\/consent-gate-/, () => undefined);
-    await page.goto("/");
+    // The question's file never arrives, and WebKit holds the page's load event for it.
+    await page.goto("/", { waitUntil: "commit" });
     await expect(page.getByRole("heading", { name: "Agents" })).toBeVisible();
     // When the first screen was drawn, on the page's own clock: well before the question's limit.
     const drawnAt = await page.evaluate(() => performance.now());
     expect(drawnAt).toBeLessThan(1_900);
     await page.addInitScript(() => localStorage.removeItem("doriface.connection"));
-    await page.goto("/pair");
+    await page.goto("/pair", { waitUntil: "commit" });
     await expect(page.getByRole("button").first()).toBeVisible();
   });
 

@@ -10,6 +10,7 @@ export const LEAD = "t1";
 /** A child's row as hc lists it, at work in its first turn unless told otherwise. */
 export const child = (address: string, over: Raw = {}): Raw => ({
   address,
+  name: `spawned-${address}`,
   parent: LEAD,
   state: "live",
   status: { state: "working" },

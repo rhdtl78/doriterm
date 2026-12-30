@@ -19,6 +19,16 @@ describe("sessions a restart stopped", () => {
     ]);
   });
 
+  test("a row goes by what was started, never by a name this app gave only to find it", () => {
+    const opened = listed("t1", { name: "opened-a1b2c3d4e5f6", argv: ["sh", "-c", "claude"], reason: "server_stop" });
+    const named = restorable([
+      { ...opened, template: "claude" },
+      { ...opened, title: "api" },
+      { ...opened, name: "lane" },
+    ]);
+    expect(named.map((row) => row.name)).toEqual(["claude", "api", "lane"]);
+  });
+
   test("re-runs a shell or an agent session, never another command", () => {
     expect(rerunsSafely(["/bin/zsh"])).toBe(true);
     expect(rerunsSafely(["omo"])).toBe(true);

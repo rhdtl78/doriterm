@@ -34,6 +34,8 @@ jobs:
           bun-version: 1.5.0
       - name: A user-facing change has a changelog fragment
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
           PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
-        run: bun .github/scripts/changelog-check.ts "$BASE_SHA"
+        # Not the event's base.sha: on a pull request open for long that can be the commit it was opened on, and every
+        # release since would count as this pull request's.
+        run: bun .github/scripts/changelog-check.ts "$(git merge-base "origin/$BASE_REF" HEAD)"

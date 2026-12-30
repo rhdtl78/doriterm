@@ -9,8 +9,6 @@ import { drawnRows, transcriptRows } from "./transcript-rows.ts";
 /** How near the end counts as at it. */
 const END_PX = 8;
 const OVERSCAN = 6;
-/** The space between rows, as `gap-5` sets it inside a turn, and around the transcript. */
-const GAP = 20;
 const PAD_TOP = 24;
 const PAD_BOTTOM = 20;
 /** A row's height until it is first drawn and measured: a folded run of tool calls is one line, a message a few. */
@@ -83,7 +81,6 @@ export function Transcript({ main, refocus }: { readonly main: DspNode | undefin
       [rows, touched, selected],
     ),
     overscan: OVERSCAN,
-    gap: GAP,
     paddingStart: PAD_TOP,
     paddingEnd: PAD_BOTTOM,
     anchorTo: opening ? "start" : "end",
@@ -141,7 +138,7 @@ export function Transcript({ main, refocus }: { readonly main: DspNode | undefin
                 ref={virtualizer.measureElement}
                 data-index={item.index}
                 data-row-key={row.key}
-                className="absolute inset-x-0 flex flex-col px-4"
+                className={`absolute inset-x-0 flex flex-col px-4${item.index > 0 && !row.tight ? " pt-5" : ""}`}
                 style={{ top: item.start }}
               >
                 <TurnRowView row={row} />

@@ -1,4 +1,4 @@
-import { Button, Dialog, McpClientRow, SettingRow, Switch, cn } from "@doriface/ui";
+import { Button, cn, ConfirmDialog, McpClientRow } from "@doriface/ui";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { desktopDevices } from "../desktop/device-bridge.ts";
 import { desktopMcp, type DesktopMcpAnswer, type DesktopMcpClient } from "../desktop/mcp-bridge.ts";
@@ -7,6 +7,7 @@ import { trackFeatureUsed } from "../telemetry/track.ts";
 import { McpConnectDialog } from "./mcp-connect-dialog.tsx";
 import { clientName, mcpView, turnOffLine, type McpView } from "./mcp-view.ts";
 import { listRowClass } from "./row-classes.ts";
+import { SwitchRow } from "./switch-row.tsx";
 
 const DESCRIPTION =
   "Lets a paired device speak MCP to this computer, so an assistant can use its terminals. Off closes every MCP session.";
@@ -40,33 +41,21 @@ export function McpClients({ view, busy, note, onSwitch, onConnect, onDisconnect
     );
   return (
     <>
-      {view.kind === "unavailable" || view.kind === "asking" ? (
-        <SettingRow
-          inline
-          title="MCP clients"
-          description={DESCRIPTION}
-          disabledReason={view.kind === "asking" ? "Asking this computer's host…" : view.reason}
-          // Controlled here too: the same switch becomes the live one once the host answers, and one that started
-          // uncontrolled would keep showing off.
-          control={(reason) => (
-            <Switch aria-label="MCP clients on this computer" checked={false} disabled {...reason} />
-          )}
-        />
-      ) : (
-        <SettingRow
-          inline
-          title="MCP clients"
-          description={DESCRIPTION}
-          control={
-            <Switch
-              aria-label="MCP clients on this computer"
-              checked={view.kind === "on"}
-              disabled={busy}
-              onCheckedChange={onSwitch}
-            />
-          }
-        />
-      )}
+      <SwitchRow
+        title="MCP clients"
+        label="MCP clients on this computer"
+        description={DESCRIPTION}
+        disabledReason={
+          view.kind === "asking"
+            ? "Asking this computer's host…"
+            : view.kind === "unavailable"
+              ? view.reason
+              : undefined
+        }
+        checked={view.kind === "on"}
+        disabled={busy}
+        onCheckedChange={onSwitch}
+      />
       {view.kind !== "on" ? null : (
         <>
           <div data-list-row className={cn(listRowClass, "flex-wrap justify-between")}>
@@ -167,56 +156,31 @@ export function McpSection() {
         onConnect={pair === null ? null : () => setConnecting(true)}
         onDisconnect={setDisconnecting}
       />
-      <Dialog
+      <ConfirmDialog
         open={turningOff}
         alert
         title="Turn MCP off on this computer?"
         description={turnOffLine(view.kind === "on" ? view.clients.length : 0)}
         className="w-[min(28rem,calc(100%-2rem))]"
-        onOpenChange={(next) => {
-          if (!next) setTurningOff(false);
+        action="Turn MCP off"
+        variant="primary"
+        onConfirm={() => {
+          setTurningOff(false);
+          void ask("off");
         }}
-        actions={
-          <>
-            <Button variant="ghost" onClick={() => setTurningOff(false)}>
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              onClick={() => {
-                setTurningOff(false);
-                void ask("off");
-              }}
-            >
-              Turn MCP off
-            </Button>
-          </>
-        }
+        onCancel={() => setTurningOff(false)}
       />
-      <Dialog
+      <ConfirmDialog
         open={disconnecting !== null}
         alert
         title={`Disconnect ${disconnecting === null ? "this client" : clientName(disconnecting)}?`}
         description="Its sessions close at once and it has to pair again."
         className="w-[min(28rem,calc(100%-2rem))]"
-        onOpenChange={(next) => {
-          if (!next) setDisconnecting(null);
+        action="Disconnect"
+        onConfirm={() => {
+          if (disconnecting !== null) void disconnect(disconnecting);
         }}
-        actions={
-          <>
-            <Button variant="ghost" onClick={() => setDisconnecting(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => {
-                if (disconnecting !== null) void disconnect(disconnecting);
-              }}
-            >
-              Disconnect
-            </Button>
-          </>
-        }
+        onCancel={() => setDisconnecting(null)}
       />
       {pair === null ? null : (
         <McpConnectDialog

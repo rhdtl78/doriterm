@@ -1,13 +1,7 @@
-import {
-  type DesktopDictation,
-  type DesktopDictationEvent,
-  type DictationReach,
-  desktopRecognizer,
-} from "./desktop-recognizer.ts";
+import type { DictationEvent, DictationReach, DictationStartAnswer } from "@doriface/protocol/desktop";
+import { type DesktopDictation, desktopRecognizer } from "./desktop-recognizer.ts";
 import { Fake } from "./dictation-rig.ts";
 import { Dictation, type DictationOptions, type DictationState } from "./dictation.ts";
-
-type StartAnswer = { readonly session: number } | { readonly refused: string; readonly detail?: string };
 
 /** The desktop shell's dictation, driven by the test: where it can recognize, what it was asked, and its events. */
 export class Shell implements DesktopDictation {
@@ -19,20 +13,20 @@ export class Shell implements DesktopDictation {
   readonly servers: boolean[] = [];
   readonly stops: number[] = [];
   readonly aborts: number[] = [];
-  #listener: ((event: DesktopDictationEvent) => void) | null = null;
-  #replies: ((answer: StartAnswer) => void)[] = [];
+  #listener: ((event: DictationEvent) => void) | null = null;
+  #replies: ((answer: DictationStartAnswer) => void)[] = [];
   async reach(): Promise<DictationReach> {
     return this.reachOf;
   }
   start(lang: string, server: boolean) {
     this.starts.push(lang);
     this.servers.push(server);
-    return new Promise<StartAnswer>((resolve) => {
+    return new Promise<DictationStartAnswer>((resolve) => {
       this.#replies.push(resolve);
     });
   }
   /** Answers the oldest start still waiting with `answer`. */
-  reply(answer: StartAnswer = this.answer): void {
+  reply(answer: DictationStartAnswer = this.answer): void {
     this.#replies.shift()?.(answer);
   }
   stop(session: number): void {
@@ -41,10 +35,10 @@ export class Shell implements DesktopDictation {
   abort(session: number): void {
     this.aborts.push(session);
   }
-  onEvent(listener: (event: DesktopDictationEvent) => void): void {
+  onEvent(listener: (event: DictationEvent) => void): void {
     this.#listener = listener;
   }
-  send(event: DesktopDictationEvent): void {
+  send(event: DictationEvent): void {
     this.#listener?.(event);
   }
 }

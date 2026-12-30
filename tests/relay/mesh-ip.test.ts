@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
+import type { Close } from "./support/mesh/close-frames.ts";
 import { untilGone } from "./support/mesh/gone.ts";
 import { type Mesh, startMesh, TEARDOWN_MS } from "./support/mesh/mesh.ts";
+import { refusals } from "./support/mesh/rate-limit.ts";
 import { timeRecovery } from "./support/mesh/recovery.ts";
 import { RESTART_BUDGET_MS } from "./support/mesh/relay-front.ts";
 import { scenario } from "./support/mesh/present.ts";
@@ -32,7 +34,6 @@ const CONVERGE_MS = 120_000 + 20_000;
  */
 const MEASURED_RECOVERY_MAX_MS = 93_663;
 const RECOVER_MS = 2 * MEASURED_RECOVERY_MAX_MS;
-const RATE_LIMITED = 4429;
 /** The old per-address limit: 60 upgrades per wall-clock minute (a fixed window, `Math.floor(now / 60 s)`). */
 const MINUTE_MS = 60_000;
 const OLD_LIMIT = 60;
@@ -44,15 +45,20 @@ const running = (): Mesh => {
   return mesh;
 };
 
-/** How many close codes each host's tap had recorded: a phase asserts only the closes after its own mark. */
+/** How many closes each host's tap had recorded: a phase asserts only the closes after its own mark. */
 type Mark = readonly number[];
-const markOf = (hosts: Mesh): Mark => hosts.hosts.map((host) => host.tap?.closeCodes().length ?? 0);
-const closesSince = (hosts: Mesh, from: Mark): readonly number[] =>
-  hosts.hosts.flatMap((host, index) => (host.tap?.closeCodes() ?? []).slice(from[index] ?? 0));
+const markOf = (hosts: Mesh): Mark => hosts.hosts.map((host) => host.tap?.closeFrames().length ?? 0);
+const closesSince = (hosts: Mesh, from: Mark): readonly Close[] =>
+  hosts.hosts.flatMap((host, index) => (host.tap?.closeFrames() ?? []).slice(from[index] ?? 0));
 
-/** No socket the relay closed toward any host since `from` carried 4429. */
+/**
+ * The relay limited no host's rate since `from`. A dialed host that was full closes with the same 4429 for its own
+ * reason, as when every host reconnects at once after a restart; those are only counted (#5633).
+ */
 function expectNoRateLimit(hosts: Mesh, from: Mark): void {
-  expect(closesSince(hosts, from).filter((code) => code === RATE_LIMITED)).toEqual([]);
+  const { limited, full } = refusals(closesSince(hosts, from));
+  if (full.length > 0) console.log(`E-IP: ${full.length} closes because the dialed host was full`);
+  expect(limited).toEqual([]);
 }
 
 const uplinkEndsOf = (hosts: Mesh, name: string): readonly (number | null)[] =>

@@ -1,7 +1,7 @@
 import { afterEach, expect, jest, test } from "bun:test";
 import { type HcConnection, HcTimeoutError } from "@doriface/client";
 import { CloseCode } from "@doriface/relay-client";
-import type { OpenConnection } from "./connect.ts";
+import { LoopbackTokenError, type OpenConnection } from "./connect.ts";
 import { type ConnectionSettings, DEFAULT_RELAY_URL, DEFAULT_SETTINGS } from "./settings.ts";
 import type { ConnectionState } from "./store.ts";
 import { LinkCloseError } from "./ws-link.ts";
@@ -18,6 +18,13 @@ const RELAY: ConnectionSettings = {
   relayUrl: DEFAULT_RELAY_URL,
   hostId: "h0st",
   hostKey: "k3y",
+};
+
+const LOOPBACK: ConnectionSettings = {
+  ...DEFAULT_SETTINGS,
+  mode: "loopback",
+  loopbackUrl: "ws://127.0.0.1:9/v1/hc",
+  token: "t0ken",
 };
 
 afterEach(() => jest.useRealTimers());
@@ -126,5 +133,47 @@ test("a prepared answer that was out of date is followed by the next dial at onc
   links[1]?.drop(outdated());
   expect(dials).toBe(2);
   expect(dropOf(store.state)).toEqual({ code: 4415, byClient: false });
+  store.stop();
+});
+
+/** A page on this computer's host whose link dropped, and what each dial after that meets (#5578). */
+async function afterRestart(dials: readonly ("refused" | "taken")[]) {
+  jest.useFakeTimers();
+  const first = live();
+  let dialed = 0;
+  const store = new ConnectionStore(LOOPBACK, () => {
+    const meets = dialed === 0 ? "first" : dials[dialed - 1];
+    dialed += 1;
+    if (meets === "refused") return Promise.reject(new LoopbackTokenError());
+    const { connection } = meets === "first" ? first : live();
+    return Promise.resolve({ connection, path: "loopback" as const });
+  });
+  store.start();
+  await reached(store, "open");
+  first.drop();
+  await reached(store, "failed");
+  /** Lets the wait before the next dial pass; resolves once that dial has ended in `phase`. */
+  const dialAgain = async (phase: "open" | "failed"): Promise<void> => {
+    if (store.state.phase === "failed") jest.advanceTimersByTime(store.state.retryInMs ?? 0);
+    await reached(store, "connecting");
+    await reached(store, phase);
+  };
+  return { store, dialAgain, kept: first.connection };
+}
+
+test("a page its restarting host refuses once comes back by itself, with the workspace kept meanwhile (#5578)", async () => {
+  const { store, dialAgain, kept } = await afterRestart(["refused", "taken"]);
+  await dialAgain("failed");
+  expect(store.state).toMatchObject({ stale: kept });
+  await dialAgain("open");
+  store.stop();
+});
+
+test("a token refused twice in a row takes the workspace's place on screen, and is dialed on (#5578)", async () => {
+  const { store, dialAgain } = await afterRestart(["refused", "refused", "taken"]);
+  await dialAgain("failed");
+  await dialAgain("failed");
+  expect(store.state).toMatchObject({ stale: null, error: new LoopbackTokenError() });
+  await dialAgain("open");
   store.stop();
 });

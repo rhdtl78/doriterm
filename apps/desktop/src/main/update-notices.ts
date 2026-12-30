@@ -1,4 +1,4 @@
-import type { UpdateNotice } from "../shared/update.ts";
+import type { UpdateNotice } from "@doriface/protocol/desktop";
 
 /**
  * Notices kept until the page takes them, so one raised before the window loads still shows. What the last run's update

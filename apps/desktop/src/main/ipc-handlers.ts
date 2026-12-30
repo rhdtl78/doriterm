@@ -4,10 +4,9 @@ import { isHexColour } from "../config/window.ts";
 import { windowOpacity } from "../config/window-material.ts";
 import type { HcInstalled } from "@doriface/host/hc-install";
 import { parseNoticeContext } from "@doriface/protocol";
+import { type DictationReach, type DictationStartAnswer } from "@doriface/protocol/desktop";
 import {
   type DesktopNotice,
-  type DictationReach,
-  type DictationStartAnswer,
   type DirectForwardAnswer,
   type LoopbackSupport,
   type RemoteForwardAnswer,

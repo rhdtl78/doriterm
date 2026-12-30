@@ -58,6 +58,8 @@ export interface E2eeDeps {
   readonly lanUrls: readonly string[];
   /** For tests: messages per direction between rekeys. */
   readonly rekeyInterval?: number | undefined;
+  /** Offer and echo the HC reply-shape compression (`"gzShape":1`, contract v1.17); absent means on. */
+  readonly shapeGzip?: boolean | undefined;
   /** The plan this host runs under: it narrows pairing, paired devices and open sessions. */
   readonly policy: PlanPolicy;
   /** How many sessions this host serves now, for a plan's concurrent-session limit. */
@@ -260,6 +262,7 @@ export async function acceptE2ee(
       lanUrls: deps.lanUrls,
       rekeyInterval: deps.rekeyInterval,
       recordBatching: true,
+      shapeGzip: deps.shapeGzip !== false,
       suite: deps.suite?.hostSuite(),
       answerEarly: (early, session) => {
         if (isHelloLine(early)) deps.preparedHello?.answer(session);

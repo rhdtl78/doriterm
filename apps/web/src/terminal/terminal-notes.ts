@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
+import { Listeners } from "../storage/listeners.ts";
 
 /**
  * Notes about one terminal, by address, said outside the terminal for the terminal on screen until the person dismisses
@@ -18,14 +19,11 @@ export interface TerminalNotes<T> {
 
 export function terminalNotes<T>(keeps: (now: T, next: T) => boolean = () => false): TerminalNotes<T> {
   const notes = new Map<string, T>();
-  const listeners = new Set<() => void>();
+  const listeners = new Listeners();
   const changed = (): void => {
-    for (const listener of listeners) listener();
+    listeners.notify();
   };
-  const subscribe = (listener: () => void): (() => void) => {
-    listeners.add(listener);
-    return () => listeners.delete(listener);
-  };
+  const { subscribe } = listeners;
   const of = (address: string | null): T | null => (address === null ? null : (notes.get(address) ?? null));
   return {
     note(address, value) {

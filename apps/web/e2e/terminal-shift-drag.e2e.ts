@@ -77,6 +77,102 @@ test("a Shift drag copies the same characters as a plain drag over the same path
   await expect.poll(() => clipboard(page)).toBe("xx");
 });
 
+test("a Shift drag and a plain drag let go outside the terminal copy their final range, once (#4486)", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const terminal = await openNewTerminal(page);
+  await terminal.getByRole("textbox").focus();
+  await page.keyboard.type("printf 'alpha %s gamma\\n' beta\r");
+  await expect(terminal).toContainText("alpha beta gamma", { timeout: 15_000 });
+  await enableCopyOnSelection(page);
+  await page.evaluate(() => {
+    const copies: string[] = [];
+    Reflect.set(window, "copies", copies);
+    navigator.clipboard.writeText = async (text: string) => void copies.push(text);
+  });
+  const taken = () => page.evaluate(() => (Reflect.get(window, "copies") as string[]).splice(0));
+  const { to: from } = await dragSpan(terminal, "alpha beta gamma");
+  const box = await terminal.boundingBox();
+  if (box === null) throw new Error("the terminal has no box");
+  // Left of the terminal, on the pressed row: the range ends at the row's first cell.
+  const span = { from, to: [box.x - 20, from[1]] } satisfies Parameters<typeof drag>[1];
+
+  await page.keyboard.down("Shift");
+  await drag(page, span);
+  await page.keyboard.up("Shift");
+  await expect.poll(() => painted(page).count()).toBeGreaterThan(0);
+  expect(await taken()).toEqual(["alpha beta gam"]);
+
+  // With focus elsewhere the release also gives the input focus back, which must not lose the range.
+  const input = terminal.getByRole("textbox");
+  await input.evaluate((element) => (element as HTMLElement).blur());
+  await expect(input).not.toBeFocused();
+  await page.keyboard.down("Shift");
+  await drag(page, span);
+  await page.keyboard.up("Shift");
+  await expect(input).toBeFocused();
+  await expect(painted(page).first()).toBeVisible();
+  expect(await taken()).toEqual(["alpha beta gam"]);
+
+  await drag(page, span);
+  const plain = await taken();
+  expect(plain).toEqual([expect.stringContaining("beta gam")]);
+  // It is what stays highlighted: the Copy shortcut gives the same text.
+  await pressShortcut(page, "terminal.copy");
+  await expect.poll(taken).toEqual(plain);
+});
+
+const WIDE = [
+  ["가나다", ["nothing", "가", "가", "가나"]],
+  ["👍🚀🎉", ["nothing", "👍", "👍", "👍🚀"]],
+] as const;
+
+for (const [text, taken] of WIDE)
+  for (const shift of [false, true])
+    test(`${text}, ${shift ? "Shift" : "plain"}: a drag takes a wide character once past its middle (#5110)`, async ({
+      page,
+    }) => {
+      await page.goto("/");
+      const terminal = await openNewTerminal(page);
+      await terminal.getByRole("textbox").focus();
+      await page.keyboard.insertText(`clear; echo '${text} end'`);
+      await page.keyboard.press("Enter");
+      const row = terminal
+        .locator(".term-row")
+        .filter({ hasText: `${text} end` })
+        .last();
+      await expect(row).toBeVisible({ timeout: 15_000 });
+      await enableCopyOnSelection(page);
+      const box = await row.boundingBox();
+      if (box === null) throw new Error("the printed row has no box");
+      const cell = await terminal.evaluate((el) =>
+        parseFloat(getComputedStyle(el.closest(".wterm") ?? el).getPropertyValue("--term-cell-width")),
+      );
+      const y = box.y + box.height / 2;
+      const stops = [
+        { cells: 0.8, expected: taken[0] },
+        { cells: 1.4, expected: taken[1] },
+        { cells: 2.6, expected: taken[2] },
+        { cells: 3.4, expected: taken[3] },
+      ];
+      const take = async (cells: number, expected: string): Promise<void> => {
+        await page.evaluate(() => navigator.clipboard.writeText("nothing"));
+        await page.mouse.move(box.x + cell * 0.2, y);
+        if (shift) await page.keyboard.down("Shift");
+        await page.mouse.down();
+        await page.mouse.move(box.x + cell * cells, y, { steps: 5 });
+        await page.mouse.up();
+        if (shift) await page.keyboard.up("Shift");
+        await expect.poll(() => clipboard(page), `0.2 cells to ${cells} cells`).toBe(expected);
+        await page.mouse.click(box.x + cell * 30, box.y + box.height * 3);
+      };
+      for (const { cells, expected } of stops) {
+        // oxlint-disable-next-line no-await-in-loop -- one wide-character edge after the other
+        await take(cells, expected);
+      }
+    });
+
 test("under a program that tracks the mouse, a plain drag is reported to it and selects nothing", async ({ page }) => {
   await page.goto("/");
   const terminal = await openNewTerminal(page);

@@ -9,7 +9,7 @@ import { scratchHcSession } from "./hc-session.ts";
 import { launchOptions } from "./launch.ts";
 
 /** An agent between turns: it reports idle over OSC 7501 and waits, so the Agents list has a row for it (#3408). */
-const IDLE = "printf '\\033]7501;state=idle\\033\\\\'; exec sleep 600";
+const IDLE = "printf '\\033]7501;state=idle\\033\\\\'; sleep 600; :";
 
 // In the app a right-click on a sidebar row opens the row's own menu, as in a browser (#699): the row lies outside every
 // drag region, which on macOS would take the press before the page sees it. Other platforms get the macOS sheets added.

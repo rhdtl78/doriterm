@@ -439,6 +439,8 @@ test("the Changelog workflow runs the check on every pull request event a label 
   const ready = { github: { event: { pull_request: { draft: false } } } };
   expect(evaluate(job?.name ?? "", { contexts: ready })).toBe("Changelog");
   const step = job?.steps.find((candidate) => candidate.run?.includes("changelog-check.ts"));
-  expect(step?.run).toBe('bun .github/scripts/changelog-check.ts "$BASE_SHA"');
+  // The event's base.sha can be the commit an old pull request was opened on, so the base is worked out from its branch.
+  expect(step?.run).toBe('bun .github/scripts/changelog-check.ts "$(git merge-base "origin/$BASE_REF" HEAD)"');
+  expect(step?.env?.["BASE_REF"]).toBe("${{ github.event.pull_request.base.ref }}");
   expect(step?.env?.["PR_LABELS"]).toContain("toJSON(github.event.pull_request.labels.*.name)");
 });

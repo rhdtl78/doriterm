@@ -6,7 +6,6 @@ import { concatBytes, utf8 } from "./encoding.ts";
  * CPace, cipher suite CPACE-RISTR255-SHA512 of draft-irtf-cfrg-cpace-21 (section 8.3), initiator-responder mode.
  * Every function follows the draft exactly; the vectors in `vectors/cpace-ristretto255-sha512.json` pin it.
  */
-export const CPACE_SUITE = "CPACE-RISTR255-SHA512";
 
 const DSI = utf8("CPaceRistretto255");
 const DSI_ISK = utf8("CPaceRistretto255_ISK");

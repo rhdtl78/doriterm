@@ -7,23 +7,15 @@ import {
   useState,
 } from "react";
 import { useCommittedRef } from "../lib/use-committed-ref.ts";
+import { type Settle, useSettle } from "./drag-settle.ts";
 import { cancelTap, edgeScroll, edgeStep, useClickLatch } from "./tab-drag-helpers.ts";
-import {
-  drawnOffset,
-  type DragState,
-  landingIndex,
-  landingLeft,
-  measure,
-  type Settle,
-  type Strip,
-} from "./tab-drop-geometry.ts";
+import { drawnOffset, type DragState, landingIndex, landingLeft, measure, type Strip } from "./tab-drop-geometry.ts";
 
 /** Pointer travel before a press becomes a drag; less is still a click that selects. */
 export const DRAG_THRESHOLD_PX = 4;
 /** On touch a swipe scrolls the strip; a press held this long lifts the tab instead. */
 export const TOUCH_HOLD_MS = 300;
 const TOUCH_SLOP_PX = 8;
-const SETTLE_MS = 200;
 
 interface Press {
   readonly id: string;
@@ -81,7 +73,7 @@ export function useTabDrag(
   options: TabDragOptions,
 ): TabDrag {
   const [drag, setDrag] = useState<DragState | null>(null);
-  const [settle, setSettle] = useState<Settle | null>(null);
+  const [settle, setSettle] = useSettle();
   const [lifted, setLifted] = useState<string | null>(null);
   const press = useRef<Press | null>(null);
   const { arm: swallowNextClick, onClickCapture } = useClickLatch();
@@ -131,7 +123,7 @@ export function useTabDrag(
       setSettle({ id: last.id, offset, running: false });
       if (to !== last.from) latest.current.onMove?.(last.id, to);
     },
-    [end, latest, swallowNextClick, update],
+    [end, latest, setSettle, swallowNextClick, update],
   );
 
   const onPointerDown = useCallback(
@@ -261,19 +253,6 @@ export function useTabDrag(
     },
     [end, finish, latest, list, swallowNextClick, update],
   );
-
-  // The settle runs in two frames: first at the drop offset with no transition, then to its slot.
-  useEffect(() => {
-    if (settle === null) return;
-    if (!settle.running) {
-      const frame = window.requestAnimationFrame(() =>
-        setSettle((current) => (current === settle ? { ...current, running: true } : current)),
-      );
-      return () => window.cancelAnimationFrame(frame);
-    }
-    const timer = window.setTimeout(() => setSettle((current) => (current === settle ? null : current)), SETTLE_MS);
-    return () => window.clearTimeout(timer);
-  }, [settle]);
 
   // A tab that opens or closes mid-drag changes every index, so the drag gives up.
   const order = ids.join("\n");

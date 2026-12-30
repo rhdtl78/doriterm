@@ -150,9 +150,11 @@ test("restore re-runs a shell in its old pane and only types any other command; 
   const [shell, dev] = await sessions.restore(["t4", "t6"]);
   expect(shell).toMatchObject({ stopped: "t4", placed: true, typed: null });
   expect(dev).toMatchObject({ stopped: "t6", placed: false, typed: "env PORT=3000 bun run dev" });
+  // Nothing shows that an agent opened either, so the restoring agent's own launch says that it did not.
+  const name = expect.stringMatching(/^restored-[0-9a-f]{12}$/);
   expect(runs(core)).toEqual([
-    { argv: ["bash"], cwd: "/srv/api", outlive_parent: true, caller: "t9" },
-    { cwd: "/srv/api", outlive_parent: true, caller: "t9" },
+    { name, argv: ["bash"], cwd: "/srv/api", outlive_parent: true, caller: "t9" },
+    { name, cwd: "/srv/api", outlive_parent: true, caller: "t9" },
   ]);
   expect(JSON.stringify(core.value())).toContain(`"terminal":"${shell?.address ?? ""}"`);
   await workspaceApi(deps, join(scratchDir(), "none.json")).undo();

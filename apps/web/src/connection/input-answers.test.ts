@@ -1,6 +1,9 @@
-import { afterEach, beforeEach, expect, jest, setSystemTime, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, expect, jest, setSystemTime, test } from "bun:test";
 import { HcRpcError } from "@doriface/protocol";
 import { InputAnswers } from "./input-answers.ts";
+import { endLines, ending } from "../terminal/session-link.test-support.ts";
+
+afterAll(endLines);
 
 beforeEach(() => void jest.useFakeTimers());
 afterEach(() => {
@@ -17,19 +20,21 @@ function rig() {
   const questions: PromiseWithResolvers<unknown>[] = [];
   const news: string[] = [];
   const moved: string[] = [];
-  const answers = new InputAnswers(
-    () => {
-      const question = Promise.withResolvers<unknown>();
-      questions.push(question);
-      return question.promise;
-    },
-    () => false,
-    false,
-    {
-      movesAgain: (long) => void moved.push(long ? "long" : "short"),
-      stoodFor: () => Promise.resolve({ atMostMs: Number.POSITIVE_INFINITY, surely: false }),
-    },
-    (what) => news.push(what),
+  const answers = ending(
+    new InputAnswers(
+      () => {
+        const question = Promise.withResolvers<unknown>();
+        questions.push(question);
+        return question.promise;
+      },
+      () => false,
+      false,
+      {
+        movesAgain: (long) => void moved.push(long ? "long" : "short"),
+        stoodFor: () => Promise.resolve({ atMostMs: Number.POSITIVE_INFINITY, surely: false }),
+      },
+      (what) => news.push(what),
+    ),
   );
   return {
     answers,

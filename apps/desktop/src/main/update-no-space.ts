@@ -1,5 +1,5 @@
 import { rmSync, statSync } from "node:fs";
-import type { UpdateNotice } from "../shared/update.ts";
+import type { UpdateNotice } from "@doriface/protocol/desktop";
 import { isBelow } from "./updater.ts";
 import { readSaved, writeSaved, type Log } from "./window-state.ts";
 

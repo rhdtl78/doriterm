@@ -84,7 +84,6 @@ describe("the suppression table (design note D4)", () => {
     const h = harness();
     confirmed(h);
     expect(h.predictor.typed("가", "key")).toMatchObject({ kind: "predicted", cell: { col: 1, width: 2, text: "가" } });
-    expect(h.predictor.visibleCursor()).toEqual({ row: 0, col: 3 });
     const edge = harness();
     confirmed(edge);
     edge.screen.at = { row: 0, col: 79 };
@@ -211,7 +210,6 @@ describe("the suppression table (design note D4)", () => {
     h.predictor.typed("a", "key");
     h.predictor.setScrolledAway(true);
     expect(texts(h)).toEqual([]);
-    expect(h.predictor.visibleCursor()).toBeNull();
     h.predictor.setScrolledAway(false);
     expect(texts(h)).toEqual(["a"]);
   });

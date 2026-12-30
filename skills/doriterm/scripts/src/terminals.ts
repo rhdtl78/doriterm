@@ -1,5 +1,6 @@
 import { checkOptions } from "./dialect/refusals.ts";
 import { DoritermError, fail, REPORT_HC, unknownMachine, hasCode } from "./errors.ts";
+import { namedLaunch } from "./launch-name.ts";
 import { compact, count, list, rawOf, text, type Raw } from "./json.ts";
 import { hcAddress, LOCAL, onOf, type Rpc } from "./rpc.ts";
 import { signalName } from "./signals.ts";
@@ -184,22 +185,24 @@ export const runTerminal = async (
   return parseTerminal(
     await rpc(
       "terminal.run",
-      compact({
-        line: typeof command === "string" ? command : undefined,
-        argv: typeof command === "string" ? undefined : command,
-        name: options.name,
-        cwd: options.cwd,
-        ...(options.on === undefined ? {} : onOf(options.on)),
-        labels: options.labels,
-        env: options.env,
-        keep: options.keep,
-        outlive_parent: options.outliveParent ?? true,
-        parent: options.parent === undefined ? undefined : hcAddress(options.parent),
-        no_parent: options.noParent,
-        no_notify: options.notify === false ? true : undefined,
-        rm: options.removeOnExit,
-        caller,
-      }),
+      namedLaunch(
+        compact({
+          line: typeof command === "string" ? command : undefined,
+          argv: typeof command === "string" ? undefined : command,
+          name: options.name,
+          cwd: options.cwd,
+          ...(options.on === undefined ? {} : onOf(options.on)),
+          labels: options.labels,
+          env: options.env,
+          keep: options.keep,
+          outlive_parent: options.outliveParent ?? true,
+          parent: options.parent === undefined ? undefined : hcAddress(options.parent),
+          no_parent: options.noParent,
+          no_notify: options.notify === false ? true : undefined,
+          rm: options.removeOnExit,
+          caller,
+        }),
+      ),
     ),
   );
 };

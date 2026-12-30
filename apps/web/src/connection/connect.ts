@@ -30,8 +30,8 @@ const TOKEN_PREFIX = "doriface.token.";
 export { DeviceNotPairedError };
 
 /**
- * This computer's host is there and turned this page's loopback token down: it was started again with a new one. Dialing
- * again with the same token cannot help; the new token can (#2003).
+ * This computer's host is there and turned this page's loopback token down (#2003): it was started again with a new one,
+ * or it was just stopping and the one that answered the probe takes the token (#5578). Only dialing again tells.
  */
 export class LoopbackTokenError extends Error {
   override readonly name = "LoopbackTokenError";

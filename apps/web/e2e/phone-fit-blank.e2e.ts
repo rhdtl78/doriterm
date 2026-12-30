@@ -1,13 +1,11 @@
-import type { Browser, Locator, Page } from "@playwright/test";
-import { startIdleShell } from "./agents.ts";
+import type { Locator } from "@playwright/test";
 import { coreSize, sizesAgree } from "./core-size.ts";
 import { expect, test } from "./fixtures.ts";
 import { HANGEUL, typeHangul } from "./hangul-edits.ts";
-import { seedLayout } from "./layout-doc.ts";
 import { hcOn } from "./machine-switch.ts";
 import { fakeSoftKeyboard } from "./phone-key-bar.ts";
 import { drawWithDom, drawWithWebgl } from "./preedit-ink.ts";
-import { secondDevice } from "./second-device.ts";
+import { cellAt, desktopLeads, endLedTerminals, enter, numbered, watch, watchCopies } from "./scaled-view.ts";
 import { Touch } from "./touch.ts";
 
 // #5564: a portrait phone that watches a wider terminal shows its grid scaled down (pty-fit-scale.ts). Its view is full of
@@ -19,42 +17,7 @@ test.use({
   deviceScaleFactor: 2,
 });
 
-const shells: string[] = [];
-test.afterEach(() => {
-  for (const address of shells.splice(0)) hcOn("host", ["kill", address]);
-});
-
-const numbered = (from: number, to: number): string =>
-  `i=${from}; while [ $i -le ${to} ]; do printf 'LINE-%03d of the output\\n' $i; i=$((i+1)); done`;
-
-async function enter(page: Page, line: string): Promise<void> {
-  await page.keyboard.insertText(line);
-  await page.keyboard.press("Enter");
-}
-
-/** A terminal a desktop leads the size of, holding LINE-001 to LINE-200, and what closes the desktop. */
-async function desktopLeads(browser: Browser, name: string, then = "") {
-  const address = startIdleShell("host", name);
-  shells.push(address);
-  seedLayout([{ id: `tb-${name}`, root: [{ pane: "p1", terminal: address }] }]);
-  const pc = await secondDevice(browser, { width: 1280, height: 800 });
-  await pc.goto(`/?t=${encodeURIComponent(`local:${address}`)}`);
-  const desk = pc.locator(`[data-terminal="${address}"]`).first();
-  await expect(desk).toContainText("$", { timeout: 20_000 });
-  await desk.getByRole("textbox").focus();
-  await pc.evaluate(() => document.fonts.ready);
-  await expect.poll(() => sizesAgree(address, desk), { timeout: 15_000 }).toBe("agree");
-  await enter(pc, numbered(1, 200) + then);
-  await expect(desk).toContainText("LINE-200", { timeout: 15_000 });
-  return { address, pc };
-}
-
-async function watch(viewer: Page, address: string): Promise<Locator> {
-  await viewer.goto(`/?t=${encodeURIComponent(`local:${address}`)}`);
-  const terminal = viewer.locator(`[data-terminal="${address}"]:visible`);
-  await expect(terminal).toHaveAttribute("data-pty-fit-scale", /^0\./, { timeout: 20_000 });
-  return terminal;
-}
+endLedTerminals();
 
 /**
  * What the view shows, top to bottom: "full" when rows cover it from edge to edge and their line numbers run on without a
@@ -66,7 +29,10 @@ const shown = (terminal: Locator) =>
     const bottom = top + element.clientHeight;
     const every = [...element.querySelectorAll<HTMLElement>(".term-grid > .term-row")];
     const rows = every
-      .map((row) => ({ box: row.getBoundingClientRect(), line: Number(/LINE-(\d+)/.exec(row.textContent ?? "")?.[1]) }))
+      .map((row) => ({
+        box: row.getBoundingClientRect(),
+        line: Number(/LINE-(\d+)/.exec(row.textContent ?? "")?.[1]),
+      }))
       .filter(({ box }) => box.bottom > top + 0.5 && box.top < bottom - 0.5);
     const lines = rows.map(({ line }) => line).filter((line) => !Number.isNaN(line));
     const row = every[0]?.getBoundingClientRect().height ?? 0;
@@ -178,38 +144,6 @@ for (const width of [360, 390])
       });
     });
   }
-
-/** What the page last copied: the clipboard itself in Chromium; WebKit lets no test read it, so what was written to it. */
-async function watchCopies(page: Page): Promise<() => Promise<string>> {
-  if (page.context().browser()?.browserType().name() === "chromium") {
-    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-    return () => page.evaluate(() => navigator.clipboard.readText());
-  }
-  await page.addInitScript(() => {
-    navigator.clipboard.writeText = (text) => {
-      document.documentElement.dataset["copied"] = text;
-      return Promise.resolve();
-    };
-  });
-  return () => page.evaluate(() => document.documentElement.dataset["copied"] ?? "");
-}
-
-/** The middle of the `col`-th cell of the last row that starts with `text`, as the scaled grid shows it. */
-const cellAt = async (terminal: Locator, text: string, col: number) => {
-  await expect(terminal).toContainText(text, { timeout: 15_000 });
-  return terminal.evaluate(
-    (element, wanted) => {
-      const rows = [...element.querySelectorAll<HTMLElement>(".term-row:not(.term-scrollback-row)")];
-      const at = rows.findLastIndex((row) => row.textContent?.startsWith(wanted.text) === true);
-      const box = rows[at]?.getBoundingClientRect();
-      if (box === undefined) throw new Error("no such row");
-      const cell =
-        Number.parseFloat(element.style.getPropertyValue("--term-cell-width")) * Number(element.dataset["ptyFitScale"]);
-      return { x: box.left + (wanted.col + 0.5) * cell, y: box.top + box.height / 2, row: at + 1, cell };
-    },
-    { text, col },
-  );
-};
 
 for (const renderer of ["webgl", "dom"] as const) {
   test(`a press in the scaled view selects, opens and types where it lands (#5564, ${renderer})`, async ({
@@ -352,41 +286,3 @@ for (const renderer of ["webgl", "dom"] as const)
         await pc.context().close();
       }
     });
-
-test.describe("in a narrow browser window behind another, with a mouse", () => {
-  test.use({ hasTouch: false, isMobile: false, viewport: { width: 520, height: 760 } });
-
-  test("a link and a program that follows the mouse get the cell under the pointer (#5564)", async ({
-    page,
-    browser,
-  }) => {
-    // A window in use leads the size; headless Chromium calls every page focused, so this one is told it is behind.
-    await page.addInitScript(() => Object.defineProperty(Document.prototype, "hasFocus", { value: () => false }));
-    const { address, pc } = await desktopLeads(browser, "fit-mouse");
-    try {
-      await enter(pc, "clear; echo 'ROW first second third https://example.com/fit end'");
-      const terminal = await watch(page, address);
-
-      // The link is 23 cells from cell 23 on, and its underline lies under those.
-      const link = await cellAt(terminal, "ROW first", 30);
-      const mod = await page.evaluate(() => (navigator.platform.startsWith("Mac") ? "Meta" : "Control"));
-      await page.keyboard.down(mod);
-      await page.mouse.move(link.x, link.y);
-      await expect(page.locator("[data-link-underline]")).toHaveCount(1);
-      const line = await page.locator("[data-link-underline]").boundingBox();
-      await page.keyboard.up(mod);
-      expect(Math.abs((line?.x ?? 0) - (link.x - 7.5 * link.cell))).toBeLessThan(1);
-      expect(Math.abs((line?.width ?? 0) - 23 * link.cell)).toBeLessThan(1);
-
-      await enter(
-        pc,
-        "stty -icanon -echo min 1 time 0; printf '\\033[2J\\033[HMOUSE-%s\\033[?1003h\\033[?1006h\\r\\n' READY; cat -v",
-      );
-      const spot = await cellAt(terminal, "MOUSE-READY", 40);
-      await page.mouse.move(spot.x, spot.y);
-      await expect(terminal).toContainText(`^[[<35;41;${spot.row}M`, { timeout: 15_000 });
-    } finally {
-      await pc.context().close();
-    }
-  });
-});

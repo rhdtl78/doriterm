@@ -104,7 +104,7 @@ function nameOf(terminal: Terminal): string | undefined {
   const name = nonEmpty(terminal.name);
   return (
     nonEmpty(terminal.labels[RENAMED_LABEL]) ??
-    (name === undefined || name.startsWith(OPENING_NAME) ? undefined : name) ??
+    (name === undefined || name.startsWith(OPENING_NAME) ? nonEmpty(terminal.template) : name) ??
     nonEmpty(terminal.title)
   );
 }

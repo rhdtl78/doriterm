@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, jest, setSystemTime, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, expect, jest, setSystemTime, spyOn, test } from "bun:test";
 import type { HcConnection, StreamClose } from "@doriface/client";
 import { HcRpcError, HEADER_BYTES, INPUT_PIECE_BYTES, readInputMark } from "@doriface/protocol";
 import { HostClocks } from "../connection/host-clock.ts";
@@ -9,6 +9,9 @@ import { HeldInput, type InputSink, streamSink } from "./held-input.ts";
 import { ownTyping } from "./typing-state.ts";
 import { MachineLines } from "./machine-lines.ts";
 import { MarkedInput } from "./marked-input.ts";
+import { endLines, ending } from "./session-link.test-support.ts";
+
+afterAll(endLines);
 
 // Input marked for the host its terminal runs behind (contract v1.15), for a terminal on this machine and on another.
 beforeEach(() => void jest.useFakeTimers());
@@ -68,15 +71,17 @@ function rig(machine: string | undefined) {
   } as unknown as HcConnection;
   sessionInput.set(
     connection,
-    new SessionInput(
-      () => 0,
-      (_, on) => put(false, on),
-      () => false,
-      false,
-      (on) => ({
-        movesAgain: (long) => clocks.movesAgain(connection, on, long),
-        stoodFor: (since) => clocks.stoodFor(connection, on, since),
-      }),
+    ending(
+      new SessionInput(
+        () => 0,
+        (_, on) => put(false, on),
+        () => false,
+        false,
+        (on) => ({
+          movesAgain: (long) => clocks.movesAgain(connection, on, long),
+          stoodFor: (since) => clocks.stoodFor(connection, on, since),
+        }),
+      ),
     ),
   );
   const took: string[] = [];

@@ -67,6 +67,7 @@ function rig(
   const memberRules = {
     own: { dirs: [join(dir, "state")], place },
     asksPerson: async () => false,
+    accepts: async () => {},
     press: async () => {},
   };
   const setup = gatewayOn(founder, member, { dir, openPipe, preparedHello, audit, round, memberRules });

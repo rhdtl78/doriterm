@@ -61,25 +61,18 @@ export async function executeForget(
     deadlineDays = remote.deadlineDays;
   }
 
-  if (options.rotate === true) {
-    ctx.installIdStore.rotate();
-    return {
-      kind: "forgotten",
-      hadInstallId: true,
-      purgedQueueCount,
-      remoteScheduled,
-      deadlineDays,
-      localAction: "rotated",
-    };
+  const rotate = options.rotate === true;
+  if (rotate) ctx.installIdStore.rotate();
+  else {
+    ctx.installIdStore.remove();
+    optOut();
   }
-  ctx.installIdStore.remove();
-  optOut();
   return {
     kind: "forgotten",
     hadInstallId: true,
     purgedQueueCount,
     remoteScheduled,
     deadlineDays,
-    localAction: "deleted",
+    localAction: rotate ? "rotated" : "deleted",
   };
 }

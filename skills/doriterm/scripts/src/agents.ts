@@ -11,6 +11,7 @@ import { missing } from "./targets.ts";
 import { list, rawOf, text, type Raw } from "./json.ts";
 import { hcAddress, type Rpc } from "./rpc.ts";
 import { terminalHandle } from "./terminal-handle.ts";
+import { isAgents } from "./shown-terminal.ts";
 import { openerOf, parseTerminal, type Opener, type Terminal } from "./terminals.ts";
 
 export type AgentStatus = "blocked" | "working" | "idle" | "done" | "unknown";
@@ -39,22 +40,20 @@ export const SIGN_IN = "waits for a sign-in, which a person does in the app";
 export const toldBy = (said: Raw): string | undefined =>
   text(said, "kind") === "auth" ? SIGN_IN : text(said, "msg");
 
-/**
- * Whether `dt.agents.answer()` may answer an agent that waits for `why`. A permission and a sign-in are a person's, in
- * the app; so is the answer where the program named no reason, or one unknown here.
- */
-export const answeredByCall = (why: string | undefined): boolean => why === "question";
-
-/** The agents whose question can be read from their screen. */
+/** The agents whose prompts can be read from their screen. */
 const READ_ON_SCREEN: ReadonlySet<AgentKind | null> = new Set<AgentKind | null>([
   "claude",
   "codex",
 ]);
 
-/** Whether `dt.agents.answer()` may answer in this terminal: any other agent's question there is a person's. */
+/**
+ * Whether `dt.agents.answer()` may choose an option of what this terminal asks. The screen has the last word there: a
+ * sign-in, a password, an account and a purchase stay a person's.
+ */
 export const answeredInTerminal = (raw: Raw): boolean =>
-  answeredByCall(text(rawOf(raw["status"]), "kind")) &&
-  READ_ON_SCREEN.has(agentKind(runningOf(raw)));
+  ["permission", "question"].includes(text(rawOf(raw["status"]), "kind") ?? "") &&
+  READ_ON_SCREEN.has(agentKind(runningOf(raw))) &&
+  isAgents(raw);
 
 export type AgentRow = {
   readonly terminal: Terminal;

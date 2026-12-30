@@ -14,6 +14,7 @@ import {
   OFFLINE_BOUND_MS,
   OFFLINE_TEST_TIMEOUT_MS,
 } from "./machine-switch.ts";
+import { elapseOfflineGrace } from "./offline-grace.ts";
 
 // The service worker reloads the page once it takes control; only pwa.e2e.ts tests it.
 test.use({ serviceWorkers: "block" });
@@ -73,6 +74,7 @@ test("a terminal on an added machine whose program ends while the machine is off
   page,
 }) => {
   test.setTimeout(OFFLINE_TEST_TIMEOUT_MS);
+  await page.clock.install();
   const go = test.info().outputPath("go");
   await page.goto("/");
   await expect(machineRow(page)).toContainText("connected", { timeout: 20_000 });
@@ -96,6 +98,7 @@ test("a terminal on an added machine whose program ends while the machine is off
     // The line to the machine drops; its core and the program keep running, and the bar says the machine is offline
     // while the pane keeps the screen it had (#2033).
     switchTo("drop");
+    await elapseOfflineGrace(page);
     await expect(page.locator("[data-machine-offline]")).toBeVisible({ timeout: OFFLINE_BOUND_MS });
     writeFileSync(go, "");
     await expect.poll(() => stateOn("machine", local), { timeout: 15_000 }).toBe("finished");

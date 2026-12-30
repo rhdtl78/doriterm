@@ -1,6 +1,5 @@
 import type { JsonObject } from "@doriface/protocol";
 import {
-  addTab,
   docSpaces,
   editTab,
   freshId,
@@ -34,18 +33,20 @@ import {
   type LayoutPane,
   type LayoutTab,
 } from "../workspace/layout-model.ts";
-import { transientSplitWrite, written } from "../workspace/pane-writes.ts";
+import { newTabWrite, transientSplitWrite, written } from "../workspace/pane-writes.ts";
 import type { MachineLayout } from "../workspace/use-layout-docs.ts";
 
 export interface PanelDeps {
   readonly active: LayoutTab | null;
   readonly tabs: readonly LayoutTab[];
   readonly layoutOf: (machine: string | null) => MachineLayout | undefined;
-  readonly show: (key: string, pane: string | null, select?: boolean) => void;
+  readonly show: (key: string, pane: string | null) => void;
   /** The focused pane of the active tab, the one a panel opened `beside` splits. */
   readonly focused: LayoutPane | null;
   /** Says an outcome the person would otherwise have to look for (#5388). */
   readonly told: (message: string) => void;
+  /** Notes a panel the person opened (`TypeAhead.wentToPanel`): a panel takes no keyboard, so no focus event notes it. */
+  readonly wentToPanel: () => void;
 }
 
 /**
@@ -86,7 +87,7 @@ const PANE_FEATURES = new Map<string, TelemetryFeature>([
   ...Object.values(VIEWER_MODS).map((mod): [string, TelemetryFeature] => [mod, "file_viewer"]),
 ]);
 
-export function usePanels({ active, tabs, layoutOf, show, focused, told }: PanelDeps): Panels {
+export function usePanels({ active, tabs, layoutOf, show, focused, told, wentToPanel }: PanelDeps): Panels {
   const openBeside = useCallback(
     (mod: string, props: JsonObject | undefined, reuse: (pane: LayoutPane) => boolean): Promise<unknown> | null => {
       if (active === null || focused === null) return null;
@@ -146,17 +147,22 @@ export function usePanels({ active, tabs, layoutOf, show, focused, told }: Panel
       if (feature !== undefined) trackFeatureUsed(feature);
       if (options?.beside === true) {
         const opened = openBeside(mod, props, (each) => each.mod === mod);
-        if (opened !== null) return opened;
+        if (opened !== null) {
+          wentToPanel();
+          return opened;
+        }
       }
       const same = (each: LayoutPane): boolean => each.mod === mod && samePanelTarget(each.props, props);
       const found = tabs.find((tab) => tab.machine === null && tab.panes.some(same));
       const pane = found?.panes.find(same);
       if (found !== undefined && pane !== undefined) {
+        wentToPanel();
         show(found.key, pane.id);
         return Promise.resolve();
       }
       const layout = layoutOf(null);
       if (layout === undefined || layout.readOnly !== null) return Promise.resolve(false);
+      wentToPanel();
       const id = freshId("tb");
       const paneId = freshId("p");
       const tab: JsonObject = {
@@ -164,14 +170,24 @@ export function usePanels({ active, tabs, layoutOf, show, focused, told }: Panel
         name,
         root: { children: [modBlock(paneId, mod, props)], id: freshId("s"), type: "row" },
       };
-      const near = active !== null && !active.transient && active.machine === null ? active : null;
-      const first = layout.doc === null ? undefined : docSpaces(layout.doc)[0];
-      const space = { id: near?.space ?? first?.id ?? freshId("spc"), folder: first?.folder ?? "" };
-      const saving = layout.edit((doc) => addTab(doc, space, tab));
+      const here = active !== null && active.machine === null ? active : null;
+      const near = here?.transient === false ? here : null;
+      // A terminal shown before any tab of the document holds it is saved with the panel, in one space: written alone, the
+      // panel would start a space of its own, and the terminal's own write another.
+      const kept =
+        here?.transient === true
+          ? { terminal: localOf(here.panes[0]?.address ?? ""), tab: written(here), follows: true }
+          : null;
+      const made = freshId("spc");
+      const saving = layout.edit((doc) => {
+        const first = doc === null ? undefined : docSpaces(doc)[0];
+        const space = { id: near?.space ?? first?.id ?? made, folder: first?.folder ?? "" };
+        return newTabWrite(doc, "", tab, space, kept).doc;
+      });
       show(tabKey(layout.machineId, id), paneId);
       return saving;
     },
-    [active, layoutOf, openBeside, show, tabs],
+    [active, layoutOf, openBeside, show, tabs, wentToPanel],
   );
 
   const editPanelTab = useCallback(

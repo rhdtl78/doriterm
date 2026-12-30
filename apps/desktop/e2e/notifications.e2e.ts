@@ -65,7 +65,7 @@ const osc = (fields: string): string => `printf '\\033]7501;${fields}\\033\\\\'`
 
 /** An agent that works until it gets a line, then reports `state` (done, or blocked for input); returns its address. */
 function agent(name: string, then: string): string {
-  const script = [osc("state=working:app=claude"), "read go", osc(then), "exec sleep 600"].join("; ");
+  const script = [osc("state=working:app=claude"), "read go", osc(then), "sleep 600; :"].join("; ");
   const out = hc(["run", "--bg", "--name", name, "--", "sh", "-c", script]);
   const address = String(Reflect.get(JSON.parse(out), "address"));
   agents.push(address);

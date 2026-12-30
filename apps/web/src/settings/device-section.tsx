@@ -1,4 +1,4 @@
-import { Button, SegmentedControl, SettingRow, Switch } from "@doriface/ui";
+import { Button, SegmentedControl, SettingRow } from "@doriface/ui";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { desktopBackgroundSetting } from "../desktop/bridge.ts";
@@ -7,12 +7,12 @@ import { guideStore } from "../pair/first-run-guide.ts";
 import { install, isIos, useInstallOffer } from "../device/install.ts";
 import { keepAwakeStore, screenWakeLock, useKeepAwake } from "../device/keep-awake.ts";
 import { useBrowserMembership } from "../mesh/membership-state.ts";
-import { BackgroundRow } from "./background-row.tsx";
 import { CoreUpdateRow } from "./core-update-row.tsx";
 import { StorageRow } from "./storage-row.tsx";
 import { setEdgeProbe, useEdgeProbe } from "../pwa/edge-probe.ts";
 import { desktopAutoInstallSetting, desktopUpdateSetting } from "../desktop/update-setting.ts";
-import { AutoInstallRow } from "./auto-install-row.tsx";
+import { SavedSwitchRow } from "./saved-switch-row.tsx";
+import { SwitchRow } from "./switch-row.tsx";
 import { UpdateChannelRow } from "./update-channel-row.tsx";
 import type { DisplayMode } from "../terminal/prediction-display.ts";
 import { predictionModeStore, usePredictionMode } from "../terminal/prediction-mode.ts";
@@ -28,8 +28,8 @@ import { BrowserInvite } from "./browser-invite.tsx";
 
 /** The bundle this app runs: its version and, for a deployed build, its commit, so a Home Screen app can be told apart. */
 function buildStamp(): string {
-  const sha = String(import.meta.env["VITE_BUILD_SHA"] ?? "");
-  const version = String(import.meta.env["VITE_BUILD_VERSION"] ?? "");
+  const sha = import.meta.env["VITE_BUILD_SHA"] ?? "";
+  const version = import.meta.env["VITE_BUILD_VERSION"] ?? "";
   return sha === "" ? `Doriterm ${version}, local build` : `Doriterm ${version} (${sha.slice(0, 7)})`;
 }
 
@@ -51,23 +51,35 @@ export function DeviceSection() {
   }, [offered]);
   const rows = [
     <StorageRow key="storage" />,
-    background === null ? null : <BackgroundRow key="background" setting={background} />,
+    background === null ? null : (
+      <SavedSwitchRow
+        key="background"
+        title="Keep running in the background"
+        description={`${
+          background.mac
+            ? "Closing the window also removes Doriterm from the Dock and the menu bar"
+            : "Closing the window keeps Doriterm running without one"
+        }, so your phone stays connected to this computer. Open Doriterm again to bring the window back.`}
+        setting={background}
+      />
+    ),
     updates === null ? null : <UpdateChannelRow key="update-channel" setting={updates} />,
-    autoInstall === null ? null : <AutoInstallRow key="auto-install" setting={autoInstall} />,
+    autoInstall === null ? null : (
+      <SavedSwitchRow
+        key="auto-install"
+        title="Install updates automatically"
+        description="After 15 minutes away, Doriterm restarts into a downloaded update, with a minute's warning. Terminals keep running, and connected devices reconnect within seconds."
+        setting={autoInstall}
+      />
+    ),
     coreUpdates === null ? null : <CoreUpdateRow key="core-update" setting={coreUpdates} />,
     screenWakeLock() === null ? null : (
-      <SettingRow
+      <SwitchRow
         key="keep-awake"
-        inline
         title="Keep the screen awake"
         description="While a terminal is on screen. Released when you switch away."
-        control={
-          <Switch
-            aria-label="Keep the screen awake"
-            checked={keepAwake}
-            onCheckedChange={(checked) => keepAwakeStore.set(checked)}
-          />
-        }
+        checked={keepAwake}
+        onCheckedChange={(checked) => keepAwakeStore.set(checked)}
       />
     ),
     <SettingRow
@@ -83,18 +95,12 @@ export function DeviceSection() {
         />
       }
     />,
-    <SettingRow
+    <SwitchRow
       key="native-surfaces"
-      inline
       title="Draw omo natively"
       description="Shows omo's conversation as native text and panels instead of terminal cells. Takes effect the next time omo starts."
-      control={
-        <Switch
-          aria-label="Draw omo natively"
-          checked={nativeSurfaces}
-          onCheckedChange={(checked) => nativeSurfacesStore.set(checked)}
-        />
-      }
+      checked={nativeSurfaces}
+      onCheckedChange={(checked) => nativeSurfacesStore.set(checked)}
     />,
     offer?.kind === "prompt" ? (
       <SettingRow
@@ -125,18 +131,12 @@ export function DeviceSection() {
     // The top-edge readout (#2867), reachable from a Home Screen app, which has no address bar for ?edgeprobe=1. It
     // describes iOS's top-edge blur, so only an iPhone or iPad shows the row.
     !isIos() ? null : (
-      <SettingRow
+      <SwitchRow
         key="edge-probe"
-        inline
         title="Show the top-edge readout"
         description="A line at the bottom of the screen that says what iOS finds at the top edge, for a screenshot when the top of the app looks blurred."
-        control={
-          <Switch
-            aria-label="Show the top-edge readout"
-            checked={edgeProbe}
-            onCheckedChange={(on) => setEdgeProbe(on)}
-          />
-        }
+        checked={edgeProbe}
+        onCheckedChange={(on) => setEdgeProbe(on)}
       />
     ),
     <SettingRow

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { memoryStore } from "../storage/idb.ts";
 import { documentsOver } from "../storage/document-store.test-support.ts";
-import { addPack, moveKey, removeKey } from "./operations.ts";
+import { addPack, removeKey } from "./operations.ts";
 import { defaultSettings, KEYBAR_VERSION } from "./settings.ts";
 import { KeyBarStore, NewerKeyBarError } from "./store.ts";
 
@@ -121,7 +121,7 @@ test("keys and packs this version does not know stay stored where they were, and
   const store = new KeyBarStore(storage);
   await store.loaded;
   expect(store.settings.keys).toEqual(["esc", "ctrl", "tab"]);
-  await store.update((current) => moveKey(current, "tab", 0));
+  await store.update((current) => ({ ...current, keys: ["tab", "esc", "ctrl"] }));
   expect(await storage.get("key-bar")).toEqual({ ...newer, keys: ["warp", "tab", "esc", "ctrl", "beam"] });
   // The key one of them followed is removed: it takes that key's place.
   await store.update((current) => removeKey(current, "ctrl"));

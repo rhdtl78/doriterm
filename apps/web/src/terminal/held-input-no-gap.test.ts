@@ -1,9 +1,11 @@
-import { afterEach, beforeEach, expect, jest, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, expect, jest, test } from "bun:test";
 import { UnprovenLinks } from "../connection/wake.ts";
 import { HeldInput, HOLD_BYTES, HOLD_MS, type InputSink } from "./held-input.ts";
-import { sessionLink } from "./session-link.test-support.ts";
+import { endLines, sessionLink } from "./session-link.test-support.ts";
 import { MachineLines } from "./machine-lines.ts";
 import { typingOf, typingStates } from "./typing-state.ts";
+
+afterAll(endLines);
 
 // #5286: whatever a program gets of what a person typed and pasted has no gap in it: up to the first thing that was not
 // sent, and then nothing until they say "Type on". A gap runs the rest of a line without its beginning.

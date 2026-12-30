@@ -277,9 +277,6 @@
   "apps/web/src/problems/problem.ts": {
     "eslint/no-restricted-imports": 1
   },
-  "apps/web/src/push/notice-trigger.ts": {
-    "eslint/no-restricted-imports": 1
-  },
   "apps/web/src/push/push-route.test.ts": {
     "doriterm-testing/no-flake-masking": 3
   },
@@ -292,31 +289,13 @@
   "apps/web/src/roster/use-machines.ts": {
     "eslint/no-restricted-imports": 3
   },
-  "apps/web/src/terminal/file-send.ts": {
-    "eslint/no-restricted-imports": 1
-  },
-  "apps/web/src/terminal/grid-hold.ts": {
-    "eslint/no-restricted-imports": 1
-  },
   "apps/web/src/terminal/hand-back.ts": {
     "eslint/no-restricted-imports": 1
   },
   "apps/web/src/terminal/hangul-width-parity.hc.test.ts": {
     "doriterm-testing/no-flake-masking": 2
   },
-  "apps/web/src/terminal/reattach-clear.ts": {
-    "eslint/no-restricted-imports": 1
-  },
-  "apps/web/src/terminal/terminal-links.tsx": {
-    "eslint/no-restricted-imports": 1
-  },
   "apps/web/src/terminal/terminal-view.tsx": {
-    "eslint/no-restricted-imports": 1
-  },
-  "apps/web/src/terminal/use-machine-line.ts": {
-    "eslint/no-restricted-imports": 1
-  },
-  "apps/web/src/terminal/use-terminal-input.ts": {
     "eslint/no-restricted-imports": 1
   },
   "apps/web/src/terminal/use-terminal-sizing.ts": {

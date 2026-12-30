@@ -9,7 +9,7 @@ import { keyboardHeight } from "./keyboard-inset.ts";
 import { pinchedConfig, usePinchFontSize } from "./pinch-font-store.ts";
 import { useTerminalPinch } from "./use-terminal-pinch.ts";
 
-const touchScreen = (): boolean => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+export const touchScreen = (): boolean => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 
 export interface TerminalSizing {
   /** The config this view draws with: the device's, with the pinched size in place of font-size. */

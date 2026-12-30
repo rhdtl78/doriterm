@@ -1,3 +1,4 @@
+import { dropUntilNotice } from "./link-notice.ts";
 import type { Page } from "@playwright/test";
 import { isJsonObject, MESH_STATUS_DOC } from "@doriface/protocol";
 import { updateCoreDoc } from "./core-doc.ts";
@@ -17,6 +18,7 @@ const uplinkIs = (uplink: unknown): void =>
   updateCoreDoc(MESH_STATUS_DOC, (current) => (isJsonObject(current) ? { ...current, uplink } : current));
 
 test("the status bar says Connected while the session is healthy, and only then (#1456)", async ({ page }) => {
+  await page.clock.install();
   const socket = await routeHcSocket(page);
   await page.goto("/");
   await openNewTerminal(page);
@@ -24,7 +26,7 @@ test("the status bar says Connected while the session is healthy, and only then 
   // The place reads as one breadcrumb: machine, then space, with a separator a screen reader skips.
   await expect(bar(page).locator("[data-status-place-separator]")).toHaveAttribute("aria-hidden", "true");
 
-  await socket.drop(true);
+  await dropUntilNotice(page, socket);
   // Past the 10 s a lost link goes unsaid (reconnect-status.tsx LINK_NOTICE_TIMING).
   await expect(page.getByRole("status").filter({ hasText: "Reconnecting" })).toBeVisible({ timeout: 20_000 });
   await expect(connected(page)).toHaveCount(0);

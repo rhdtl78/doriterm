@@ -1,3 +1,4 @@
+import { elapseOfflineGrace } from "./offline-grace.ts";
 import type { Page } from "@playwright/test";
 import { agentRow, endAgent, startAgent } from "./agents.ts";
 import { expect, test } from "./fixtures.ts";
@@ -28,6 +29,7 @@ test.describe("a machine whose line drops while its terminals keep running", () 
 
   test("its sessions stop reading live and Working, and leave the live counts", async ({ page }) => {
     test.setTimeout(OFFLINE_TEST_TIMEOUT_MS);
+    await page.clock.install();
     await page.goto("/");
     const working = page.getByRole("region", { name: "Working" });
     await expect(agentRow(working, "crunch", true)).toBeVisible({ timeout: 20_000 });
@@ -35,6 +37,7 @@ test.describe("a machine whose line drops while its terminals keep running", () 
     const before = Number.parseInt((await statusCount(page).textContent()) ?? "", 10);
 
     switchTo("drop");
+    await elapseOfflineGrace(page);
     // The header counts the tabs of the spaces it lists (#2129), and a dropped line closes no tab: it changes the
     // state, not the count. Live counts are the status bar's, below.
     await expect(machineRow(page)).toContainText(/offline\s*1/, { timeout: OFFLINE_BOUND_MS });
@@ -46,12 +49,14 @@ test.describe("a machine whose line drops while its terminals keep running", () 
 
   test("when the machine answers again its sessions come back as Working, with no reload", async ({ page }) => {
     test.setTimeout(OFFLINE_TEST_TIMEOUT_MS);
+    await page.clock.install();
     await page.goto("/");
     const working = page.getByRole("region", { name: "Working" });
     await expect(agentRow(working, "crunch", true)).toBeVisible({ timeout: 20_000 });
     await page.evaluate(() => Object.assign(window, { sameDocument: true }));
 
     switchTo("drop");
+    await elapseOfflineGrace(page);
     await expect(page.getByRole("region", { name: "Offline" })).toBeVisible({ timeout: OFFLINE_BOUND_MS });
     switchOn();
     await expect(agentRow(working, "crunch", true)).toBeVisible({ timeout: PAGE_REDIAL_BOUND_MS });

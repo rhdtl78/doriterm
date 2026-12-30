@@ -4,6 +4,7 @@ import { trackFeatureUsed } from "../telemetry/track.ts";
 import type { DictationHandle, DictationState } from "./dictation.ts";
 import type { Unavailable } from "./recognizer.ts";
 import { voiceStore } from "./voice-store.ts";
+import { Listeners } from "../storage/listeners.ts";
 
 export interface Voice {
   readonly dictation: DictationHandle;
@@ -41,10 +42,10 @@ export function createLazyDictation(loadRuntime: RuntimeLoader = defaultRuntimeL
   let localState: DictationState = IDLE;
   let turn = 0;
   let primedAudio: AudioContext | undefined;
-  const listeners = new Set<() => void>();
+  const listeners = new Listeners();
 
   const notify = (): void => {
-    for (const listener of listeners) listener();
+    listeners.notify();
   };
 
   const releaseAudio = (): void => {
@@ -84,12 +85,7 @@ export function createLazyDictation(loadRuntime: RuntimeLoader = defaultRuntimeL
     get state(): DictationState {
       return real !== null ? real.state : localState;
     },
-    subscribe: (listener: () => void): (() => void) => {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
+    subscribe: listeners.subscribe,
     start: async (): Promise<void> => {
       turn += 1;
       const myTurn = turn;

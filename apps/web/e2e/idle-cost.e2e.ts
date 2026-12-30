@@ -70,6 +70,9 @@ async function quietTerminal(page: Page): Promise<{ terminal: Locator; cdp: CDPS
   const terminal = await openNewTerminal(page);
   await terminal.getByRole("textbox").focus();
   await expect(terminal).toHaveClass(/\bfocused\b/);
+  // The terminal can be listed before its run is answered; the sidebar draws its space only with the answer, and that is
+  // no work of an idle terminal's.
+  await expect(page.getByRole("button", { name: /^home 1 tabs/ })).toBeVisible();
   await atRest(page);
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Performance.enable");

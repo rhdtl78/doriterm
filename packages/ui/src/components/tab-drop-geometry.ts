@@ -15,13 +15,6 @@ export interface DragState {
   readonly gap: number;
 }
 
-/** The dropped (or cancelled) tab easing from where it was let go into its slot. */
-export interface Settle {
-  readonly id: string;
-  readonly offset: number;
-  readonly running: boolean;
-}
-
 /** The index the dragged tab lands at: past every other tab whose centre its own centre has crossed. */
 export function landingIndex(slots: readonly Slot[], from: number, offset: number): number {
   const dragged = slots[from];

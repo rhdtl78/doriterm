@@ -1,23 +1,5 @@
-import { bridgeMethod } from "./bridge.ts";
-
-export type OpenPathMode = "open" | "reveal";
-
-/** What the shell did with a file on this computer (#3411), mirrored from apps/desktop/src/shared/open-path.ts. */
-export type OpenPathAnswer =
-  | { readonly opened: true }
-  | { readonly revealed: true }
-  | { readonly refused: "invalid" | "missing" | "gesture" | "failed"; readonly reason?: string };
-
-const answerOf = (value: unknown): OpenPathAnswer => {
-  const field = (key: string): unknown =>
-    typeof value === "object" && value !== null ? Reflect.get(value, key) : undefined;
-  if (field("opened") === true) return { opened: true };
-  if (field("revealed") === true) return { revealed: true };
-  const refused = field("refused");
-  const reason = field("reason");
-  if (refused === "invalid" || refused === "missing" || refused === "gesture") return { refused };
-  return { refused: "failed", reason: typeof reason === "string" ? reason : "the shell returned no answer" };
-};
+import type { OpenPathAnswer, OpenPathMode } from "@doriface/protocol/desktop";
+import { shellWith } from "./bridge.ts";
 
 export interface DesktopOpener {
   /** Whether the shell runs on a Mac, where Cmd+Click opens; Ctrl+Click elsewhere. */
@@ -32,25 +14,28 @@ export interface DesktopOpener {
  * on this computer; a file of another machine is never handed to this computer's shell. Null outside the desktop app.
  */
 export function desktopOpener(scope: object = globalThis): DesktopOpener | null {
-  const openPath = bridgeMethod("openPath", scope);
-  const localCore = bridgeMethod("localCore", scope);
-  if (openPath === null || localCore === null) return null;
-  const bridge: unknown = Reflect.get(scope, "doriface");
-  const platform: unknown = typeof bridge === "object" && bridge !== null ? Reflect.get(bridge, "platform") : undefined;
+  const shell = shellWith(["openPath", "localCore", "platform"], scope);
+  if (shell === null) return null;
   return {
-    mac: platform === "darwin",
-    holds: async (coreId, on) => on === null && coreId !== "" && (await localCore()) === coreId,
-    open: async (path, mode) => answerOf(await openPath(path, mode)),
+    mac: shell.platform === "darwin",
+    holds: async (coreId, on) => on === null && coreId !== "" && (await shell.localCore()) === coreId,
+    open: shell.openPath,
   };
 }
 
 /** Words for a refusal, for a toast; null when the shell did what was asked. */
 export function openPathProblem(answer: OpenPathAnswer): string | null {
   if (!("refused" in answer)) return null;
-  if (answer.refused === "missing") return "The file is no longer on this computer.";
-  if (answer.refused === "invalid") return "The path is not one this computer can open.";
-  if (answer.refused === "gesture") return "Click again to open it.";
-  return answer.reason ?? "The system could not open it.";
+  switch (answer.refused) {
+    case "missing":
+      return "The file is no longer on this computer.";
+    case "invalid":
+      return "The path is not one this computer can open.";
+    case "gesture":
+      return "Click again to open it.";
+    case "failed":
+      return answer.reason;
+  }
 }
 
 /** Cmd+Click on a Mac, Ctrl+Click elsewhere: open in the default app instead of the in-app viewer. */

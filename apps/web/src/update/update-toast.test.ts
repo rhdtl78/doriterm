@@ -27,7 +27,7 @@ test("someone back during the countdown closes the update toast", () => {
 
 test("the outcome of an automatic install is a toast of its own with nothing to restart", () => {
   const installed = updateToast({ kind: "installed", version: "0.2.0" });
-  const failed = updateToast({ kind: "not-installed", version: "0.2.0", asked: false });
+  const failed = updateToast({ kind: "not-installed", version: "0.2.0" });
   expect([installed?.type, installed?.id, installed?.restart]).toEqual(["success", undefined, false]);
   expect([failed?.type, failed?.id, failed?.restart]).toEqual(["warning", undefined, false]);
 });

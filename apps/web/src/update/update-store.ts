@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { guardedLocalStorage, type StorageLike } from "../storage/guarded.ts";
+import { Listeners } from "../storage/listeners.ts";
 
 const DISMISSED_VERSION_KEY = "doriface.update.dismissed-version";
 
@@ -20,7 +21,7 @@ export class UpdateStore {
   #dismissed = false;
   #skippedVersion: string | null;
   readonly #storage: StorageLike;
-  #listeners = new Set<() => void>();
+  readonly #listeners = new Listeners();
 
   constructor(storage: StorageLike = guardedLocalStorage()) {
     this.#storage = storage;
@@ -38,10 +39,7 @@ export class UpdateStore {
     return pending;
   }
 
-  subscribe = (listener: () => void): (() => void) => {
-    this.#listeners.add(listener);
-    return () => this.#listeners.delete(listener);
-  };
+  readonly subscribe = this.#listeners.subscribe;
 
   set(pending: PendingUpdate | null): void {
     const changed = pending?.version !== this.#pending?.version || pending?.apply !== this.#pending?.apply;
@@ -69,7 +67,7 @@ export class UpdateStore {
   }
 
   #notify(): void {
-    for (const listener of this.#listeners) listener();
+    this.#listeners.notify();
   }
 }
 

@@ -195,6 +195,7 @@ async function serve(
               place: { platform: process.platform, home: homedir(), cwd: process.cwd() },
             },
             asksPerson: (terminal) => look.asksPerson(terminal),
+            accepts: (terminal, mark, typed) => look.accepts(terminal, mark, typed),
             press: (params) => look.press(params),
           },
     openPipe: (pipeOptions) => {

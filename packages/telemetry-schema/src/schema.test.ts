@@ -1,19 +1,44 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
-  artifactSha256,
-  assertDisjointFromRelay,
-  DORITERM_EVENTS,
   DORITERM_PRODUCT,
   DORITERM_SCHEMA_VERSION,
   DORITERM_SURFACES,
   DORITERM_TRAFFIC_CLASSES,
-  RELAY_DAILY_COUNTS_EVENT,
-  RELAY_DISTINCT_ID,
   TELEMETRY_SCHEMA,
   validateEvent,
   validateResource,
 } from "./index.ts";
+
+function compareCodePoints(left: string, right: string): number {
+  const a = Array.from(left);
+  const b = Array.from(right);
+  for (let index = 0; index < Math.min(a.length, b.length); index++) {
+    const delta = (a[index]?.codePointAt(0) ?? 0) - (b[index]?.codePointAt(0) ?? 0);
+    if (delta !== 0) return delta;
+  }
+  return a.length - b.length;
+}
+
+/** Canonical JSON matching omo-telemetry's schema-registry (code-point sorted keys, no whitespace). */
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (value !== null && typeof value === "object") {
+    const entries = Object.entries(value)
+      .filter(([, item]) => item !== undefined)
+      .toSorted(([left], [right]) => compareCodePoints(left, right));
+    return `{${entries.map(([key, item]) => `${JSON.stringify(key)}:${canonicalJson(item)}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+/** SHA-256 hex digest of the canonical artifact body excluding the `sha256` field itself. */
+async function artifactSha256(artifact: object): Promise<string> {
+  const body = Object.fromEntries(Object.entries(artifact).filter(([k]) => k !== "sha256"));
+  const bytes = new TextEncoder().encode(canonicalJson(body));
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
 
 const VALID_RESOURCE = {
   "service.name": "doriterm",
@@ -46,21 +71,15 @@ describe("closed telemetry schema artifact", () => {
     expect(TELEMETRY_SCHEMA.sha256).toBe(await artifactSha256(TELEMETRY_SCHEMA));
   });
 
-  test("DORITERM_EVENTS names exactly the artifact's events, both ways", () => {
-    expect(Object.keys(TELEMETRY_SCHEMA.events).toSorted()).toEqual([...DORITERM_EVENTS].toSorted());
-  });
-
   test("resource and every event declare ci, surface, and traffic separation fields", () => {
     expect(TELEMETRY_SCHEMA.resource["omo.ci"]?.required).toBe(true);
     expect(TELEMETRY_SCHEMA.resource["omo.surface"]?.required).toBe(true);
     expect(TELEMETRY_SCHEMA.resource["omo.surface"]?.values).toEqual([...DORITERM_SURFACES]);
-    for (const eventName of DORITERM_EVENTS) {
-      const spec = TELEMETRY_SCHEMA.events[eventName];
-      expect(spec).toBeDefined();
-      expect(spec?.["log.record.uid"]?.required).toBe(true);
-      expect(spec?.["omo.traffic"]?.required).toBe(true);
-      expect(spec?.["omo.traffic"]?.values).toEqual([...DORITERM_TRAFFIC_CLASSES]);
-      expect(spec?.["omo.traffic"]?.posthog_name).toBe("traffic");
+    for (const spec of Object.values(TELEMETRY_SCHEMA.events)) {
+      expect(spec["log.record.uid"]?.required).toBe(true);
+      expect(spec["omo.traffic"]?.required).toBe(true);
+      expect(spec["omo.traffic"]?.values).toEqual([...DORITERM_TRAFFIC_CLASSES]);
+      expect(spec["omo.traffic"]?.posthog_name).toBe("traffic");
     }
   });
 
@@ -158,21 +177,13 @@ describe("closed telemetry schema artifact", () => {
 
 describe("relay daily HLL vs client OTLP non-duplication invariants", () => {
   test("client events and install_hash identity are strictly disjoint from relay_daily_counts", () => {
-    expect(RELAY_DAILY_COUNTS_EVENT).toBe("relay_daily_counts");
-    expect(RELAY_DISTINCT_ID).toBe("doriterm-relay");
-    expect(() => assertDisjointFromRelay(TELEMETRY_SCHEMA)).not.toThrow();
-
-    // Every client PostHog event name starts with doriterm_ and never collides with relay_* events.
+    // The relay's one event, relay_daily_counts, and the fixed distinct_id it is sent under.
     for (const wireName of Object.keys(TELEMETRY_SCHEMA.events)) {
-      expect(wireName.startsWith("omo.doriterm_")).toBe(true);
-      const posthogName = wireName.slice("omo.".length);
-      expect(posthogName).not.toBe(RELAY_DAILY_COUNTS_EVENT);
-      expect(posthogName.startsWith("relay_")).toBe(false);
+      expect(wireName).toStartWith("omo.doriterm_");
     }
-
-    // install_hash pattern cannot match the fixed relay distinct_id.
-    const hashPattern = new RegExp(TELEMETRY_SCHEMA.resource["omo.install.hash"]?.pattern ?? "");
-    expect(hashPattern.test(RELAY_DISTINCT_ID)).toBe(false);
+    const hashPattern = TELEMETRY_SCHEMA.resource["omo.install.hash"]?.pattern;
+    expect(hashPattern).toBeDefined();
+    expect("doriterm-relay").not.toMatch(new RegExp(hashPattern ?? "", "u"));
   });
 
   test("deduplication documentation exists and names both surfaces explicitly", () => {

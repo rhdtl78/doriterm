@@ -1,5 +1,5 @@
 import type { Socket } from "bun";
-import { CloseFrameReader } from "./close-frames.ts";
+import { type Close, CloseFrameReader } from "./close-frames.ts";
 
 const CRLF = "\r\n";
 /** The relay's client dial: `GET /v1/client/<hostId>?…` (the target host is in the request line). */
@@ -25,6 +25,8 @@ export interface Tap {
   dials(): readonly string[];
   /** Every WebSocket close code the relay sent this host, on its uplink and its dials alike, in arrival order. */
   closeCodes(): readonly number[];
+  /** The same closes with the reason the relay gave for each: 4429 is a rate limit or a full host. */
+  closeFrames(): readonly Close[];
   /**
    * Every upgraded uplink (`/v1/host/…`) through this tap that has ended, in order: the last close code the relay sent
    * on it, or null when it ended with no close frame. Either form is one disconnect.
@@ -82,7 +84,7 @@ export function makeTap(upstreamPort: number | (() => number), ip?: string): Tap
   };
   const dialed: string[] = [];
   /** One list for every connection, so a phase can mark it by length and read only what arrived later. */
-  const closeCodes: number[] = [];
+  const closeFrames: Close[] = [];
   const uplinkEnds: (number | null)[] = [];
   let forwarded = 0;
   let cut = false;
@@ -123,9 +125,9 @@ export function makeTap(upstreamPort: number | (() => number), ip?: string): Tap
               if (conn.stalled) return;
               forwarded += bytes.length;
               if (!conn.status.includes(CRLF)) conn.status += Buffer.from(bytes).toString("latin1");
-              const seen = conn.closes.codes.length;
+              const seen = conn.closes.closes.length;
               conn.closes.feed(bytes);
-              closeCodes.push(...conn.closes.codes.slice(seen));
+              closeFrames.push(...conn.closes.closes.slice(seen));
               const kept = conn.paused === undefined ? bytes : bytes.slice();
               inTurn(conn, () => void socket.write(kept));
             },
@@ -171,7 +173,7 @@ export function makeTap(upstreamPort: number | (() => number), ip?: string): Tap
         conns.delete(socket);
         const conn = socket.data;
         if (!conn.stalled) inTurn(conn, () => void conn.up?.end());
-        if (conn.uplink && conn.status.startsWith(UPGRADED)) uplinkEnds.push(conn.closes.codes.at(-1) ?? null);
+        if (conn.uplink && conn.status.startsWith(UPGRADED)) uplinkEnds.push(conn.closes.closes.at(-1)?.code ?? null);
         changed();
       },
       error: (socket) => void socket.end(),
@@ -188,7 +190,8 @@ export function makeTap(upstreamPort: number | (() => number), ip?: string): Tap
     open: () => conns.size,
     openTo: (hostId) => [...conns].filter((socket) => socket.data.target === hostId).length,
     dials: () => dialed,
-    closeCodes: () => closeCodes,
+    closeCodes: () => closeFrames.map((close) => close.code),
+    closeFrames: () => closeFrames,
     uplinkEnds: () => uplinkEnds,
     onChange(wake) {
       wakes.add(wake);

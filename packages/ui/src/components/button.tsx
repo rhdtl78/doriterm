@@ -74,7 +74,7 @@ function ActionButton({
       {...waitingProps(waiting)}
       disabled={disabled === true || loading}
       focusableWhenDisabled={loading}
-      aria-busy={loading || undefined}
+      aria-busy={loading || props["aria-busy"]}
       className={cn(
         buttonVariants({ variant, size }),
         waiting != null && "data-disabled:pointer-events-auto",

@@ -41,6 +41,7 @@ export interface ClientFlightOptions {
   readonly stream?: Stream | undefined;
   /** Whether to advertise Noise-record batching capability (`"batch":1`) in message 1. */
   readonly recordBatching?: boolean | undefined;
+  readonly shapeGzip?: boolean | undefined;
   readonly suite?: ClientSuite | undefined;
 }
 
@@ -63,6 +64,7 @@ export interface ClientFlight {
     readonly handshake: Handshake;
     readonly lanUrls: readonly string[];
     readonly recordBatching: boolean;
+    readonly shapeGzip?: true;
     /** The host's suite record from message 2, unverified: the caller checks it against the host it knows. */
     readonly suiteRecord: Uint8Array | undefined;
   }>;
@@ -93,7 +95,10 @@ export async function clientFlight(
     const kemId = wire === HybridKind.SessionPq && kemKey !== undefined ? kemIdOf(kemKey) : new Uint8Array(0);
     const pattern = wire === SessionKind.Session ? "IK" : HYBRID_PATTERNS[wire];
     const handshake = new Handshake({ ...base, pattern, prologue: prologueFor(opts.hostId, wire, kemId) });
-    const message1 = await handshake.writeMessage(encodeSessionHello(opts.early, opts.stream, helloOptions));
+    const shapeGzip = opts.shapeGzip === true && (opts.stream === undefined || opts.stream === "hc");
+    const message1 = await handshake.writeMessage(
+      encodeSessionHello(opts.early, opts.stream, { ...helloOptions, shapeGzip }),
+    );
     return finishing(SessionKind.Session, wire, handshake, concatBytes(Uint8Array.of(wire), kemId, message1), opts);
   }
   if (opts.stream !== undefined && opts.stream !== "mesh") {
@@ -157,6 +162,12 @@ function finishing(
         handshake,
         lanUrls: reply.lanUrls,
         recordBatching: offerBatch && reply.recordBatching,
+        ...(opts.shapeGzip === true &&
+        opts.pairing === undefined &&
+        (opts.stream === undefined || opts.stream === "hc") &&
+        reply.shapeGzip
+          ? { shapeGzip: true as const }
+          : {}),
         suiteRecord: reply.record,
       };
     },

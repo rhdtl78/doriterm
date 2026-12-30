@@ -91,6 +91,16 @@ async function overtaken() {
 }
 
 describe("the layout document sync", () => {
+  test("says it is saving while a write shown at once is unanswered (#2583)", async () => {
+    const core = store({ spaces: [] });
+    const { doc } = await ready(core.calls);
+    const edited = doc.edit((current) => named(current, "mine"), "at once");
+    await Promise.resolve();
+    expect(doc.saving).toBe(true);
+    await edited;
+    expect(doc.saving).toBe(false);
+  });
+
   test("writes an edit at the version it read", async () => {
     const core = store({ spaces: [] });
     const { doc } = await ready(core.calls);

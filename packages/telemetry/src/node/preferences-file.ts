@@ -49,13 +49,8 @@ export class FilePreferencesStore implements PreferencesStore {
   }
 
   read(): TelemetryPreferences {
-    const doc = this.#readDocument();
-    return {
-      consent: doc.consent,
-      analyticsEnabled: doc.analyticsEnabled,
-      crashReportingEnabled: doc.crashReportingEnabled,
-      ...(doc.updatedAt === undefined ? {} : { updatedAt: doc.updatedAt }),
-    };
+    const { headlessNoticeShown: _, ...preferences } = this.#readDocument();
+    return preferences;
   }
 
   write(preferences: TelemetryPreferences): void {
@@ -78,10 +73,8 @@ export class FilePreferencesStore implements PreferencesStore {
 
   #readDocument(): PersistedPreferencesDocument {
     try {
-      const parsed: unknown = JSON.parse(readFileSync(this.filePath, "utf8"));
-      return parseDocument(parsed);
-    } catch (error) {
-      if (error instanceof Error) return { ...DEFAULT_TELEMETRY_PREFERENCES };
+      return parseDocument(JSON.parse(readFileSync(this.filePath, "utf8")));
+    } catch {
       return { ...DEFAULT_TELEMETRY_PREFERENCES };
     }
   }

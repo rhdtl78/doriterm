@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { DictationHost, type DictationOwner, type SpeechAddon } from "../src/main/dictation.ts";
-import { isDictationStartAnswer } from "../src/shared/bridge.ts";
+import { isDictationStartAnswer } from "@doriface/protocol/desktop";
 
 function setup(status = "granted") {
   const calls: string[] = [];

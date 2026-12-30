@@ -421,6 +421,7 @@ describe.each([
   ],
   ["a permission shown only in part", waits("permission"), screenOf("36x23-bash-30lines-question-first")],
   ["a plan", waits("permission"), screenOf("200x120-plan-short-no-phone-yet")],
+  ["a whole question to choose from", waits("question"), screenOf("200x120-question-single-choice-no-phone-yet")],
   ["a sign-in", waits("auth"), "Paste code here"],
   ["the choice of a sign-in, idle", { app: "claude-code", state: "idle" }, signIn("claude-2.1.356-200x120-menu")],
   ["the place for a sign-in code, idle", { app: "claude-code", state: "idle" }, signIn("claude-2.1.356-200x120-code")],
@@ -443,7 +444,6 @@ describe.each([
 
 describe("keys and text go in", () => {
   test.each([
-    ["a whole question to choose from", waits("question"), screenOf("200x120-question-single-choice-no-phone-yet")],
     ["an agent at its input line", { app: "claude-code", state: "idle" }, "❯ "],
     ["a shell", null, "~/work $ "],
   ] as const)("with %s", async (_, status, screen) => {

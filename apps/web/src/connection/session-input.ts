@@ -56,6 +56,7 @@ export class SessionInput {
   #inputs = 0;
   /** Carried on, and what the page asked behind the break has no answer yet. */
   #breakOpen = false;
+  #silent = false;
 
   /**
    * `sent`: how many records the session has sent. `ask`: a small call the core of that machine answers at once; without
@@ -84,12 +85,26 @@ export class SessionInput {
     const host = this.#host?.(machine) ?? NO_CLOCK;
     const answers =
       machine === undefined
-        ? new InputAnswers(ask, this.#uploading, this.#everyKey, host)
+        ? new InputAnswers(ask, this.#uploading, this.#everyKey, host, (news) => this.#hush(news === "silent"), true)
         : new InputAnswers(ask, this.#uploading, false, host, (news) => {
             for (const listener of listeners) listener(this, machine, news);
           });
     this.#answers.set(machine, answers);
     return answers;
+  }
+
+  /**
+   * Whether nothing at all has come from the page's own core for as long as a key may take, with one unanswered there
+   * (#5149). The line itself is given up much later, so until then this alone says that it does not answer.
+   */
+  get silent(): boolean {
+    return this.#silent;
+  }
+
+  #hush(silent: boolean): void {
+    if (silent === this.#silent) return;
+    this.#silent = silent;
+    for (const changed of hushed) changed();
   }
 
   /** How many keys and pastes were written so far. */
@@ -165,6 +180,7 @@ export class SessionInput {
 
   /** The line under the session is gone. */
   lineLost(): void {
+    this.#hush(false);
     for (const answers of this.#answers.values()) answers.lineLost();
   }
 
@@ -175,6 +191,7 @@ export class SessionInput {
 
   /** Something came from the core, an echo perhaps: a question the browser's timers have held back goes out behind it. */
   heard(): void {
+    this.#hush(false);
     for (const answers of this.#answers.values()) answers.heard();
   }
 
@@ -205,6 +222,13 @@ export class SessionInput {
 
 /** The input written into each connection the store has opened. */
 export const sessionInput = new WeakMap<HcConnection, SessionInput>();
+
+const hushed = new Set<() => void>();
+/** Tells when `silent` changes, on every connection. */
+export function watchSilence(changed: () => void): () => void {
+  hushed.add(changed);
+  return () => hushed.delete(changed);
+}
 
 type Listener = (input: SessionInput, machine: string, news: AnswerNews) => void;
 const listeners = new Set<Listener>();

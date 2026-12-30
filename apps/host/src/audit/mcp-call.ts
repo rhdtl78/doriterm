@@ -5,7 +5,7 @@ import { shellWords } from "./shell-words.ts";
 type Positions = "command" | "terminal" | "sub" | "sub-path" | "sub-name" | "none";
 
 /**
- * The hc commands an MCP session may name, by the meaning of their positional words. `send`, `keys` and `put` carry
+ * The hc commands an MCP session may name, by the meaning of their positional words. `send`, `keys`, `accept` and `put` carry
  * what is typed or written into a terminal after its name: only the name is kept. A verb not listed keeps nothing.
  */
 const VERBS: Readonly<Record<string, Positions>> = {
@@ -13,6 +13,7 @@ const VERBS: Readonly<Record<string, Positions>> = {
   run: "command",
   send: "terminal",
   keys: "terminal",
+  accept: "terminal",
   put: "terminal",
   interrupt: "terminal",
   kill: "terminal",

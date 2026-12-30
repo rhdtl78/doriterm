@@ -62,12 +62,21 @@ async function textBounds(terminal: Locator) {
   );
 }
 
+/** The text the terminal holds for the drag, read through the copy path. */
+async function heldText(terminal: Locator): Promise<string> {
+  return terminal.evaluate((element) => {
+    const clipboardData = new DataTransfer();
+    element.dispatchEvent(new ClipboardEvent("copy", { clipboardData, bubbles: true, cancelable: true }));
+    return clipboardData.getData("text/plain");
+  });
+}
+
 async function startSelection(page: Page, terminal: Locator): Promise<void> {
   const box = await textBounds(terminal);
   await page.mouse.move(box.left, box.y);
   await page.mouse.down();
   await page.mouse.move(box.right, box.y, { steps: 8 });
-  await expect.poll(() => page.evaluate(() => getSelection()?.toString() ?? "")).toBe(SELECTED);
+  await expect.poll(async () => (await heldText(terminal)).trim()).toBe(TRIMMED);
 }
 
 test("Terminal settings shows Copy on selection's plain label and its Ghostty key", async ({ page }) => {
@@ -125,11 +134,25 @@ test("with Copy on selection on, a plain click leaves the seeded clipboard untou
 test("with Copy on selection on, clearing the selection before mouseup writes nothing", async ({ page }) => {
   const terminal = await terminalWithText(page);
   await enableCopyOnSelection(page);
-  await startSelection(page, terminal);
-  expect(await clipboard(page)).toBe(BEFORE);
-  await page.evaluate(() => getSelection()?.removeAllRanges());
-  await page.mouse.up();
-  expect(await clipboard(page)).toBe(BEFORE);
+  const box = await textBounds(terminal);
+  const dragBack = async (shift: boolean, off: number): Promise<void> => {
+    await page.evaluate((before) => navigator.clipboard.writeText(before), BEFORE);
+    await page.mouse.move(box.left, box.y);
+    if (shift) await page.keyboard.down("Shift");
+    await page.mouse.down();
+    await page.mouse.move(box.right, box.y, { steps: 8 });
+    await page.mouse.move(box.left + off, box.y, { steps: 8 });
+    await page.mouse.up();
+    if (shift) await page.keyboard.up("Shift");
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    expect(await clipboard(page), `${shift ? "Shift" : "plain"}, ${off} px off`).toBe(BEFORE);
+  };
+  for (const shift of [false, true]) {
+    for (const off of [0, 1]) {
+      // oxlint-disable-next-line no-await-in-loop -- one drag back to the press after the other
+      await dragBack(shift, off);
+    }
+  }
 });
 
 /** Everything written to the clipboard from now on; `taken()` gives what was, and starts over. */

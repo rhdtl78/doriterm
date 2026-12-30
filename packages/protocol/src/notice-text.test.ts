@@ -131,7 +131,9 @@ describe("what the host names about a terminal (#1908)", () => {
   });
 
   test("a name the app gave only to open the terminal is no name", () => {
-    expect(noticeContextOf(terminal({ name: "opened-a1b2c3", title: "zsh" }), "box").terminal).toBe("zsh");
+    const opened = { name: "opened-a1b2c3", title: "zsh" };
+    expect(noticeContextOf(terminal(opened), "box").terminal).toBe("zsh");
+    expect(noticeContextOf(terminal({ ...opened, template: "claude" }), "box").terminal).toBe("claude");
   });
 });
 

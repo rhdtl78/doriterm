@@ -1,12 +1,20 @@
 import { INDICATOR_MIN_MS, type ShowTiming, Spinner, StatusBarItem, useShownAfter } from "@doriface/ui";
 import { Cable, Globe, WifiOff } from "lucide-react";
 import type { HcConnection } from "@doriface/client";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { DirectReason } from "../connection/direct-attempt.ts";
 import { useCutOff } from "../roster/line-wait.ts";
+import { KEY_LATE_MS } from "../connection/input-answers.ts";
 import { directPathAvailable } from "../connection/direct-switch.ts";
 import { hostFailure } from "../connection/host-failure.ts";
-import { type ConnectionNotice, reconnectingLabel, reconnectingTo, showsConnected } from "./connection-notices.ts";
+import {
+  type ConnectionNotice,
+  noAnswer,
+  reconnectingLabel,
+  reconnectingTo,
+  showsConnected,
+} from "./connection-notices.ts";
+import { sessionInput, watchSilence } from "../connection/session-input.ts";
 import { heldOffline } from "../connection/settings.ts";
 import { connectionStore, useConnection } from "../connection/store.ts";
 import { useOnline } from "../pwa/use-online.ts";
@@ -40,9 +48,17 @@ const LINK_NOTICE_TIMING: ShowTiming = { delayMs: 10_000, minMs: INDICATOR_MIN_M
  * network drops for a moment on every handover, while its session carries on, so Offline waits too (#2853).
  */
 export function useConnectionNotice(): ConnectionNotice | null {
-  const notice = useCurrentNotice();
-  const shown = useOutageShown("link", notice === null ? null : "link");
+  const silent = useSilent();
+  const notice = useCurrentNotice(silent);
+  const shown = useOutageShown("link", notice === null ? null : "link", silent ? KEY_LATE_MS : 0);
   return useHeldNotice(notice, shown);
+}
+
+/** Whether the open connection's core has left typed input without any sign for {@link KEY_LATE_MS}. */
+function useSilent(): boolean {
+  const state = useConnection();
+  const connection = state.phase === "open" ? state.connection : null;
+  return useSyncExternalStore(watchSilence, () => connection !== null && sessionInput.get(connection)?.silent === true);
 }
 
 /**
@@ -71,11 +87,11 @@ const outages = new Map<"link" | "machine", { readonly key: string; readonly sin
 /**
  * Whether an outage is said yet: past {@link LINK_NOTICE_TIMING} from when it began, not from when this view mounted, so
  * a screen that mounts during a long outage (a phone moving between its screens, a window crossing the phone width)
- * says it at once instead of going quiet for another 10 s (#2033).
+ * says it at once instead of going quiet for another 10 s (#2033). `lastedMs`: how long it had lasted when it was noticed.
  */
-function useOutageShown(kind: "link" | "machine", key: string | null): boolean {
+function useOutageShown(kind: "link" | "machine", key: string | null, lastedMs = 0): boolean {
   if (key === null) outages.delete(kind);
-  else if (outages.get(kind)?.key !== key) outages.set(kind, { key, since: Date.now() });
+  else if (outages.get(kind)?.key !== key) outages.set(kind, { key, since: Date.now() - lastedMs });
   const since = outages.get(kind)?.since;
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -92,7 +108,7 @@ function useOutageShown(kind: "link" | "machine", key: string | null): boolean {
   return useShownAfter(due, OUTAGE_SHOWN);
 }
 
-function useCurrentNotice(): ConnectionNotice | null {
+function useCurrentNotice(silent: boolean): ConnectionNotice | null {
   const state = useConnection();
   const online = useOnline();
   const failed = state.phase === "failed" ? state : null;
@@ -112,6 +128,7 @@ function useCurrentNotice(): ConnectionNotice | null {
       offline: false,
     };
   }
+  if (silent) return noAnswer(reconnectingTo(connectionStore.settings));
   if (state.phase === "open" || state.phase === "unconfigured" || state.phase === "host-failed" || state.stale === null)
     return null;
   const label = reconnectingLabel(reconnectingTo(connectionStore.settings), seconds);

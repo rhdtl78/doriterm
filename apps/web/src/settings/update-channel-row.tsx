@@ -1,6 +1,7 @@
 import { Button, SegmentedControl, SettingRow } from "@doriface/ui";
 import { statusLine, useUpdateState } from "./use-update-state.ts";
-import type { UpdateChannel, UpdateSetting } from "../desktop/update-setting.ts";
+import type { UpdateChannel } from "@doriface/protocol/desktop";
+import type { UpdateSetting } from "../desktop/update-setting.ts";
 
 const CHANNELS = [
   { value: "stable", label: "Stable" },

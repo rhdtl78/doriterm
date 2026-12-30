@@ -33,7 +33,7 @@ none` while browsing, so a press lands on the rows and the browser moves focus n
   a menu closing) hands the keyboard back until browsing ends. Pointer events are untouched: the held-press selection
   (`use-long-press-select.ts`, #664) and the browser's own one-finger scroll keep working, and a tap on a link still
   offers Open and Copy (`terminal-links.tsx` registers its capture listener first).
-- `terminal/use-shift-drag-select.ts`: a shift press with the primary button is the view's gesture, not the browser's.
+- `terminal/use-drag-select.ts`: a shift press with the primary button is the view's gesture, not the browser's.
   The press is cancelled (so the browser never tries to extend the textarea's caret, and the textarea keeps focus and
   the keyboard), and the drag builds a range from the press caret to the pointer with `caretAt` and holds it
   (`held-selection.ts`), the same range the long press holds: painted as whole cells (#410), copied by the copy handlers
@@ -50,7 +50,7 @@ they are Alt-only or read-only, write nothing and focus nothing, so they sit out
 Trade-offs: the gate depends on listener order only where it matters for links (a capture listener registered earlier
 on the same element still runs). Shift+click on its own extends nothing (the press at the document's capture phase
 already dropped the previous held range), where xterm and Ghostty extend. A shift double or triple click is cancelled
-before wterm's word or line select (`use-shift-drag-select.ts`), so it never adds a native selection beside the held
+before wterm's word or line select (`use-drag-select.ts`), so it never adds a native selection beside the held
 one. No fork grows: the `@wterm/dom` patch is unchanged.
 
 ### B. A read-only switch inside the patched `@wterm/dom`

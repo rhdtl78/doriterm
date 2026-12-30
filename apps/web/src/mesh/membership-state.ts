@@ -10,6 +10,7 @@ import { storedPublicHalves } from "./slot-authority.ts";
 import type { KeyValueStore } from "../storage/idb.ts";
 import { contextOf, type MeshContext } from "./mesh-context.ts";
 import { MembershipStore } from "./membership.ts";
+import { Listeners } from "../storage/listeners.ts";
 
 export interface HeldMesh {
   readonly slot: string;
@@ -19,7 +20,7 @@ export interface HeldMesh {
 const EMPTY = bundleView([], "", { signPub: "", devicePub: "" });
 /** The slot of the mesh picked last; kept so a reload shows the same mesh, and its machine, again. */
 export const IN_VIEW_KEY = "mesh.in-view";
-const listeners = new Set<() => void>();
+const listeners = new Listeners();
 const stores = new Map<string, MembershipStore>();
 const loading = new Map<string, Promise<MembershipStore>>();
 /** One token per load in flight: a slot dropped while its load ran is not put back when that load ends. */
@@ -29,14 +30,9 @@ const order: string[] = [];
 let held: readonly HeldMesh[] = [];
 let inView: string | undefined;
 let restoreFailure: string | undefined;
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-};
+const { subscribe } = listeners;
 export const notify = (): void => {
-  for (const listener of listeners) listener();
+  listeners.notify();
 };
 // The mesh in view follows the selected machine, so a selection made anywhere (a row, failover) moves it too.
 connectionStore.subscribe(notify);

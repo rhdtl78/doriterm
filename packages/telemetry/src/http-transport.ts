@@ -11,22 +11,19 @@ const NON_RETRYABLE_STATUS = new Set([400, 401, 413]);
 export type HttpFetch = (url: string, init: RequestInit) => Promise<Response>;
 export type AttemptGate = "send" | "withdrawn";
 
-export interface PartialSuccess {
-  readonly rejected: number;
-  readonly message: string;
-}
-
 export type PostLogsOutcome =
-  | { readonly kind: "accepted"; readonly partial: PartialSuccess | undefined }
+  | { readonly kind: "accepted" }
   | { readonly kind: "rejected"; readonly status: number }
   | { readonly kind: "retry_later" }
   | { readonly kind: "aborted" }
   | { readonly kind: "withdrawn" };
 
-export type RegisterKeyOutcome =
-  | { readonly kind: "ok"; readonly key: string }
+/** Why the collector did not take a request; a retry is the caller's to make. */
+type Refused =
   | { readonly kind: "rate_limited"; readonly retryAfterMs: number | undefined }
   | { readonly kind: "unavailable"; readonly status?: number | undefined };
+
+export type RegisterKeyOutcome = { readonly kind: "ok"; readonly key: string } | Refused;
 
 export interface PostOtlpLogsInput {
   readonly endpoint: string;
@@ -41,21 +38,20 @@ export interface PostOtlpLogsInput {
   readonly beforeAttempt?: (() => AttemptGate) | undefined;
 }
 
-export interface RegisterInstallKeyInput {
+interface CollectorRequest {
   readonly endpoint: string;
-  readonly product: string;
-  readonly installHash: string;
   readonly fetch: HttpFetch;
   readonly timeoutMs?: number | undefined;
   readonly signal?: AbortSignal | undefined;
 }
 
-export interface RequestForgetInput {
-  readonly endpoint: string;
+export interface RegisterInstallKeyInput extends CollectorRequest {
+  readonly product: string;
+  readonly installHash: string;
+}
+
+export interface RequestForgetInput extends CollectorRequest {
   readonly installId: string;
-  readonly fetch: HttpFetch;
-  readonly timeoutMs?: number | undefined;
-  readonly signal?: AbortSignal | undefined;
 }
 
 export function parseRetryAfter(value: string | null, nowMs: number): number | undefined {
@@ -109,41 +105,33 @@ async function requestWithin(
   }
 }
 
-function parsePartialSuccess(body: unknown): PartialSuccess | undefined {
-  if (!isRecord(body)) return undefined;
-  const partial = body["partialSuccess"];
-  if (!isRecord(partial)) return undefined;
-  const rawRejected = partial["rejectedLogRecords"];
-  const rejected = typeof rawRejected === "string" || typeof rawRejected === "number" ? Number(rawRejected) : 0;
-  const message = typeof partial["errorMessage"] === "string" ? partial["errorMessage"] : "";
-  return { rejected: Number.isFinite(rejected) ? rejected : 0, message };
+const collectorUrl = (endpoint: string, path: string): string => `${endpoint.replace(/\/+$/u, "")}${path}`;
+
+/** One JSON request to the collector: its reply when the status is `accepts`, else why it was not taken. */
+async function postJson(
+  { endpoint, fetch, timeoutMs = DEFAULT_HTTP_TIMEOUT_MS, signal }: CollectorRequest,
+  path: string,
+  json: unknown,
+  accepts: (status: number) => boolean,
+): Promise<Refused | { readonly kind: "reply"; readonly body: unknown }> {
+  const init = { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(json) };
+  let response: Reply;
+  try {
+    response = await requestWithin(fetch, collectorUrl(endpoint, path), init, timeoutMs, signal);
+  } catch {
+    return { kind: "unavailable" };
+  }
+  if (accepts(response.status)) return { kind: "reply", body: response.body };
+  return response.status === 429
+    ? { kind: "rate_limited", retryAfterMs: parseRetryAfter(response.headers.get("retry-after"), Date.now()) }
+    : { kind: "unavailable", status: response.status };
 }
 
 export async function registerInstallKey(input: RegisterInstallKeyInput): Promise<RegisterKeyOutcome> {
-  const base = input.endpoint.replace(/\/+$/u, "");
-  const timeoutMs = input.timeoutMs ?? DEFAULT_HTTP_TIMEOUT_MS;
-  let response: Reply;
-  try {
-    response = await requestWithin(
-      input.fetch,
-      `${base}/v1/register`,
-      {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ product: input.product, install_hash: input.installHash }),
-      },
-      timeoutMs,
-      input.signal,
-    );
-  } catch (error) {
-    if (error instanceof Error) return { kind: "unavailable" };
-    return { kind: "unavailable" };
-  }
-  if (response.status === 429) {
-    return { kind: "rate_limited", retryAfterMs: parseRetryAfter(response.headers.get("retry-after"), Date.now()) };
-  }
-  if (response.status < 200 || response.status >= 300) return { kind: "unavailable", status: response.status };
-  const key = isRecord(response.body) ? response.body["key"] : undefined;
+  const json = { product: input.product, install_hash: input.installHash };
+  const reply = await postJson(input, "/v1/register", json, (status) => status >= 200 && status < 300);
+  if (reply.kind !== "reply") return reply;
+  const key = isRecord(reply.body) ? reply.body["key"] : undefined;
   return typeof key === "string" && key.length > 0 ? { kind: "ok", key } : { kind: "unavailable", status: 502 };
 }
 
@@ -172,9 +160,7 @@ async function postAttempt(
       timeoutMs,
       input.signal,
     );
-    if (response.status >= 200 && response.status < 300) {
-      return { kind: "accepted", partial: parsePartialSuccess(response.body) };
-    }
+    if (response.status >= 200 && response.status < 300) return { kind: "accepted" };
     if (NON_RETRYABLE_STATUS.has(response.status)) {
       return { kind: "rejected", status: response.status };
     }
@@ -196,38 +182,14 @@ async function postAttempt(
 
 export async function postOtlpLogs(input: PostOtlpLogsInput): Promise<PostLogsOutcome> {
   if (input.body.byteLength > MAX_OTLP_BODY_BYTES) return { kind: "rejected", status: 413 };
-  const url = `${input.endpoint.replace(/\/+$/u, "")}/v1/logs`;
-  return postAttempt(input, url, input.timeoutMs ?? DEFAULT_HTTP_TIMEOUT_MS, 0);
+  return postAttempt(input, collectorUrl(input.endpoint, "/v1/logs"), input.timeoutMs ?? DEFAULT_HTTP_TIMEOUT_MS, 0);
 }
 
 export async function requestForget(input: RequestForgetInput): Promise<ForgetOutcome> {
   if (!isInstallId(input.installId)) return { kind: "invalid_install_id" };
-  const base = input.endpoint.replace(/\/+$/u, "");
-  const timeoutMs = input.timeoutMs ?? DEFAULT_HTTP_TIMEOUT_MS;
-  let response: Reply;
-  try {
-    response = await requestWithin(
-      input.fetch,
-      `${base}/v1/forget`,
-      {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ install_id: input.installId }),
-      },
-      timeoutMs,
-      input.signal,
-    );
-  } catch (error) {
-    if (error instanceof Error) return { kind: "unavailable" };
-    return { kind: "unavailable" };
-  }
-  if (response.status === 202) {
-    const { body } = response;
-    const days = isRecord(body) && typeof body["deadline_days"] === "number" ? body["deadline_days"] : 30;
-    return { kind: "scheduled", deadlineDays: days };
-  }
-  if (response.status === 429) {
-    return { kind: "rate_limited", retryAfterMs: parseRetryAfter(response.headers.get("retry-after"), Date.now()) };
-  }
-  return { kind: "unavailable", status: response.status };
+  const reply = await postJson(input, "/v1/forget", { install_id: input.installId }, (status) => status === 202);
+  if (reply.kind !== "reply") return reply;
+  const { body } = reply;
+  const days = isRecord(body) && typeof body["deadline_days"] === "number" ? body["deadline_days"] : 30;
+  return { kind: "scheduled", deadlineDays: days };
 }

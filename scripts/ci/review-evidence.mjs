@@ -411,58 +411,6 @@ async function runTlaVerification(params) {
   };
 }
 
-function parsePerfInput(rawJson, filePath) {
-  let parsed;
-  try {
-    parsed = JSON.parse(rawJson);
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    throw new Error(`Invalid perf JSON at ${filePath}: ${msg}`, { cause: err });
-  }
-  if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.metrics)) {
-    throw new Error(`Perf JSON at ${filePath} must provide a metrics array`);
-  }
-  const metrics = [];
-  for (const m of parsed.metrics) {
-    if (!m || typeof m !== "object" || typeof m.name !== "string" || typeof m.unit !== "string") {
-      throw new Error(`Perf metric in ${filePath} requires string name and unit`);
-    }
-    if (
-      typeof m.base !== "number" ||
-      typeof m.head !== "number" ||
-      !Number.isFinite(m.base) ||
-      !Number.isFinite(m.head)
-    ) {
-      throw new Error(`Perf metric "${m.name}" requires finite numeric base and head`);
-    }
-    const lowerIsBetter = m.lowerIsBetter ?? true;
-    const thresholdPct = m.thresholdPct ?? 5;
-    const deltaPct = m.base === 0 ? 0 : Number((((m.head - m.base) / m.base) * 100).toFixed(2));
-    let status = "neutral";
-    if (lowerIsBetter) {
-      if (deltaPct > thresholdPct) status = "regressed";
-      else if (deltaPct < -thresholdPct) status = "improved";
-    } else if (deltaPct < -thresholdPct) {
-      status = "regressed";
-    } else if (deltaPct > thresholdPct) {
-      status = "improved";
-    }
-    metrics.push({ name: m.name, unit: m.unit, base: m.base, head: m.head, deltaPct, status });
-  }
-  return {
-    suite: typeof parsed.suite === "string" && parsed.suite.length > 0 ? parsed.suite : "benchmark",
-    runner: typeof parsed.runner === "string" && parsed.runner.length > 0 ? parsed.runner : "ci",
-    metrics,
-    regressedCount: metrics.filter((x) => x.status === "regressed").length,
-    improvedCount: metrics.filter((x) => x.status === "improved").length,
-  };
-}
-
-function loadPerfSummary(filePath) {
-  if (!filePath || !NodeFS.existsSync(filePath)) return null;
-  return parsePerfInput(NodeFS.readFileSync(filePath, "utf8"), filePath);
-}
-
 function statusBadge(status) {
   if (status === "pass") return "PASS";
   if (status === "warn") return "WARN";
@@ -502,13 +450,6 @@ function renderStickyCard(report) {
           : "PASS";
   lines.push(`| TLA-ts Formal Check | ${tlaState} | ${tlaSummary} |`);
 
-  if (report.perf) {
-    const perfState = report.perf.regressedCount > 0 ? "WARN" : "PASS";
-    lines.push(
-      `| Perf Diff (${report.perf.suite}) | ${perfState} | ${report.perf.metrics.length} metric(s): ${report.perf.improvedCount} improved, ${report.perf.regressedCount} regressed |`,
-    );
-  }
-
   if (report.tla.totalModels > 0) {
     lines.push("", "### TLA-ts Models", "");
     lines.push("| Model | Status | Distinct States | Generated | Depth | Time | Drift |");
@@ -541,18 +482,6 @@ function renderStickyCard(report) {
     }
   }
 
-  if (report.perf && report.perf.metrics.length > 0) {
-    lines.push("", `### Performance Diff (${report.perf.suite} on ${report.perf.runner})`, "");
-    lines.push("| Metric | Base | Head | Delta | Status |");
-    lines.push("| --- | ---: | ---: | ---: | --- |");
-    for (const m of report.perf.metrics) {
-      const sign = m.deltaPct > 0 ? "+" : "";
-      lines.push(
-        `| ${m.name} | ${m.base} ${m.unit} | ${m.head} ${m.unit} | ${sign}${m.deltaPct}% | ${m.status.toUpperCase()} |`,
-      );
-    }
-  }
-
   const compactJson = JSON.stringify({
     schemaVersion: report.schemaVersion,
     repo: report.repo,
@@ -569,13 +498,6 @@ function renderStickyCard(report) {
       driftCount: report.tla.driftCount,
       totalDistinctStates: report.tla.totalDistinctStates,
     },
-    perf: report.perf
-      ? {
-          suite: report.perf.suite,
-          improvedCount: report.perf.improvedCount,
-          regressedCount: report.perf.regressedCount,
-        }
-      : null,
   });
 
   lines.push(
@@ -600,7 +522,6 @@ function parseCliArgs(argv) {
     head: "HEAD",
     event: process.env.GITHUB_EVENT_NAME ?? "pull_request",
     manifest: "specs/tla/manifest.json",
-    perfJson: undefined,
     outMd: undefined,
     outJson: undefined,
     tlaModule: undefined,
@@ -627,9 +548,6 @@ function parseCliArgs(argv) {
       i += 1;
     } else if (arg === "--manifest" && next) {
       opts.manifest = next;
-      i += 1;
-    } else if (arg === "--perf-json" && next) {
-      opts.perfJson = next;
       i += 1;
     } else if (arg === "--out-md" && next) {
       opts.outMd = next;
@@ -686,9 +604,8 @@ async function runReviewEvidence(opts) {
     runAll,
     tlaModulePath: opts.tlaModule,
   });
-  const perf = loadPerfSummary(opts.perfJson ? NodePath.resolve(opts.cwd, opts.perfJson) : undefined);
   const hasHardFailure = tla.violations > 0 || tla.errors > 0;
-  const hasWarn = tla.driftCount > 0 || (perf?.regressedCount ?? 0) > 0;
+  const hasWarn = tla.driftCount > 0;
   const overallStatus = hasHardFailure ? "fail" : hasWarn ? "warn" : "pass";
 
   const report = {
@@ -701,7 +618,6 @@ async function runReviewEvidence(opts) {
     eventName: opts.event,
     generatedAt: new Date().toISOString(),
     tla,
-    perf,
     overallStatus,
   };
   const markdown = renderStickyCard(report);

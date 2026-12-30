@@ -39,8 +39,15 @@ afterEach(() => {
 function run(
   cached: readonly string[],
   apt: Apt,
-  options: { scripts?: string; conf?: string; mirrors?: string; slowTries?: number } = {},
-): { save: string; cache: string[]; mirrorInstalls: number; exitCode: number | null; stdout: string } {
+  options: { scripts?: string; conf?: string; mirrors?: string; slowTries?: number; guide?: boolean } = {},
+): {
+  save: string;
+  cache: string[];
+  mirrorInstalls: number;
+  exitCode: number | null;
+  stdout: string;
+  offered: string[];
+} {
   const root = mkdtempSync(join(tmpdir(), "pw-deps-"));
   dirs.push(root);
   const debs = join(root, "debs");
@@ -84,7 +91,11 @@ function run(
     chmodSync(join(bin, name), 0o755);
   }
   const output = join(root, "github-output");
-  const result = Bun.spawnSync(["bash", join(options.scripts ?? SCRIPTS, "playwright-linux-deps.sh"), debs], {
+  const script = join(options.scripts ?? SCRIPTS, "playwright-linux-deps.sh");
+  // The guide's own install stands between the two calls: apt downloads only what its archive lacks.
+  const guide = `set -e; bash "$0" --offer "$1"; ls "${archives}" > "${root}/offered"; bunx playwright install --with-deps chromium; bash "$0" --collect "$1"`;
+  const argv = options.guide === true ? ["bash", "-c", guide, script, debs] : ["bash", script, debs];
+  const result = Bun.spawnSync(argv, {
     env: {
       ...process.env,
       PATH: `${bin}:${process.env["PATH"] ?? ""}`,
@@ -105,6 +116,7 @@ function run(
     save: existsSync(output) ? readFileSync(output, "utf8").trim() : "",
     cache: existsSync(debs) ? readdirSync(debs).toSorted() : [],
     mirrorInstalls: calls.split("\n").filter((line) => line.startsWith("bunx playwright install-deps chromium")).length,
+    offered: options.guide === true ? readFileSync(join(root, "offered"), "utf8").split("\n").filter(Boolean) : [],
   };
 }
 
@@ -134,6 +146,25 @@ test.skipIf(!bash)("an empty cache is filled from the mirror", () => {
   const found = run([], { candidates: ["fonts-a_1"] });
   expect(found).toMatchObject({ save: "save-debs=true", cache: ["fonts-a_1.deb"], mirrorInstalls: 1 });
 });
+
+// doriterm#5688: From zero's guide installs the packages itself, so the cache may only spare it the download.
+test.skipIf(!bash)(
+  "around the guide's own install the cache is offered to apt, and saved only when the set changed",
+  () => {
+    const list = { candidates: ["fonts-a_1", "fonts-b_1"] };
+    expect(run([], list, { guide: true })).toMatchObject({
+      offered: [],
+      save: "save-debs=true",
+      cache: ["fonts-a_1.deb", "fonts-b_1.deb"],
+    });
+    const whole = ["fonts-a_1.deb", "fonts-b_1.deb"];
+    expect(run(whole, list, { guide: true })).toMatchObject({ offered: whole, save: "save-debs=false", cache: whole });
+    expect(run(["fonts-a_0.deb", "fonts-b_1.deb"], list, { guide: true })).toMatchObject({
+      save: "save-debs=true",
+      cache: whole,
+    });
+  },
+);
 
 const mirrorList = (): string => {
   const root = mkdtempSync(join(tmpdir(), "pw-mirrors-"));

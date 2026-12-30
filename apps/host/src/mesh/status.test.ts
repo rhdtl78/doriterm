@@ -1,9 +1,9 @@
-import { fingerprintOf } from "@doriface/crypto";
-import { MAX_MESH_NOTICES, parseMeshStatus } from "@doriface/protocol";
+import { base64urlEncode, fingerprintOf } from "@doriface/crypto";
+import { isMeshName, MAX_MESH_NOTICES, parseMeshStatus } from "@doriface/protocol";
 import { describe, expect, test } from "bun:test";
 import { meshFixture } from "../testing/mesh-fixture.ts";
 import type { LocalFacts, MeshSources } from "./status-sources.ts";
-import { meshStatus, NOTICE_MS, UNREACHABLE_REVOKE_MS } from "./status.ts";
+import { hostIdOfKey, meshStatus, NOTICE_MS, UNREACHABLE_REVOKE_MS } from "./status.ts";
 
 const NOW = new Date("2026-11-03T12:00:00.000Z");
 const fixture = meshFixture(NOW);
@@ -77,6 +77,31 @@ describe("mesh status", () => {
       line: state,
       lineReason: "herdr says why",
     });
+  });
+
+  test("a line's empty words are shown as none", () => {
+    const lines = new Map(fixture.sources.lines);
+    const line = { state: "unreachable", reason: "", stuck: null, helloCoreId: "", replaced: null } as const;
+    lines.set(fixture.keys.tablet, line);
+    const read = parseMeshStatus(JSON.parse(JSON.stringify(meshStatus({ ...fixture.sources, lines }, NOW))));
+    expect(read?.members.find((member) => member.name === "tablet")).toMatchObject({
+      line: "unreachable",
+      lineReason: null,
+      helloCoreId: null,
+    });
+  });
+
+  test("a key without a name is listed under one", () => {
+    const seed = new Uint8Array(32);
+    let key = "";
+    for (let n = 0; key === ""; n += 1) {
+      new DataView(seed.buffer).setUint32(0, n);
+      const made = base64urlEncode(seed);
+      if (!isMeshName(hostIdOfKey(made))) key = made;
+    }
+    const sources = { ...fixture.sources, failClosed: [{ removed: [key], revokedKey: key }] };
+    const read = parseMeshStatus(JSON.parse(JSON.stringify(meshStatus(sources, NOW))));
+    expect(read?.removed).toMatchObject([{ members: [{ hostId: hostIdOfKey(key) }] }]);
   });
 
   test("a view that revokes a key with no revoke record is a broken snapshot, not a silent omission", () => {

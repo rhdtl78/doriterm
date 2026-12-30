@@ -1,66 +1,91 @@
-// dt.agents.answer() on a blocked terminal, in skills/doriterm/scripts/src/agents-answer.ts: read that it still asks
-// the listed question, type with force, read back. The program, or a person at its screen, moves on at any time.
-// Two limits are hc's and stay visible here: a move between the check and the send is not refused, so the words reach
-// the next question; and the same words asked again with nothing reported between read as one question (not_closed).
-type Words = "go" | "stop";
+// Accepting a prompt by its option's label, in packages/protocol/src/approval-accept.ts: look at the terminal, find the
+// label, claim the prompt (approval-answer.ts), look again and work out the keys, press them, see the prompt close. The
+// SDK, the MCP server and the host that holds the terminal judge the keys by the same rules (checkAccept). The program, or
+// a person at its screen, moves on at any time, and a person may answer from another device.
+// One limit is hc's and stays visible here (`missed`): it cannot check and press in one step, so a prompt that comes
+// between the last look and the keys gets them.
+type Prompt = "asked" | "other" | "signIn" | "none";
+type Opener = "agent" | "person" | "unknown";
 
-let question = 1;
-let words: Words = "go";
+let opener: Opener = "unknown";
+let prompt: Prompt = "asked";
+/** Each prompt has its own status time and turn, so the same words asked again are another prompt. */
 let since = 1;
-let open = true;
-let answering: "no" | "listed" | "checked" | "typed" | "closed" | "not_closed" | "not_open" | "refused" = "no";
-let listed: Words = "go";
-let checked = { question: 0, since: 0 };
-let otherWordsAccepted = false;
+let label: "drawn" | "wrong" = "wrong";
+let claim: "free" | "agent" | "person" = "free";
+let phase: "start" | "looked" | "claimed" | "checked" | "pressed" | "accepted" | "not_closed" | "refused" = "start";
+let lookedSince = 0;
+let pressedOn: Prompt = "none";
+let pressedSince = 0;
+let personPressedSince = 0;
+let missed = false;
+let wrongLabelPressed = false;
 let closedWhileOpen = false;
-let changeHidden = false;
 
-export function programMovesOn(reportsWork: boolean, next: Words | "none") {
-  if (!open || question >= 4) return;
-  question++;
-  if (reportsWork || next === "none") since++;
-  if (next === "none") open = false;
-  else words = next;
+export function begin(who: Opener, asks: "drawn" | "wrong") {
+  if (phase !== "start" || lookedSince !== 0) return;
+  opener = who;
+  label = asks;
 }
 
-export function list() {
-  if (answering !== "no" || !open) return;
-  listed = words;
-  answering = "listed";
+export function programMovesOn(next: Prompt) {
+  if (since >= 3) return;
+  prompt = next;
+  since++;
+  claim = "free";
+  if (phase === "checked") missed = true;
 }
 
-export function check() {
-  if (answering !== "listed") return;
-  if (!(open && words === listed)) {
-    answering = "not_open";
+export function look() {
+  if (phase !== "start") return;
+  const mayAnswer = opener === "agent" && prompt !== "signIn" && prompt !== "none" && label === "drawn";
+  lookedSince = since;
+  phase = mayAnswer ? "looked" : "refused";
+}
+
+export function takeClaim() {
+  if (phase !== "looked") return;
+  if (claim !== "free") {
+    phase = "refused";
     return;
   }
-  checked = { question, since };
-  otherWordsAccepted = words !== listed;
-  answering = "checked";
+  claim = "agent";
+  phase = "claimed";
 }
 
-// hc refuses a blocked program unless the send is forced.
-const force = true;
+/** From the app's card, which takes the same claim. */
+export function personAnswers() {
+  if (claim !== "free" || prompt === "none") return;
+  claim = "person";
+  personPressedSince = since;
+}
 
-export function send() {
-  if (answering !== "checked") return;
-  answering = force || !open ? "typed" : "refused";
+export function lookAgain() {
+  if (phase !== "claimed") return;
+  phase = since === lookedSince ? "checked" : "refused";
+}
+
+export function press() {
+  if (phase !== "checked") return;
+  pressedOn = prompt;
+  pressedSince = since;
+  if (label === "wrong") wrongLabelPressed = true;
+  phase = "pressed";
 }
 
 export function readBack(last: boolean) {
-  if (answering !== "typed") return;
-  const stillAsks = open && words === listed && since === checked.since;
-  if (!stillAsks) {
-    answering = "closed";
-    closedWhileOpen = open && question === checked.question;
-  } else if (last) {
-    answering = "not_closed";
-    changeHidden = !open || words !== listed || since !== checked.since;
-  }
+  if (phase !== "pressed") return;
+  if (since !== lookedSince || prompt === "none") {
+    phase = "accepted";
+    closedWhileOpen = since === lookedSince && prompt !== "none";
+  } else if (last) phase = "not_closed";
 }
 
-export const aBlockedProgramTakesTheAnswer = () => answering !== "refused";
-export const onlyTheListedWordsAreAccepted = () => !otherWordsAccepted;
-export const closedIsNeverWrong = () => !closedWhileOpen;
-export const notClosedHidesNoChange = () => !changeHidden;
+const isPressed = () => phase === "pressed" || phase === "accepted" || phase === "not_closed";
+
+export const onlyAnAgentsTerminalIsPressed = () => !isPressed() || opener === "agent";
+export const aLabelThatIsNotDrawnPressesNothing = () => !wrongLabelPressed;
+export const aSignInIsNeverPressed = () => pressedOn !== "signIn" || missed;
+export const onlyThePromptThatWasReadIsPressed = () => pressedSince === 0 || pressedSince === lookedSince || missed;
+export const twoAnswersNeverPressOnePrompt = () => pressedSince === 0 || pressedSince !== personPressedSince || missed;
+export const acceptedIsNeverWrong = () => !closedWhileOpen;

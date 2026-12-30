@@ -1,15 +1,14 @@
 // Answering one agent that waits on a person (#93): exactly the request it names, after a fresh
 // read shows it is still open, then read back closed. A session gets the engine's own later-answer
-// message through omo's thread SDK; a terminal gets the words typed. An agent a person opened takes
-// an answer only under their words (`asked`). A terminal that waits for a permission or a sign-in, or
-// names no reason, takes none here: a person answers it in the app, whatever `asked` says.
+// message through omo's thread SDK, and one a person opened takes an answer only under their words
+// (`asked`). In a terminal the answer is the exact label of an option of the prompt on its screen
+// (src/accept-prompt.ts): only where an agent opened it, whatever `asked` says.
 import type { WaitingList, WaitingOptions, WaitingRow } from "./agents-waiting.ts";
-import { agentTree, answeredByCall, answeredInTerminal } from "./agents.ts";
+import { acceptOption } from "./accept-prompt.ts";
 import { checkOptions } from "./dialect/refusals.ts";
-import { DoritermError, fail, hasCode } from "./errors.ts";
-import { count, rawOf } from "./json.ts";
+import { DoritermError, fail } from "./errors.ts";
 import { answerMessage, type Answer } from "./question-records.ts";
-import { hcAddress, type Rpc } from "./rpc.ts";
+import type { Rpc } from "./rpc.ts";
 import { readSessions } from "./session-records.ts";
 import { wordsOf } from "./targets.ts";
 import { ANSWER_ENGINE_SINCE, takesAnswers } from "./omo-engine.ts";
@@ -31,6 +30,14 @@ export type WaitingDeps = {
   readonly readBackMs?: number;
 };
 
+/** What waits now: everywhere or on some machines, and in one terminal. */
+type Reads = {
+  readonly waiting: (options?: WaitingOptions) => Promise<WaitingList>;
+  readonly waitingIn: (terminal: string) => Promise<WaitingRow | undefined>;
+};
+
+/** A terminal's address, `t7` or `box/t7`; no request or thread id looks like one. */
+const ADDRESS = /^(?:[^/]+\/)?t\d[0-9a-z]*$/;
 /** Wide enough to reach every session record a machine keeps. */
 const ALL_RECORDS_DAYS = 36_500;
 
@@ -43,17 +50,20 @@ const refusal = (
 export const answerApi = (
   rpc: Rpc,
   caller: string | undefined,
-  waiting: (options?: WaitingOptions) => Promise<WaitingList>,
+  { waiting, waitingIn }: Reads,
   deps: WaitingDeps = {},
 ) => {
   const sleep = deps.sleep ?? Bun.sleep;
 
   const resolve = async (target: string | WaitingRow): Promise<WaitingRow> => {
-    // A row may be stale: it is read again from the current list, over every record its machine
-    // keeps, and who opened it comes from that read, never from the caller's copy. One no longer
-    // listed waits on nobody, so it is refused before anything is sent.
+    // A row may be stale: a terminal is read again, a session over every record its machine keeps,
+    // and who opened it comes from that read, never from the caller's copy. One that no longer
+    // waits is refused before anything is sent.
     if (typeof target !== "string") {
-      const { rows } = await waiting({ on: target.machine, days: ALL_RECORDS_DAYS });
+      const rows =
+        target.terminal === undefined
+          ? (await waiting({ on: target.machine, days: ALL_RECORDS_DAYS })).rows
+          : [await waitingIn(target.terminal)].filter((row) => row !== undefined);
       const same = (row: WaitingRow) =>
         target.requestId !== undefined
           ? row.requestId === target.requestId
@@ -70,13 +80,13 @@ export const answerApi = (
         );
       return current;
     }
-    const { rows } = await waiting();
-    const found = rows.filter(
-      (row) =>
-        (row.terminal !== undefined && hcAddress(row.terminal) === hcAddress(target)) ||
-        row.requestId === target ||
-        (row.thread !== undefined && target.length >= 8 && row.thread.startsWith(target)),
-    );
+    const found = ADDRESS.test(target)
+      ? [await waitingIn(target)].filter((row) => row !== undefined)
+      : (await waiting()).rows.filter(
+          (row) =>
+            row.requestId === target ||
+            (row.thread !== undefined && target.length >= 8 && row.thread.startsWith(target)),
+        );
     const [row, ...more] = found;
     if (row === undefined)
       throw refusal(
@@ -99,20 +109,34 @@ export const answerApi = (
     return { open, blocked: read?.blocked ?? true };
   };
 
-  /** Since when the terminal asks the row's question; undefined once it asks another or none. */
-  const asking = async (row: WaitingRow, terminal: string) => {
-    try {
-      const reply = await rpc("terminal.get", { terminal: hcAddress(terminal) });
-      const [now] = agentTree({ terminals: [reply] });
-      const same =
-        now?.status === "blocked" && (now.why ?? "blocked") === row.why && now.message === row.text;
-      return same
-        ? { since: count(rawOf(reply), "status_ms"), read: answeredInTerminal(rawOf(reply)) }
-        : undefined;
-    } catch (error) {
-      if (hasCode(error, "not_found")) return undefined;
-      throw error;
-    }
+  const answerTerminal = async (
+    row: WaitingRow,
+    terminal: string,
+    given: Answer,
+    comment: string | undefined,
+  ): Promise<AnswerOutcome> => {
+    if (typeof given !== "string" && !Array.isArray(given))
+      throw new DoritermError(
+        "usage",
+        "a terminal takes one answer, not one per header",
+        "pass an option's label",
+      );
+    if (comment !== undefined)
+      throw new DoritermError(
+        "usage",
+        "an option of a terminal's prompt takes no comment; nothing was sent",
+        "answer with the label alone, then term.send(comment) once it is at work",
+      );
+    const labels = typeof given === "string" ? [given] : given;
+    await acceptOption(rpc, terminal, { labels }, { pause: deps.sleep });
+    return {
+      delivered: true,
+      closed: true,
+      machine: row.machine,
+      target: terminal,
+      requestId: undefined,
+      message: labels.join(", "),
+    };
   };
 
   const readBack = async (where: string, open: () => Promise<boolean>): Promise<true> => {
@@ -136,61 +160,14 @@ export const answerApi = (
     const row = await resolve(target);
     const where = row.terminal ?? row.thread ?? "";
     const asked = wordsOf(options.asked);
-    if (row.terminal !== undefined && !answeredByCall(row.why))
-      throw new DoritermError(
-        "person_only",
-        `${where} waits for a person (${row.why === "blocked" ? "no reason named" : row.why}); nothing was sent`,
-        "a person answers it in the app or its terminal; do not try it with exec, run, a script or hc",
-      );
+    if (row.terminal !== undefined)
+      return answerTerminal(row, row.terminal, given, options.comment);
     if (row.opener === "person" && asked === undefined) {
       throw new DoritermError(
         "protected",
         `${where} (${row.name ?? "unnamed"}) was opened by a person; refusing to answer for them`,
         "answer its question only when the person asked: pass their words in { asked }",
       );
-    }
-    if (row.terminal !== undefined) {
-      const terminal = row.terminal;
-      const question = await asking(row, terminal);
-      if (question === undefined)
-        throw refusal(
-          "not_open",
-          `${row.terminal} no longer waits; nothing was sent`,
-          "list again with dt.agents.waiting()",
-        );
-      if (!question.read)
-        throw new DoritermError(
-          "person_only",
-          `${row.terminal} asks a question of an agent whose screen cannot be read; nothing was sent`,
-          "a person answers it in the app or its terminal; do not try it with exec, run, a script or hc",
-        );
-      const words =
-        typeof given === "string" ? given : Array.isArray(given) ? given.join(", ") : undefined;
-      if (words === undefined)
-        throw new DoritermError(
-          "usage",
-          "a terminal takes one answer, not one per header",
-          "pass a label or text",
-        );
-      const message = options.comment === undefined ? words : `${words}\n${options.comment}`;
-      await rpc("terminal.send", {
-        terminal: hcAddress(row.terminal),
-        text: message,
-        force: true,
-        ...(caller === undefined ? {} : { caller }),
-      });
-      const closed = await readBack(terminal, async () => {
-        const now = await asking(row, terminal);
-        return now !== undefined && now.since === question.since;
-      });
-      return {
-        delivered: true,
-        closed,
-        machine: row.machine,
-        target: row.terminal,
-        requestId: undefined,
-        message,
-      };
     }
     const engine = (await listedThreads(rpc, caller, row.machine)).get(row.thread ?? "");
     if (!takesAnswers(engine))

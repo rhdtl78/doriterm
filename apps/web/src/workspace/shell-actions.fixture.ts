@@ -65,6 +65,7 @@ export const layout: Layout = {
   bumped: null,
   fresh: null,
   claimed: null,
+  yieldKeyboard: () => noop,
   seen: {},
   remember: noop,
   resize: () => Promise.resolve(true),

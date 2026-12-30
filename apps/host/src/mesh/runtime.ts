@@ -80,7 +80,7 @@ export class MeshRuntime {
       selfHostId: options.identity.hostId,
       clock,
       log,
-      reserve: (hostId) => this.lines.reserveAdd(hostId),
+      reserve: (hostId, replacing) => this.lines.reserveAdd(hostId, replacing),
       reachedCore: (hostId) => this.lines.reachedCore(hostId),
     });
     this.driver = new MeshDriver({

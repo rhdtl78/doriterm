@@ -1,6 +1,6 @@
 import { DoritermError, hasCode } from "../errors.ts";
 import type { Hc } from "../hc/client.ts";
-import { NOTHING } from "../type-guard.ts";
+import { NOTHING } from "../shown-terminal.ts";
 import type { Guard } from "./command-guard.ts";
 import type { Cursor } from "./command-output.ts";
 import type { CommandStatus, CommandWriteResult } from "./command-types.ts";

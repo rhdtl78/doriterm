@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { desktopUpdateSetting, type DesktopUpdateStatus } from "../desktop/update-setting.ts";
+import type { UpdateStatus } from "@doriface/protocol/desktop";
+import { desktopUpdateSetting } from "../desktop/update-setting.ts";
 import { statusLine } from "./use-update-state.ts";
 import { UpdateChannelRow } from "./update-channel-row.tsx";
 
 test("each updater state has its own line, and a failed check, a stall and a too-old build are told apart", () => {
-  const lines: [DesktopUpdateStatus | null, string][] = [
+  const lines: [UpdateStatus | null, string][] = [
     [null, "Updates come from get.doriterm.com."],
     [{ state: "current" }, "Doriterm is up to date."],
     [{ state: "downloading", version: "0.1.17", percent: 42 }, "Downloading Doriterm 0.1.17 (42%)."],
@@ -34,28 +35,29 @@ test("each updater state has its own line, and a failed check, a stall and a too
   for (const [status, line] of lines) expect(statusLine(status)).toBe(line);
 });
 
-test("the row is offered only by a shell that has an updater, and passes what it says through checked", async () => {
+test("the row is offered only by a shell that has an updater, and hands on what it says", async () => {
   expect(desktopUpdateSetting({})).toBeNull();
   expect(desktopUpdateSetting({ doriface: { updateChannel: async () => "beta" } })).toBeNull();
   const kept: unknown[] = [];
   const statuses: unknown[] = [];
   const setting = desktopUpdateSetting({
     doriface: {
-      updateChannel: async () => "nightly",
+      updateChannel: async () => "beta",
       setUpdateChannel: async (channel: unknown) => kept.push(channel) > 0,
       checkForUpdates: async () => undefined,
       onUpdateStatus: (listener: (status: unknown) => void) => {
-        listener({ state: "downloading", version: "0.1.17", percent: "x" });
-        listener({ state: "failed", reason: "stalled" });
+        listener({ state: "downloading", version: "0.1.17", percent: 42 });
+        listener(null);
+        return () => undefined;
       },
     },
   });
   if (setting === null) throw new Error("a full bridge offers the setting");
-  expect(await setting.channel()).toBeNull();
+  expect(await setting.channel()).toBe("beta");
   expect(await setting.setChannel("beta")).toBe(true);
   expect(kept).toEqual(["beta"]);
   setting.onStatus((status) => statuses.push(status))();
-  expect(statuses).toEqual([{ state: "downloading", version: "0.1.17", percent: 0 }, null]);
+  expect(statuses).toEqual([{ state: "downloading", version: "0.1.17", percent: 42 }, null]);
 
   const html = renderToStaticMarkup(<UpdateChannelRow setting={setting} />);
   expect(html).toContain("Update channel");
@@ -82,14 +84,4 @@ test("the status listener the row adds is removed again, so opening Settings aga
   expect(live).toBe(2);
   for (const stop of stops) stop();
   expect(live).toBe(0);
-  // A shell from before the unsubscribe returns nothing; stopping is then a no-op, not a throw.
-  const old = desktopUpdateSetting({
-    doriface: {
-      updateChannel: async () => "stable",
-      setUpdateChannel: async () => true,
-      checkForUpdates: async () => undefined,
-      onUpdateStatus: () => undefined,
-    },
-  });
-  expect(() => old?.onStatus(() => undefined)()).not.toThrow();
 });

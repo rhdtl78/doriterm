@@ -1,4 +1,5 @@
 import type { Raw } from "../json.ts";
+import { namedLaunch } from "../launch-name.ts";
 import type { Rpc } from "../rpc.ts";
 
 // hc ends a child terminal with its parent unless `terminal.run` carries `outlive_parent: true`.
@@ -10,4 +11,4 @@ export const outlivesParent = (params: Raw): Raw =>
 export const outliveByDefault =
   (rpc: Rpc): Rpc =>
   (method, params = {}, signal) =>
-    rpc(method, method === "terminal.run" ? outlivesParent(params) : params, signal);
+    rpc(method, method === "terminal.run" ? namedLaunch(outlivesParent(params)) : params, signal);

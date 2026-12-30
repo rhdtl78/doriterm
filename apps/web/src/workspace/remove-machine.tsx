@@ -1,4 +1,4 @@
-import { Button, type ButtonProps, Dialog, Notice } from "@doriface/ui";
+import { Button, type ButtonProps, ConfirmDialog, Notice } from "@doriface/ui";
 import { useState } from "react";
 import { removeLabel } from "./machine-removal.ts";
 
@@ -31,31 +31,20 @@ export function RemoveMachineDialog({ name, onClose, onRemove }: RemoveMachineDi
     });
   };
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        // A remove on its way cannot be taken back: the question stays until hc answers.
-        if (!open && !busy) onClose();
-      }}
+    <ConfirmDialog
       title={`Remove ${name}?`}
       description="Its spaces leave this list; anything running there keeps running."
-      actions={
-        <>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
-          <Button variant="destructive" loading={busy} onClick={submit}>
-            Remove
-          </Button>
-        </>
-      }
+      action="Remove"
+      busy={busy}
+      onConfirm={submit}
+      onCancel={onClose}
     >
       {error === null ? undefined : (
         <Notice tone="error" title={`${name} was not removed`}>
           {error}
         </Notice>
       )}
-    </Dialog>
+    </ConfirmDialog>
   );
 }
 

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { Listeners } from "../storage/listeners.ts";
 
 /** What a pinch in progress would give a terminal: its size and the grid that size fits. */
 export interface PinchReadout {
@@ -8,10 +9,10 @@ export interface PinchReadout {
 }
 
 const readouts = new Map<string, PinchReadout>();
-const listeners = new Set<() => void>();
+const listeners = new Listeners();
 
 const notify = (): void => {
-  for (const listener of listeners) listener();
+  listeners.notify();
 };
 
 /** Set while a pinch moves on `address`, cleared when it ends: the header shows it, nothing is drawn over the terminal. */
@@ -24,10 +25,7 @@ export function showPinchReadout(address: string, readout: PinchReadout | null):
   notify();
 }
 
-const subscribe = (listener: () => void): (() => void) => {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-};
+const { subscribe } = listeners;
 
 export function usePinchReadout(address: string): PinchReadout | null {
   return useSyncExternalStore(subscribe, () => readouts.get(address) ?? null);

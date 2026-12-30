@@ -1,32 +1,11 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, test } from "bun:test";
 import type { Status } from "./__generated__/hc-api.ts";
-import { personAsked } from "./person-asked.ts";
 import { CODEX_PROMPT_SCREEN } from "./testing/approval-screens.ts";
+import { asked, claude, RECORDED, screen, WORDS } from "./testing/asked-words.ts";
 import * as prompts from "./testing/prompt-screens.ts";
 
-const RECORDED = `${import.meta.dir}/testing/claude-screens`;
 const recorded = readdirSync(RECORDED);
-const screen = (name: string) => readFileSync(`${RECORDED}/${name}`, "utf8");
-const claude = (fields: Partial<Status> = {}): Status => ({
-  app: "claude-code",
-  state: "blocked",
-  kind: "question",
-  ...fields,
-});
-const asked = (status: Status | null, text: string) => personAsked({ status }, text);
-
-/** Everything an agent may say of itself, true or not. */
-const WORDS: readonly (Status | null)[] = [
-  null,
-  claude(),
-  claude({ kind: "permission" }),
-  { app: "claude-code", state: "idle" },
-  { app: "claude-code", state: "working" },
-  { app: "codex", state: "blocked", kind: "question" },
-  { app: "omo", state: "blocked", kind: "question" },
-  { app: "omo", state: "working" },
-];
 
 describe("a permission or a plan on the screen", () => {
   const files = recorded.filter(
@@ -54,6 +33,13 @@ describe("a permission or a plan on the screen", () => {
     ])
       expect(WORDS.map((status) => asked(status, text))).toEqual(WORDS.map(() => true));
   });
+});
+
+test("a dialog of Claude Code that nobody has recorded yet is for a person, by the keys at its foot", () => {
+  const known = screen("2.1.356-200x120-trust-folder.txt");
+  const unknown = known.replace("Trust this folder?", "Do something new?");
+  expect(unknown).not.toBe(known);
+  expect(WORDS.map((status) => asked(status, unknown))).toEqual(WORDS.map(() => true));
 });
 
 const signIns = readdirSync(`${import.meta.dir}/testing/sign-in-screens`);
@@ -97,22 +83,13 @@ describe("a question to choose from", () => {
     prompts.CLAUDE_MULTI_SCREEN,
   ];
 
-  test("read whole, it takes an assistant's keys", () => {
+  test("takes no plain keys either, also read whole: an option is chosen by its label", () => {
     expect(whole.length).toBeGreaterThan(8);
-    for (const text of whole) expect(asked(claude(), text)).toBe(false);
-  });
-
-  test("the agent's word for something else stands against it", () => {
-    for (const kind of ["permission", "auth", "leave"])
-      for (const text of whole) expect(asked(claude({ kind }), text)).toBe(true);
+    for (const text of whole) expect(WORDS.map((status) => asked(status, text))).toEqual(WORDS.map(() => true));
   });
 
   test.each(recorded.filter((name) => name.includes("-ask-own-")))("%s: not read whole, it is for a person", (name) => {
     expect(WORDS.map((status) => asked(status, screen(name)))).toEqual(WORDS.map(() => true));
-  });
-
-  test("another agent showing it is not read by its own reader", () => {
-    for (const text of whole) expect(asked({ app: "omo", state: "blocked", kind: "question" }, text)).toBe(true);
   });
 
   test("shown only in part, it is for a person", () => {

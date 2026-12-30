@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { UpdateStatus } from "../src/shared/update.ts";
+import type { UpdateStatus } from "@doriface/protocol/desktop";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

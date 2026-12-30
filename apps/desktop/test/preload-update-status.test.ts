@@ -1,5 +1,5 @@
 import { expect, mock, test } from "bun:test";
-import { Channel, type DorifaceBridge } from "../src/shared/bridge.ts";
+import { Channel, DICTATION_ARG, type DorifaceBridge } from "../src/shared/bridge.ts";
 
 /** Electron's ipcRenderer as far as onUpdateStatus uses it, counting the listeners it holds. */
 const listeners = new Map<string, Set<(...args: unknown[]) => void>>();
@@ -25,6 +25,7 @@ mock.module("electron", () => ({
     },
   },
 }));
+process.argv.push(DICTATION_ARG);
 await import("../src/preload/preload.ts");
 
 test("a first status that answers after stop reaches no listener (#2252)", async () => {
@@ -64,5 +65,30 @@ test("an install answer that overtakes its phases still leaves every phase to th
   expect(await done).toEqual(answer);
   expect(phases).toEqual(["download", "verify", "install"]);
   expect(held()).toBe(before);
+  ipcRenderer.invoke = () => Promise.resolve(null);
+});
+
+test("a main process that answers in a form this preload does not know leaves the page with nothing, not a wrong value", async () => {
+  if (exposed === undefined) throw new Error("the preload exposes its bridge");
+  // The app's files can be replaced under a running app: a reload then brings a new page and preload to the old main.
+  ipcRenderer.invoke = () => Promise.resolve({ state: "from another version", version: 3 });
+  const heard: unknown[] = [];
+  const stops = [
+    exposed.onUpdateStatus((status) => heard.push(status)),
+    exposed.onUpdateNotice((notice) => heard.push(notice)),
+  ];
+  expect(await exposed.updateChannel()).toBeNull();
+  expect(await exposed.setUpdateChannel("beta")).toBe(false);
+  expect(await exposed.autoInstallUpdates()).toBeNull();
+  expect(await exposed.setAutoInstallUpdates(true)).toBe(false);
+  await expect(exposed.checkCoreUpdate()).rejects.toThrow("no core update answer");
+  expect(await exposed.localCore()).toBeNull();
+  exposed.onDictationEvent?.((event) => heard.push(event));
+  for (const listener of listeners.get(Channel.dictationEvent) ?? []) listener({}, { session: 1, kind: "paused" });
+  expect(await exposed.dictationAvailable?.("en-US")).toBe("none");
+  expect(await exposed.dictationStart?.("en-US", false)).toEqual({ refused: "service" });
+  expect(await exposed.openPath("/x", "open")).toEqual({ refused: "failed", reason: "the shell returned no answer" });
+  expect(heard).toEqual([null]);
+  for (const stop of stops) stop();
   ipcRenderer.invoke = () => Promise.resolve(null);
 });

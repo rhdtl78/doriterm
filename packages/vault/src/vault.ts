@@ -15,7 +15,15 @@ import {
 import { TIER, type TierHandle } from "./keyholder.ts";
 import { pruneCarried, pruneOutsiders, STRANGER_GRACE_MS } from "./prune.ts";
 import { readDevice, readTier, recordId, type SignedWrap, signRecord, wrapDigest } from "./records.ts";
-import { memberWraps, openersOf, type ResolvedVault, resolveVault, TIER_MARK, unlockTier } from "./resolve.ts";
+import {
+  memberWraps,
+  openersOf,
+  type ResolvedVault,
+  resolveVault,
+  sealedByNewer,
+  TIER_MARK,
+  unlockTier,
+} from "./resolve.ts";
 import { elsewhere, takeOver } from "./take-over.ts";
 
 export { resolveVault } from "./resolve.ts";
@@ -24,6 +32,8 @@ export type EntryRead =
   | { readonly kind: "open"; readonly id: string; readonly rev: number; readonly payload: EntryPayload }
   /** Entries exist, but this device holds no key to the current generation yet. */
   | { readonly kind: "locked" }
+  /** Locked for good on this build: a newer one sealed the key in a format this one does not know (#3404). */
+  | { readonly kind: "outdated" }
   | { readonly kind: "missing" }
   /** The copy handed over is older than one this device has already seen. */
   | { readonly kind: "rolled-back" };
@@ -32,7 +42,10 @@ export async function readEntry(doc: VaultDoc, ctx: VaultContext, name: string):
   const { tier } = resolveVault(doc, ctx);
   if (tier === undefined) return { kind: "missing" };
   const handle = await unlockTier(doc, ctx, tier);
-  if (handle === undefined) return Object.keys(doc.entries).length > 0 ? { kind: "locked" } : { kind: "missing" };
+  if (handle === undefined) {
+    if (Object.keys(doc.entries).length === 0) return { kind: "missing" };
+    return { kind: sealedByNewer(doc, ctx, tier) ? "outdated" : "locked" };
+  }
   const every = await openEvery(doc, tier, handle);
   // What was replaced stays replaced on this device: an older copy handed over cannot bring its value back.
   for (const { envelope, payload } of every)
@@ -53,6 +66,8 @@ export async function writeEntry(
 ): Promise<VaultDoc> {
   const { tier } = resolveVault(doc, ctx);
   const handle = tier === undefined ? undefined : await unlockTier(doc, ctx, tier);
+  if (tier !== undefined && handle === undefined && sealedByNewer(doc, ctx, tier))
+    throw new TypeVaultError("denied", "Update Doriterm on this device to change what the mesh vault holds.");
   if (tier === undefined || handle === undefined)
     throw new TypeVaultError("denied", "the mesh vault is locked on this device");
   const { winner: existing, twins } = named(live(await openEvery(doc, tier, handle)), name);

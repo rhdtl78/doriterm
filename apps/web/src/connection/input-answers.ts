@@ -65,7 +65,7 @@ export interface HostWatch {
 }
 
 /**
- * What became of the questions to another machine. `silent`: none was answered for as long as a key may take.
+ * What became of the questions to a machine. `silent`: none was answered for as long as a key may take.
  * `failed`: one came back unanswered, as when the line to the machine breaks.
  */
 export type AnswerNews = "answered" | "silent" | "failed";
@@ -112,7 +112,11 @@ export class InputAnswers {
   /** Ask behind every key without waiting for the last answer. */
   readonly #everyKey: boolean;
   readonly #host: HostWatch;
-  readonly #news: ((news: AnswerNews) => void) | undefined;
+  readonly #news: (news: AnswerNews) => void;
+  /** For the core the page is connected to: all that comes is from it. */
+  readonly #own: boolean;
+  /** Something came from that core since the last look. */
+  #came = false;
   /** Its line's: no other machine's answer says that this one moves. */
   readonly #clock: LineClock;
   #unanswered: Unanswered[] = [];
@@ -146,20 +150,23 @@ export class InputAnswers {
 
   /**
    * `ask`: a small call the core answers at once; `queued` when it goes out between the pieces of a large input. `news`:
-   * told of another machine's answers and silences.
+   * told of its answers and silences. `own`: this is the core the page is connected to. Its silence is only told: nothing
+   * more is asked for it, and anything that comes ends it (#5149).
    */
   constructor(
     ask: (queued: boolean) => Promise<unknown>,
     uploading: () => boolean,
     everyKey: boolean,
     host: HostWatch,
-    news?: (news: AnswerNews) => void,
+    news: (news: AnswerNews) => void,
+    own = false,
   ) {
     this.#ask = ask;
     this.#everyKey = everyKey;
     this.#host = host;
     this.#news = news;
-    this.#clock = new LineClock(uploading, news === undefined ? undefined : () => this.#listen());
+    this.#own = own;
+    this.#clock = new LineClock(uploading, () => this.#listen());
   }
 
   arrived(nth: number): boolean {
@@ -239,6 +246,7 @@ export class InputAnswers {
 
   /** Something came from the page's core, an echo perhaps: a question the browser's timers have held back goes out. */
   heard(): void {
+    this.#came = true;
     this.#booked?.();
   }
 
@@ -282,7 +290,7 @@ export class InputAnswers {
         this.#out -= 1;
         this.#clock.failed();
         this.#brokeAt = this.#clock.ms;
-        this.#news?.("failed");
+        this.#news("failed");
         return false;
       }
       // Any other error is an answer: the core got as far as the question.
@@ -296,17 +304,19 @@ export class InputAnswers {
     this.#clock.answered();
     if (stoodMs >= STOOD_MS) this.#host.movesAgain(stoodMs >= KEY_LATE_MS);
     this.arrivedTo(last);
-    this.#news?.("answered");
+    this.#news("answered");
     this.#tellLate(({ nth }) => nth <= last);
     return true;
   }
 
-  /** Asks anew when nothing was answered for too long: the first question may be on a line that is gone. */
+  /** Tells of a silence, and asks another machine anew: the first question may be on a line that is gone. */
   #listen(): void {
+    if (this.#own && this.#came) this.#waitsFrom = this.#clock.ms;
+    this.#came = false;
     if (this.#out === 0 || this.#clock.stoodStill(this.#waitsFrom) < KEY_LATE_MS) return;
     this.#waitsFrom = this.#clock.ms;
-    void this.askNow();
-    this.#news?.("silent");
+    if (!this.#own) void this.askNow();
+    this.#news("silent");
   }
 
   /** Notes how long the line kept the keys, now that it moves or is gone. */

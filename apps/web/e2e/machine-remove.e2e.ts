@@ -1,3 +1,4 @@
+import { elapseOfflineGrace } from "./offline-grace.ts";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { DEMO_MACHINE, MACHINE_ENV, MACHINE_NAME, viaCommand } from "./machine.ts";
@@ -52,6 +53,7 @@ test.describe("removing a machine added by hand", () => {
     page,
   }) => {
     test.setTimeout(OFFLINE_TEST_TIMEOUT_MS);
+    await page.clock.install();
     const other = await page.context().newPage();
     await page.goto("/");
     await expect(machineRow(page)).toContainText("connected", { timeout: STATE_BOUND_MS });
@@ -59,6 +61,7 @@ test.describe("removing a machine added by hand", () => {
     await expect(settingsRow(other)).toContainText("Connected", { timeout: STATE_BOUND_MS });
 
     switchTo("drop");
+    await elapseOfflineGrace(page);
     const notice = group(page).getByRole("status").filter({ hasText: "offline" });
     await expect(notice).toBeVisible({ timeout: OFFLINE_BOUND_MS });
     await expect(notice.getByRole("button", { name: "Try again" })).toBeVisible();

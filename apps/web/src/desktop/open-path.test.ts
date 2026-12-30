@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { desktopOpener, openPathProblem, opensWithSystem } from "./open-path.ts";
 
-const shell = (platform: string, core: string | null, answer: unknown = { opened: true }) => {
+const shell = (platform: string, core: string | null) => {
   const asked: unknown[][] = [];
   const scope = {
     doriface: {
@@ -9,7 +9,7 @@ const shell = (platform: string, core: string | null, answer: unknown = { opened
       localCore: async () => core,
       openPath: async (...args: unknown[]) => {
         asked.push(args);
-        return answer;
+        return { opened: true };
       },
     },
   };
@@ -29,12 +29,10 @@ describe("Open in default app from the page (#3411)", () => {
     expect(await desktopOpener(shell("darwin", null).scope)?.holds("", null)).toBe(false);
   });
 
-  test("hands the path and mode to the shell and reads its answer as an untrusted value", async () => {
+  test("hands the path and mode to the shell", async () => {
     const { scope, asked } = shell("linux", "c0ffee");
     expect(await desktopOpener(scope)?.open("/home/me/clip.mp4", "open")).toEqual({ opened: true });
     expect(asked).toEqual([["/home/me/clip.mp4", "open"]]);
-    const odd = desktopOpener(shell("linux", "c0ffee", { opened: "yes" }).scope);
-    expect(await odd?.open("/x", "open")).toEqual({ refused: "failed", reason: "the shell returned no answer" });
   });
 
   test("Cmd+Click on a Mac and Ctrl+Click elsewhere open with the system; a plain click does not", () => {

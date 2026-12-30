@@ -117,10 +117,8 @@ export class DiskTelemetryQueue implements TelemetryQueue {
 
   #readFile(path: string): QueuedTelemetryRecord | undefined {
     try {
-      const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
-      return parseQueuedRecord(parsed);
-    } catch (error) {
-      if (error instanceof Error) return undefined;
+      return parseQueuedRecord(JSON.parse(readFileSync(path, "utf8")));
+    } catch {
       return undefined;
     }
   }

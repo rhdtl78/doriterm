@@ -7,6 +7,7 @@ import { FakeCore } from "../../../../packages/client/src/testing/fake-core.ts";
 import { HELLO_REPLY_LINE } from "../../../../packages/client/src/testing/fixtures.ts";
 import { CLAUDE_PROMPT_SCREEN } from "../../../../packages/protocol/src/testing/approval-screens.ts";
 import { CLAUDE_BLOCKED, terminalAt } from "../../../../packages/protocol/src/testing/approval-terminal.ts";
+import { shareScreen } from "../terminal/mirrored-screens.ts";
 import type { Session } from "../workspace/model.ts";
 import { useApproval } from "./use-approval.ts";
 
@@ -101,6 +102,42 @@ test("a card stays with its own terminal when the pane shows another one", async
     expect(host.textContent).toBe("no card, none");
   } finally {
     await act(async () => root.unmount());
+    connection.close();
+  }
+});
+
+test("a card drawn before the core numbers the wait stays up once the number arrives", async () => {
+  const core = new FakeCore();
+  const opening = HcConnection.open(core.client);
+  await core.waitHello();
+  core.push(`${HELLO_REPLY_LINE}\n`);
+  const connection = await opening;
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const unshare = shareScreen("t3", {
+    text: () => CLAUDE_PROMPT_SCREEN,
+    cursorRow: () => undefined,
+    idle: () => Promise.resolve(),
+    onWritten: () => () => undefined,
+    type: () => false,
+  });
+  function Screen({ terminal }: { readonly terminal: Session }) {
+    const { approval, card } = useApproval(connection, terminal);
+    return `${approval?.state.kind ?? "no card"}, ${card}`;
+  }
+  try {
+    // The core says `blocked` in one event and the wait's turn in the next.
+    await act(async () => root.render(<Screen terminal={terminalAt("t3", CLAUDE_BLOCKED, { turn: 0 })} />));
+    expect(host.textContent).toBe("waiting, shown");
+    await act(async () => root.render(<Screen terminal={terminalAt("t3", CLAUDE_BLOCKED, { turn: 1 })} />));
+    await act(async () => {
+      const { id } = await core.waitRequest("doc.get");
+      core.pushFrame(0, 0, JSON.stringify({ id, jsonrpc: "2.0", result: { value: null, version: 0 } }));
+    });
+    expect(host.textContent).toBe("waiting, shown");
+  } finally {
+    await act(async () => root.unmount());
+    unshare();
     connection.close();
   }
 });

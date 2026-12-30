@@ -31,6 +31,11 @@ service_running() {
   fi
 }
 
+# This host is no user: it counts as test traffic on the relay (#3463). The service reads no variable set here, so its
+# state folder says it.
+state="${XDG_STATE_HOME:-$HOME/.local/state}/doriface-host"
+(umask 077 && mkdir -p "$state" && echo test > "$state/relay-traffic")
+
 out="$RUNNER_TEMP/install.out"
 sh apps/host/install/install.sh --from "file://$release" 2>&1 | tee "$out"
 
