@@ -1,9 +1,6 @@
 import workletUrl from "./pcm-worklet.ts?worker&url";
 import type { SonioxCapture } from "./soniox-recognizer.ts";
-
-const emit = (target: EventTarget, type: string, fields: Record<string, unknown> = {}): void => {
-  target.dispatchEvent(Object.assign(new Event(type), fields));
-};
+import { emit } from "./emit.ts";
 
 /** Creates and resumes an AudioContext synchronously inside the user gesture that starts Soniox dictation. */
 export function primeAudioContext(): AudioContext {

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { SecureLinkError } from "@doriface/crypto";
 import { memoryLinkPair } from "@doriface/crypto/testing";
 import { parseRecord } from "@doriface/mesh";
-import type { MemberEntry } from "./authorize-index.ts";
+import type { MemberEntry } from "../state/authorize-index.ts";
 import { indexOf } from "./anti-entropy.ts";
 import { DialPolicy } from "./dial-policy.ts";
 import { type LiveParts, liveFactsOf, wallDates } from "./live-facts.ts";

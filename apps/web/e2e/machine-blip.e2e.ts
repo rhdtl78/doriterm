@@ -1,10 +1,10 @@
 // #904: a mesh line that drops and comes back within the grace never reads offline, nor do the tabs on its machine; a
 // machine that is really gone reads offline once the grace ends, never before.
-import type { Page } from "@playwright/test";
 import { OFFLINE_GRACE_MS } from "../src/roster/machine-grace.ts";
 import { agentRow, endAgent, startAgent } from "./agents.ts";
 import { expect, test } from "./fixtures.ts";
 import { MACHINE_NAME } from "./machine.ts";
+import { flips, recordFlips } from "./machine-flips.ts";
 import {
   blip,
   machineRow,
@@ -26,40 +26,6 @@ import {
  */
 const HOST_WORST_REFUSAL_MS = 20_000 + 30_000;
 
-/**
- * Records, from now on, every moment the page shows the machine or its tab as anything but up: the machine's row in any
- * state but connected or reconnecting, an Offline agents group, or the tab's terminal view gone. A MutationObserver sees each change as
- * it renders, so a flip shorter than any poll is recorded too.
- */
-async function recordFlips(page: Page, terminal: string): Promise<void> {
-  await page.evaluate(
-    ([name, address]) => {
-      const flips: string[] = [];
-      const check = (): void => {
-        const row = document.querySelector(`[data-machine-header="${name}"]`)?.getAttribute("title") ?? "no row";
-        if (row !== `${name}, connected` && row !== `${name}, reconnecting`) flips.push(`row: ${row}`);
-        for (const group of document.querySelectorAll("section[aria-labelledby]")) {
-          const title = document.getElementById(group.getAttribute("aria-labelledby") ?? "")?.textContent ?? "";
-          if (title.trim().startsWith("Offline")) flips.push(`group: ${title.trim()}`);
-        }
-        if (document.querySelector(`[data-terminal="${address}"]`) === null) flips.push("tab: terminal view gone");
-      };
-      check();
-      new MutationObserver(check).observe(document.body, {
-        subtree: true,
-        childList: true,
-        attributes: true,
-        characterData: true,
-      });
-      Object.assign(window, { flips });
-    },
-    [MACHINE_NAME, terminal] as const,
-  );
-}
-
-const flips = (page: Page): Promise<string[]> =>
-  page.evaluate(() => [...new Set((window as unknown as { flips: string[] }).flips)]);
-
 test.describe("a machine whose line blips (#904)", () => {
   let address = "";
   test.beforeEach(() => {
@@ -79,7 +45,7 @@ test.describe("a machine whose line blips (#904)", () => {
     await agentRow(page, "crunch", true).click();
     const terminal = `${MACHINE_NAME}/${address}`;
     await expect(page.locator(`[data-terminal="${terminal}"]`)).toBeVisible({ timeout: 15_000 });
-    await recordFlips(page, terminal);
+    await recordFlips(page, MACHINE_NAME, terminal);
 
     // A line that hc redials at once: the drop alone, over a dial as slow as a loaded runner's. The next blip must find
     // hc's redial landed and no dial still on its way: one still dialing then gets past the refusal and lands anyway.

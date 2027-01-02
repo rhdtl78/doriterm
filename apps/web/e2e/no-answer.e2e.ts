@@ -57,6 +57,28 @@ test("a line that leaves a key without any sign for 10 s is said, Connected goes
   await expect(page.locator("[data-held-input], [data-unsent-input]").filter({ visible: true }).first()).toBeVisible();
 });
 
+test("behind a silence of 10 s the terminal is held, and what is typed on goes once the line does", async ({
+  page,
+}) => {
+  const { wire, terminal } = await openTerminal(page);
+  await page.keyboard.type("echo one-$((40+1))");
+  await page.keyboard.press("Enter");
+  await expect(terminal).toContainText("one-41");
+  wire.pause();
+  await page.keyboard.type("echo lost-$((40+2))");
+  await page.keyboard.press("Enter");
+  const held = page.locator("[data-held-input]").filter({ visible: true }).first();
+  await expect(held).toBeVisible({ timeout: SAID_AFTER_MS + 5_000 });
+  await page.getByRole("button", { name: "Type on" }).first().click();
+  await expect(held).toHaveCount(0);
+  await page.keyboard.type("echo kept-$((40+3))");
+  await page.keyboard.press("Enter");
+  wire.goOn();
+  await expect(terminal).toContainText("kept-43", { timeout: SAID_AFTER_MS });
+  await expect(held).toHaveCount(0);
+  await expect(terminal).not.toContainText("lost-42");
+});
+
 test("a slow line that answers is never called silent, with a large paste on its way and keys behind it", async ({
   page,
 }) => {

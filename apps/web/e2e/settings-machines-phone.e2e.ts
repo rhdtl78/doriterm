@@ -50,12 +50,22 @@ test("a row with no control is only its text: no empty control line under it", a
 });
 
 test.describe("an offline machine with a long name", () => {
+  // Set once the rename to LONG has landed: only then is there a rename back to do.
+  let renamed = false;
   test.beforeEach(() => {
     hcOn("host", ["machine", "rename", MACHINE_NAME, LONG]);
+    renamed = true;
   });
   test.afterEach(() => {
-    hcOn("host", ["machine", "rename", LONG, MACHINE_NAME]);
-    reconnect();
+    // Reconnect whatever the rename back does, under the name the machine then has.
+    let name = renamed ? LONG : MACHINE_NAME;
+    try {
+      if (renamed) hcOn("host", ["machine", "rename", LONG, MACHINE_NAME]);
+      name = MACHINE_NAME;
+    } finally {
+      renamed = false;
+      reconnect(name);
+    }
   });
 
   test("keeps Try again and Remove… inside the screen, under its description", async ({ page }) => {

@@ -1,5 +1,6 @@
+import type { Session } from "../roster/session.ts";
 import type { AgentStatus } from "@doriface/ui";
-import { agentStatus, type Session } from "./attention.ts";
+import { agentStatus } from "./attention.ts";
 
 /**
  * How long an agent's turn between Working and Idle has to hold before its row moves to the other group (#1949). An

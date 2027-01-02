@@ -5,7 +5,7 @@ import { Reconciler } from "./reconciler.ts";
 import { FakeClock } from "./testing/fake-clock.ts";
 import { FakeMachines, hcError } from "./testing/fake-machines.ts";
 import { hostIdFor } from "./testing/hc-mesh.ts";
-import type { MemberEntry } from "./authorize-index.ts";
+import type { MemberEntry } from "../state/authorize-index.ts";
 import type { MeshView } from "./mesh-view.ts";
 import { meshVia } from "./via.ts";
 

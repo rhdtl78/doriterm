@@ -16,7 +16,7 @@ import { pushSettings, type PushView } from "../push/push-settings.ts";
 import { useMachineOrder } from "../workspace/use-machine-order.ts";
 import { useMachines } from "../roster/use-machines.ts";
 import { noticeControls } from "./notice-controls.ts";
-import { sectionStackClass } from "./row-classes.ts";
+import { sectionStackClass } from "../appearance/row-classes.ts";
 import { Subgroup } from "./settings-layout.tsx";
 import { SwitchRow } from "./switch-row.tsx";
 

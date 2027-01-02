@@ -45,6 +45,14 @@ describe("an accept from another machine", () => {
     ]);
   });
 
+  test("that is refused stands in the log by its code alone", async () => {
+    const { link, logs } = await framed(nobody, undefined, async () => {
+      throw new AcceptRefused("person_only", "words from the screen");
+    });
+    await link.send(accept(1, {}));
+    expect(logs).toEqual(['refused an accept from another machine for "t3": person_only']);
+  });
+
   test("is judged by what its method types, and nothing else of the call goes on", async () => {
     const judged: unknown[] = [];
     const { link, sent } = await framed(nobody, undefined, async (...given) => void judged.push(given[2]));

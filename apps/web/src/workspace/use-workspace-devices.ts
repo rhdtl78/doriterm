@@ -1,5 +1,5 @@
 import { machineOf, type TerminalRunParams } from "@doriface/protocol";
-import { useCommittedRef } from "@doriface/ui";
+import { useCommittedRef, useSteady } from "@doriface/ui";
 import { useCallback, useMemo, useState } from "react";
 import type { ConnectDeviceTab } from "../roster/use-machines.ts";
 import { useResumeEnds } from "./resume-ends.ts";
@@ -8,11 +8,10 @@ import type { Showing } from "./showing.ts";
 import { useOpenPanes } from "./use-open-panes.ts";
 import type { WorkspaceState, WorkspaceRoute } from "./use-workspace-state.ts";
 import type { MachineRuns } from "./use-machine-runs.ts";
-import { useSteady } from "./steady.ts";
 
 /** Keep the machines context stable across terminal output and route changes. */
 export function useWorkspaceDevices(
-  { connection, roster, fed, layout, entries, moveMachine }: WorkspaceState,
+  { connection, roster, fed, layout, entries, moveMachine, coming }: WorkspaceState,
   { showOnPhone }: WorkspaceRoute,
   runs: MachineRuns,
 ) {
@@ -78,6 +77,7 @@ export function useWorkspaceDevices(
       remove: removeHere,
       refresh,
       moveMachine,
+      coming,
       start: (params: TerminalRunParams) => start(params, inNewSpaceNow.current),
       newTerminalOn: (machine: string) => start({ on: machine }, inNewSpaceNow.current),
     }),
@@ -97,6 +97,7 @@ export function useWorkspaceDevices(
       removeHere,
       refresh,
       moveMachine,
+      coming,
       inNewSpaceNow,
       start,
     ],

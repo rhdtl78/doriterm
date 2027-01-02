@@ -1,7 +1,6 @@
-import { createContext, useContext, useEffect, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect } from "react";
+import { StoredValue, useValue } from "../storage/value-store.ts";
 import { ScreenAwake, type ScreenWakeLock } from "./wake-lock.ts";
-import { guardedLocalStorage } from "../storage/guarded.ts";
-import { Listeners } from "../storage/listeners.ts";
 
 const KEY = "doriface.device.keep-awake";
 
@@ -16,29 +15,9 @@ export function screenWakeLock(scope: object = globalThis.navigator): ScreenWake
 }
 
 /** Off unless stored as on; storage that refuses the read leaves it off, so the app still starts. */
-function storedKeepAwake(): boolean {
-  return guardedLocalStorage().getItem(KEY) === "true";
-}
+export const keepAwakeStore = new StoredValue(KEY, (stored) => stored === "true");
 
-class KeepAwakeStore {
-  #value = storedKeepAwake();
-  readonly #listeners = new Listeners();
-  get value(): boolean {
-    return this.#value;
-  }
-  readonly subscribe = this.#listeners.subscribe;
-  set(value: boolean): void {
-    this.#value = value;
-    guardedLocalStorage().setItem(KEY, String(value));
-    this.#listeners.notify();
-  }
-}
-
-export const keepAwakeStore = new KeepAwakeStore();
-
-export function useKeepAwake(): boolean {
-  return useSyncExternalStore(keepAwakeStore.subscribe, () => keepAwakeStore.value);
-}
+export const useKeepAwake = (): boolean => useValue(keepAwakeStore);
 
 const lock = screenWakeLock();
 const awake = lock === null ? null : new ScreenAwake(lock, document);

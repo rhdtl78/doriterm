@@ -1,7 +1,7 @@
+import type { Session } from "../roster/session.ts";
 import { AGENT_MARKS } from "@doriface/ui";
 import { describe, expect, test } from "bun:test";
 import { AGENT_KINDS, agentKind } from "./agent-kind.ts";
-import type { Session } from "./attention.ts";
 
 const terminal = (extra: Partial<Session> = {}): Session => ({
   address: "t1",

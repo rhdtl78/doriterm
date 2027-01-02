@@ -8,11 +8,11 @@ import { InviteField } from "../pair/invite-field.tsx";
 import { qrModules } from "../pair/qr.ts";
 import { AgentInvite } from "../settings/agent-invite.tsx";
 import { JoinCommandBlock } from "./join-command-block.tsx";
-import { useJoinOffer, webInviteLink } from "./join-command.ts";
+import { useJoinOffer, webInviteLink } from "../mesh/join-command.ts";
 import { WaitingAnswer } from "./waiting-answer.tsx";
 import type { MachineEntry } from "../roster/machine-entries.ts";
 import { useMachines } from "../roster/use-machines.ts";
-import { useWidthTier } from "../layout/width-tier.ts";
+import { useWidthTier } from "../device/width-tier.ts";
 import type { ConnectDeviceTab } from "../roster/use-machines.ts";
 
 const NO_TERMINALS: readonly Terminal[] = [];

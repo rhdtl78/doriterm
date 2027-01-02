@@ -1,9 +1,10 @@
+import { machineOf } from "@doriface/protocol";
 import type { Terminal } from "@doriface/protocol";
 import type { AgentStatus } from "@doriface/ui";
 import { statusRank } from "@doriface/ui";
 import { agentStatus } from "../workspace/attention.ts";
 import { capped, stripControls } from "./command-label.ts";
-import { machineOf, terminalTitle } from "../workspace/model.ts";
+import { terminalTitle } from "../workspace/model.ts";
 
 export interface Running {
   readonly address: string;

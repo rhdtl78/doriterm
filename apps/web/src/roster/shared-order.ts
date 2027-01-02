@@ -4,7 +4,6 @@ import {
   type DocEdit,
   type DocState,
   DocWriteError,
-  LayoutDoc,
   laterRank,
   mergedOrders,
   type OrderRank,
@@ -12,17 +11,12 @@ import {
   readOrderDocument,
   stampOrder,
 } from "@doriface/protocol/layout";
-import { type Schedule, timers } from "./feed.ts";
-import { Reread } from "./reread.ts";
+import { LayoutDocs, type LayoutDocsOptions } from "./docs.ts";
 
-export interface SharedOrderOptions {
+export interface SharedOrderOptions extends Pick<LayoutDocsOptions, "reading" | "schedule"> {
   /** This device's id in each write's stamp. */
   readonly device?: string;
   readonly now?: () => number;
-  /** Whether a copy whose read failed may be read again now (Reread, #2443): the roster is in use on an open link. */
-  readonly reading?: () => boolean;
-  /** When a failed read is read again (Reread); real timers by default. */
-  readonly schedule?: Schedule;
 }
 
 type Ready = Extract<DocState, { readonly phase: "ready" }>;
@@ -39,14 +33,11 @@ const sameRank = (a: OrderRank | null, b: OrderRank | null): boolean =>
  * compare-and-set; a copy another device moved meanwhile gets the move made again on its order, so both moves stay.
  */
 export class SharedOrder {
-  readonly #calls: DocCalls;
   readonly #changed: (state: DocState) => void;
   readonly #device: string;
   readonly #now: () => number;
-  readonly #live = new Map<string | null, LayoutDoc>();
-  readonly #rereads = new Map<string | null, Reread>();
-  readonly #reading: () => boolean;
-  readonly #schedule: Schedule;
+  /** Every machine's copy. */
+  readonly docs: LayoutDocs;
   /** The rank each copy is being brought up to, so a copy is not written twice for one write. */
   readonly #raising = new Map<string | null, OrderRank>();
   /** The highest count this device has stamped: two writes in one millisecond must never share a rank. */
@@ -57,12 +48,10 @@ export class SharedOrder {
   #wasSettled = false;
 
   constructor(calls: DocCalls, changed: (state: DocState) => void, options: SharedOrderOptions = {}) {
-    this.#calls = calls;
+    this.docs = new LayoutDocs(calls, () => this.#landed(), { ...options, read: readOrderDocument });
     this.#changed = changed;
     this.#device = options.device ?? crypto.randomUUID();
     this.#now = options.now ?? Date.now;
-    this.#reading = options.reading ?? (() => true);
-    this.#schedule = options.schedule ?? timers;
   }
 
   /**
@@ -70,7 +59,7 @@ export class SharedOrder {
    * rather than copies still on their way.
    */
   get settled(): boolean {
-    const copies = [...this.#live.values()].map((doc) => doc.state.phase);
+    const copies = [...this.docs.held.values()].map((doc) => doc.state.phase);
     return this.#listed && copies.length > 0 && copies.every((phase) => phase === "ready");
   }
 
@@ -85,44 +74,10 @@ export class SharedOrder {
    */
   sync(ids: ReadonlySet<string | null>, reread: boolean, listed = false): void {
     if (listed) this.#listed = true;
-    let dropped = false;
-    for (const id of this.#live.keys()) {
-      if (ids.has(id)) continue;
-      this.#live.delete(id);
-      this.#rereads.get(id)?.stop();
-      this.#rereads.delete(id);
-      dropped = true;
-    }
-    for (const id of ids) {
-      const held = this.#live.get(id);
-      if (held !== undefined) {
-        if (reread) void held.refresh();
-        continue;
-      }
-      const doc: LayoutDoc = new LayoutDoc(
-        this.#calls,
-        id,
-        (state) => {
-          this.#rereads.get(id)?.published(state.phase);
-          this.#landed();
-        },
-        readOrderDocument,
-      );
-      this.#live.set(id, doc);
-      this.#rereads.set(id, new Reread(() => void doc.refresh(), this.#reading, this.#schedule));
-      void doc.refresh();
-    }
+    const dropped = [...this.docs.held.keys()].some((id) => !ids.has(id));
+    this.docs.sync(ids, reread);
     // A machine read that leaves the copies as they were changes nothing, and tells no one (#2184).
     if (dropped) this.#landed();
-  }
-
-  /** Whether a copy of `id`'s order is held, so a doc event for it can be read now rather than kept for later. */
-  holds(id: string | null): boolean {
-    return this.#live.has(id);
-  }
-
-  heard(id: string | null, version: number): void {
-    void this.#live.get(id)?.heard(version);
   }
 
   /**
@@ -132,13 +87,13 @@ export class SharedOrder {
   async edit(change: DocEdit): Promise<boolean> {
     // A copy last read unreadable or not at all is read again first: another device may have repaired it and its doc
     // event may not have landed yet, so a Retry right after the repair is made on the repaired copy (#2436, #3583).
-    const stale = [...this.#live.values()].filter(
+    const stale = [...this.docs.held.values()].filter(
       (doc) => doc.state.phase === "unreadable" || doc.state.phase === "unavailable",
     );
     await Promise.all(stale.map((doc) => doc.refresh()));
     const state = this.#state;
     // A copy that cannot be read is never written over on a guess: the move waits until it is fixed or gone.
-    const refused = [...this.#live.values()].map((doc) => doc.state).find((copy) => copy.phase === "unreadable");
+    const refused = [...this.docs.held.values()].map((doc) => doc.state).find((copy) => copy.phase === "unreadable");
     const blocked = refused ?? (state.phase === "ready" ? undefined : state);
     if (blocked !== undefined) {
       const detail = blocked.phase === "loading" ? "it is still loading" : blocked.reason;
@@ -150,7 +105,7 @@ export class SharedOrder {
     const base = orderRank(state.doc);
     const rank = this.#rankAfter(base);
     const written = stampOrder(next, rank);
-    const copies = [...this.#live].filter(([, doc]) => doc.state.phase === "ready");
+    const copies = [...this.docs.held].filter(([, doc]) => doc.state.phase === "ready");
     const results = await Promise.allSettled(
       copies.map(([, doc]) => doc.edit((current) => this.#onto(current, { written, base, rank }, change))),
     );
@@ -183,7 +138,7 @@ export class SharedOrder {
   }
 
   #landed(): void {
-    const ready = [...this.#live].flatMap(([id, doc]) =>
+    const ready = [...this.docs.held].flatMap(([id, doc]) =>
       doc.state.phase === "ready" ? [{ id, state: doc.state }] : [],
     );
     const next = this.#merged(ready);
@@ -198,7 +153,7 @@ export class SharedOrder {
   }
 
   #merged(ready: readonly { readonly id: string | null; readonly state: Ready }[]): DocState {
-    if (ready.length === 0) return this.#live.get(null)?.state ?? { phase: "loading" };
+    if (ready.length === 0) return this.docs.stateOf(null) ?? { phase: "loading" };
     const winner = this.#winner(ready);
     if (winner !== null) return { phase: "ready", doc: winner, version: 0 };
     const order = mergedOrders(this.#routingFirst(ready).map(({ state }) => state.doc));
@@ -228,13 +183,13 @@ export class SharedOrder {
       // The per-core orders are merged once: only when every machine's copy is held and read, never on the routing
       // core's alone, or the others' orders would count as behind and be overwritten unmerged.
       // A copy whose read failed is not read either: merging without it would overwrite its order unmerged (#2534 review).
-      if (!this.#listed || [...this.#live.values()].some((doc) => doc.state.phase !== "ready")) return;
+      if (!this.#listed || [...this.docs.held.values()].some((doc) => doc.state.phase !== "ready")) return;
       rank = this.#rankAfter(null);
       target = stampOrder(target, rank);
     }
     for (const { id, state: copy } of ready) {
       if (!laterRank(rank, orderRank(copy.doc)) || sameRank(this.#raising.get(id) ?? null, rank)) continue;
-      const doc = this.#live.get(id);
+      const doc = this.docs.live(id);
       if (doc === undefined) continue;
       const goal = rank;
       const value = target;

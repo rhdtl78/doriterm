@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ActionsPaused } from "../keys/dispatcher.ts";
+import { ActionsPaused } from "../device/actions-paused.ts";
 import { pushChannel } from "./push-channel.ts";
 import { type PresenceSink, usePushPresence } from "./use-push-presence.ts";
 

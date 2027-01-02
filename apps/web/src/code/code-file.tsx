@@ -8,6 +8,14 @@ export const REVEAL_MS = 1600;
 
 const ITEM = "file";
 
+function markLines(handle: CodeViewHandle<undefined, undefined>, span: CodeSelection | undefined): void {
+  if (span === undefined) handle.clearSelectedLines();
+  else handle.setSelectedLines({ id: ITEM, range: { start: span.startLine, end: span.endLine } });
+}
+
+/** Whole lines of the file, from 1 and both included, already clipped to its last line. */
+export type CodeSelection = { readonly startLine: number; readonly endLine: number };
+
 export interface CodeFileProps {
   /** The file's name: Pierre picks the language from its extension. */
   readonly name: string;
@@ -18,6 +26,8 @@ export interface CodeFileProps {
   readonly line?: number;
   /** Text whose matches Pierre's find bar marks, the first in view; empty or absent closes the bar. */
   readonly find?: string;
+  /** Lines to mark until they are cleared (the pane's selection); absent clears the mark. */
+  readonly selection?: CodeSelection;
   readonly className?: string;
 }
 
@@ -32,6 +42,7 @@ export default function CodeFile({
   wrap = false,
   line,
   find,
+  selection,
   className,
 }: CodeFileProps) {
   const view = useRef<CodeViewHandle<undefined, undefined>>(null);
@@ -53,13 +64,35 @@ export default function CodeFile({
     [lineNumbers, wrap],
   );
 
+  // The selection is the pane's mark: it stays until the pane clears it, and a reveal's mark gives way back to it.
+  const from = selection?.startLine;
+  const to = selection?.endLine;
+  const selected = useRef<CodeSelection | undefined>(undefined);
+  useEffect(() => {
+    const span = from === undefined || to === undefined ? undefined : { startLine: from, endLine: to };
+    selected.current = span;
+    const handle = view.current;
+    if (handle !== null) markLines(handle, span);
+  }, [from, to, items]);
+
+  // A new first line brings the selection into view, so its mark is on screen. A reload keeps the scroll the person left,
+  // also when it changes where a range past the end is clipped.
+  useEffect(() => {
+    const handle = view.current;
+    if (handle === null || from === undefined) return;
+    handle.scrollTo({ type: "line", id: ITEM, lineNumber: from, align: "center" });
+  }, [from, shown.name]);
+
   useEffect(() => {
     const handle = view.current;
     if (handle === null || line === undefined) return;
     handle.scrollTo({ type: "line", id: ITEM, lineNumber: line, align: "center" });
     handle.setSelectedLines({ id: ITEM, range: { start: line, end: line } });
-    const clear = setTimeout(() => handle.clearSelectedLines(), REVEAL_MS);
-    return () => clearTimeout(clear);
+    const clear = setTimeout(() => markLines(handle, selected.current), REVEAL_MS);
+    return () => {
+      clearTimeout(clear);
+      if (view.current !== null) markLines(view.current, selected.current);
+    };
     // A file's new text (a reload) keeps the scroll the person left; a new line or another file reveals again.
   }, [line, shown.name]);
 

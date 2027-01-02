@@ -4,6 +4,7 @@ import { AttachedMirror } from "./attached-mirror.ts";
 import { shareable } from "./attached-doc.ts";
 import { type AttachedServeOptions, serveAttached } from "./attached-serve.ts";
 import { spawnChildLink } from "./hc-machines.ts";
+import { sshConfigOf } from "./ssh-line.ts";
 import type { DocStore } from "./status-doc.ts";
 import { DialPolicy, type DialLimits, type DueReason } from "./dial-policy.ts";
 import { MeshDriver } from "./driver.ts";
@@ -11,7 +12,7 @@ import { Gossip, type GossipOptions } from "./gossip.ts";
 import type { HcMachines } from "./hc-machines.ts";
 import { LineGrants } from "./line-grants.ts";
 import { Reconciler } from "./reconciler.ts";
-import type { MemberEntry } from "./authorize-index.ts";
+import type { MemberEntry } from "../state/authorize-index.ts";
 
 export interface MeshRuntimeOptions extends Omit<GossipOptions, "policy"> {
   readonly machines: HcMachines;
@@ -30,7 +31,9 @@ export interface MeshRuntimeOptions extends Omit<GossipOptions, "policy"> {
   /** Runs the reach to a machine attached here, for a member's line to it; a child process by default. */
   /** This core's own look at a terminal: what a member types into a machine attached here is held to it. */
   readonly look: AttachedServeOptions["look"];
-  readonly spawnReach?: (argv: readonly string[]) => ByteLink;
+  readonly spawnReach?: AttachedServeOptions["spawn"];
+  /** Reads the person's ssh configuration for that machine; ssh -G by default. */
+  readonly sshConfig?: AttachedServeOptions["sshConfig"];
   readonly limits?: DialLimits;
 }
 
@@ -46,6 +49,8 @@ export class MeshRuntime {
   readonly driver: MeshDriver;
   readonly attached: AttachedMirror | undefined;
   readonly #options: MeshRuntimeOptions;
+  /** The machines attached here whose line, as it was last started, is cut off when it falls silent, by target. */
+  readonly #cutOff = new Set<string>();
   #stopped = false;
 
   constructor(options: MeshRuntimeOptions) {
@@ -101,6 +106,7 @@ export class MeshRuntime {
             selfHostId: options.identity.hostId,
             clock,
             log,
+            cutsOff: (machine) => machine.via !== true && this.#cutOff.has(machine.target),
             ...(writes === undefined ? {} : { writes }),
           });
   }
@@ -116,6 +122,7 @@ export class MeshRuntime {
     this.gossip.stop();
     this.reconciler.stop();
     this.attached?.stop();
+    this.policy.stop();
   }
 
   /** A member's line to a machine attached to this core (#2997); the session's key is a current machine member's. */
@@ -126,6 +133,14 @@ export class MeshRuntime {
       list: () => machines.list(),
       shareable: (machine) => shareable(machine, this.gossip.view, { program, stateDir }),
       spawn: this.#options.spawnReach ?? ((argv) => spawnChildLink(argv)),
+      program,
+      sshConfig: this.#options.sshConfig ?? sshConfigOf,
+      startsCutOff: ({ target }, cutsOff) => {
+        if (cutsOff === this.#cutOff.has(target)) return;
+        if (cutsOff) this.#cutOff.add(target);
+        else this.#cutOff.delete(target);
+        void this.attached?.sync();
+      },
       look,
       refusal: (coreId) => {
         const index = store.authorizeIndex();

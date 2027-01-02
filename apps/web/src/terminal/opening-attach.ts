@@ -1,3 +1,4 @@
+import { trackOpening } from "../connection/opening-attaches.ts";
 import {
   type AttachOptions,
   type HcConnection,
@@ -38,31 +39,6 @@ export function historyLinesLimit(): number {
 /** The grid a view last fitted to; null until one has, and then nothing is attached ahead (#4695). */
 let lastSize: { readonly cols: number; readonly rows: number } | null = null;
 const opening = new WeakMap<object, Map<string, OpeningAttach>>();
-/** Opening attaches not yet answered, by connection and by the machine their address names (null: the core itself). */
-const unanswered = new WeakMap<object, Map<string | null, Set<Promise<unknown>>>>();
-
-function track(connection: object, address: string, stream: Promise<unknown>): void {
-  const byMachine = unanswered.get(connection) ?? new Map<string | null, Set<Promise<unknown>>>();
-  unanswered.set(connection, byMachine);
-  const machine = machineOf(address) ?? null;
-  const pending = byMachine.get(machine) ?? new Set<Promise<unknown>>();
-  byMachine.set(machine, pending);
-  pending.add(stream);
-  const forget = (): void => {
-    pending.delete(stream);
-  };
-  stream.then(forget, forget);
-}
-
-/**
- * Settles once every opening attach to `machine` (null: the core itself) sent so far has been answered. A layout write
- * waits for it (#1351): hc makes a document durable on disk while it holds its state, so an attach that reached the
- * core behind that write waited for the disk, by tens to hundreds of ms on a busy one.
- */
-export function openingAttachesAnswered(connection: object, machine: string | null): Promise<unknown> {
-  const pending = unanswered.get(connection)?.get(machine);
-  return pending === undefined || pending.size === 0 ? Promise.resolve() : Promise.allSettled(pending);
-}
 
 /** The two calls a run with its attach makes, on one connection. */
 export interface OpeningCalls {
@@ -143,7 +119,7 @@ export async function runWithAttach(
   );
   // Settled by whoever takes it, or closed here when nobody will: never an unhandled rejection.
   stream.catch(() => undefined);
-  track(connection, terminal, stream);
+  trackOpening(connection, terminal, stream);
   const byAddress = opening.get(connection) ?? new Map<string, OpeningAttach>();
   opening.set(connection, byAddress);
   const ahead: OpeningAttach = { cols, rows, display, stream, fresh: true };
@@ -183,7 +159,7 @@ export function attachAhead(
     { autoCredit: false },
   );
   stream.catch(() => undefined);
-  track(connection, address, stream);
+  trackOpening(connection, address, stream);
   byAddress.set(address, { cols, rows, display, stream, fresh: false });
 }
 

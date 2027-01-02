@@ -3,7 +3,7 @@ import { EmptyState, IconButton } from "@doriface/ui";
 import { markAt } from "@doriface/protocol";
 import { ChevronLeft, FolderX } from "lucide-react";
 import { useEffect, useState } from "react";
-import { PushedScreen } from "../workspace/pushed-screen.tsx";
+import { PushedScreen } from "../transitions/pushed-screen.tsx";
 import { fileName } from "../viewer/viewer-kind.ts";
 import { MARK_WORDS } from "./file-tree.ts";
 import { entryTarget, folderPath, homeShort, recentDetail } from "./phone-files-place.ts";

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { coreWriters, deviceOfferOpen, stopWriter, waitsForOwner } from "./host-writers.ts";
+import { coreWriters, DEVICE_OFFER_OPEN, INVITE_OPEN, shownOffer, stopWriter, waitsForOwner } from "./host-writers.ts";
 import { PairingStore } from "./state/pairing.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -104,18 +104,19 @@ function offerIn(mesh: boolean, at: number) {
   }
 }
 
-describe("a client's own invite request and an open device offer (#3520)", () => {
-  test("a live device offer is not replaced by a client's own invite request", () => {
+describe("a client's own invite request and an open offer (#3520, #5398)", () => {
+  test("a live offer for a device or a computer is not replaced by a client's own invite request", () => {
     const now = Date.now();
-    expect(deviceOfferOpen(offerIn(false, now), now + 1_000)).toBe(true);
+    expect(shownOffer(offerIn(false, now), now + 1_000)).toBe(DEVICE_OFFER_OPEN);
+    expect(shownOffer(offerIn(true, now), now + 1_000)).toBe(INVITE_OPEN);
   });
 
-  test("a mesh offer, an expired device offer or no offer leaves the request to open its invite", () => {
+  test("the client's own invite before, an expired offer or no offer leaves the request to open its invite", () => {
     const now = Date.now();
-    expect(deviceOfferOpen(offerIn(true, now), now + 1_000)).toBe(false);
-    const device = offerIn(false, now);
-    expect(deviceOfferOpen(device, device.expiresAt)).toBe(false);
-    expect(deviceOfferOpen(undefined, now)).toBe(false);
+    expect(shownOffer({ ...offerIn(true, now), own: true }, now + 1_000)).toBeUndefined();
+    for (const offer of [offerIn(false, now), offerIn(true, now)])
+      expect(shownOffer(offer, offer.expiresAt)).toBeUndefined();
+    expect(shownOffer(undefined, now)).toBeUndefined();
   });
 
   test("a device, an assistant or a machine that waits for the owner stays; the app's own attempt before does not count", () => {

@@ -1,6 +1,5 @@
-import type { HcConnection } from "@doriface/client";
 import type { HcEvent } from "@doriface/protocol";
-import { type DocState, LAYOUT_DOC, ORDER_DOC, PINS_DOC, readPinsDocument } from "@doriface/protocol/layout";
+import { type DocCalls, LAYOUT_DOC, ORDER_DOC, PINS_DOC, readPinsDocument } from "@doriface/protocol/layout";
 import { readUiDocument, UI_DOC } from "@doriface/protocol/panels";
 import { machineKey } from "./machine-entries.ts";
 import type { RosterChange } from "./changes.ts";
@@ -11,10 +10,13 @@ import { RosterFeed, type Schedule, timers } from "./feed.ts";
 import { LineWatch } from "./line-watch.ts";
 import { LiveTerminals } from "./live-terminals.ts";
 import type { RosterLink } from "./link.ts";
-import { MachineRoster, type MachinesRead } from "./machines.ts";
+import { browserTiming, type PageTiming } from "./page-timing.ts";
+import { MachineRoster } from "./machines.ts";
 import { SharedOrder } from "./shared-order.ts";
 import { NO_TERMINALS, sameShape, type TerminalsState } from "./terminals-state.ts";
 import type { TerminalMap } from "./terminals.ts";
+import { UnheardDocs } from "./unheard-docs.ts";
+import type { RosterSnapshot } from "./roster-snapshot.ts";
 
 /**
  * hc sends no event when a machine's line comes up, drops or wants a login; `missed` covers a line that comes back
@@ -25,63 +27,13 @@ import type { TerminalMap } from "./terminals.ts";
  */
 export const MACHINE_REFRESH_MS = 10_000;
 
-export interface RosterSnapshot {
-  /**
-   * The terminals as of their last change of shape: a `title` or a `foreground` that keeps its directory is not one, so
-   * a burst of either leaves this snapshot (and every surface that reads it) as it is (#2607). What a terminal shows
-   * right now is read from `roster.live`.
-   */
-  readonly terminals: TerminalsState;
-  readonly machines: MachinesRead;
-  /** The person's machine order, read from every machine's `doriface` document as one (#2531). */
-  readonly order: DocState;
-  /** Counts layout documents landing: readers take each document's state from `roster.docs` as they render. */
-  readonly docsLanded: number;
-}
-
 /** A `doc` event as the feed carried it: which machine's document (null for this core's), its name and version. */
 export type DocHeard = (machine: string | null, name: string, version: number) => void;
 
-export interface RosterOptions {
+export interface RosterOptions extends Partial<PageTiming> {
   readonly schedule?: Schedule;
-  readonly every?: (run: () => void, ms: number) => () => void;
-  readonly visible?: () => boolean;
-  readonly whenVisible?: (run: () => void) => () => void;
-  readonly whenAway?: (run: (away: boolean) => void) => () => void;
   readonly now?: () => number;
 }
-
-const browser = {
-  every: (run: () => void, ms: number): (() => void) => {
-    const timer = setInterval(run, ms);
-    return () => clearInterval(timer);
-  },
-  visible: (): boolean => typeof document === "undefined" || document.visibilityState === "visible",
-  whenVisible: (run: () => void): (() => void) => {
-    if (typeof document === "undefined") return () => undefined;
-    const listener = (): void => {
-      if (document.visibilityState === "visible") run();
-    };
-    document.addEventListener("visibilitychange", listener);
-    return () => document.removeEventListener("visibilitychange", listener);
-  },
-  /** A page put out of view may never run again (a phone), and one that reloads or closes may not be hidden first. */
-  whenAway: (run: (away: boolean) => void): (() => void) => {
-    if (typeof document === "undefined") return () => undefined;
-    const follow = (): void => run(document.visibilityState === "hidden");
-    const leave = (): void => run(true);
-    document.addEventListener("visibilitychange", follow);
-    window.addEventListener("pageshow", follow);
-    window.addEventListener("pagehide", leave);
-    // A page restored in the background starts hidden, and one shown again while nobody listened is no longer away.
-    follow();
-    return () => {
-      document.removeEventListener("visibilitychange", follow);
-      window.removeEventListener("pageshow", follow);
-      window.removeEventListener("pagehide", leave);
-    };
-  },
-};
 
 /**
  * The one source of a core's roster for every surface: its terminals, its machines and their layout documents, and its
@@ -98,13 +50,13 @@ export class Roster {
   /** Each machine's `doriterm.ui` document: the inspector column of each space and who holds a panel (#3130). */
   readonly ui: LayoutDocs;
   readonly order: SharedOrder;
-  readonly #options: RosterOptions;
+  readonly #schedule: Schedule | undefined;
+  readonly #timing: PageTiming;
   /** Every terminal as it stands now; `snapshot.terminals` holds them as of their last change of shape. */
   readonly live: LiveTerminals;
   readonly #listeners = new Set<() => void>();
   readonly #changes = new Set<(change: RosterChange) => void>();
-  /** Doc events heard for a machine the last list did not hold a document for, by the name hc used: versions. */
-  readonly #unheard = new Map<string, ReadonlyMap<string, number>>();
+  readonly #unheard = new UnheardDocs();
   readonly #docHeard = new Set<DocHeard>();
   readonly #gaps = new Set<() => void>();
   readonly #lines: LineWatch;
@@ -116,7 +68,8 @@ export class Roster {
 
   constructor(connection: RosterLink, options: RosterOptions = {}) {
     this.#connection = connection;
-    this.#options = options;
+    this.#schedule = options.schedule;
+    this.#timing = { ...browserTiming, ...options };
     this.live = new LiveTerminals(() => this.subscribe(() => undefined));
     const call: RosterLink["call"] = (method, ...args) => this.#connection.call(method, ...args);
     // A failed document read is read again only while the roster is in use on an open connection (Reread).
@@ -126,42 +79,36 @@ export class Roster {
       () => call("machine.list"),
       (read, changes) => {
         this.#snapshot = { ...this.#snapshot, machines: read };
-        for (const docs of this.#perMachine().values()) docs.sync(this.#wanted(), false);
-        this.order.sync(this.#wanted(), false, read.listed > 0);
-        this.#replayUnheard();
+        this.#sync(false);
+        this.#unheard.replay((name) => this.#idOf(name), this.#perMachine());
         this.#emit();
         for (const change of changes) for (const listener of this.#changes) listener(change);
       },
       options.now,
     );
+    const calls = (name: string): DocCalls => docCalls({ call }, () => this.machines.read.views, name);
+    const landed = (): void => {
+      this.#snapshot = { ...this.#snapshot, docsLanded: this.#snapshot.docsLanded + 1 };
+      this.#emit();
+    };
     this.docs = new LayoutDocs(
-      docCalls({ call }, () => this.machines.read.views),
+      calls(LAYOUT_DOC),
       (changes) => {
-        this.#snapshot = { ...this.#snapshot, docsLanded: this.#snapshot.docsLanded + 1 };
-        this.#emit();
+        landed();
         for (const change of changes) for (const listener of this.#changes) listener(change);
       },
       { name: `${connection.hello.core.id}.${LAYOUT_DOC}`, reading, schedule },
     );
-    this.pins = new LayoutDocs(
-      docCalls({ call }, () => this.machines.read.views, PINS_DOC),
-      () => {
-        this.#snapshot = { ...this.#snapshot, docsLanded: this.#snapshot.docsLanded + 1 };
-        this.#emit();
-      },
-      { name: `${connection.hello.core.id}.${PINS_DOC}`, read: readPinsDocument, reading, schedule },
-    );
-    this.ui = new LayoutDocs(
-      docCalls({ call }, () => this.machines.read.views, UI_DOC),
-      () => {
-        this.#snapshot = { ...this.#snapshot, docsLanded: this.#snapshot.docsLanded + 1 };
-        this.#emit();
-      },
-      // Its unsaved edits are not kept: a grant's names where this page listens, which the next page does not (#3207).
-      { read: readUiDocument, reading, schedule },
-    );
+    this.pins = new LayoutDocs(calls(PINS_DOC), landed, {
+      name: `${connection.hello.core.id}.${PINS_DOC}`,
+      read: readPinsDocument,
+      reading,
+      schedule,
+    });
+    // Its unsaved edits are not kept: a grant's names where this page listens, which the next page does not (#3207).
+    this.ui = new LayoutDocs(calls(UI_DOC), landed, { read: readUiDocument, reading, schedule });
     this.order = new SharedOrder(
-      docCalls({ call }, () => this.machines.read.views, ORDER_DOC),
+      calls(ORDER_DOC),
       (state) => {
         this.#snapshot = { ...this.#snapshot, order: state };
         this.#emit();
@@ -170,7 +117,7 @@ export class Roster {
     );
     this.#snapshot = { terminals: NO_TERMINALS, machines: this.machines.read, order: this.order.state, docsLanded: 0 };
     const lineRead = (): Promise<void> => (this.#connection.closed ? Promise.resolve() : this.machines.refresh(true));
-    this.#lines = new LineWatch(lineRead, options.every ?? browser.every, options.visible ?? browser.visible);
+    this.#lines = new LineWatch(lineRead, this.#timing.every, this.#timing.visible);
   }
 
   get snapshot(): RosterSnapshot {
@@ -214,6 +161,11 @@ export class Roster {
     return () => this.#changes.delete(listener);
   }
 
+  /** Whether events arrive now: without them, what a listener waits for may have happened unheard. */
+  get hears(): boolean {
+    return this.#feed?.open === true;
+  }
+
   onDoc(listener: DocHeard): () => void {
     this.#docHeard.add(listener);
     return () => this.#docHeard.delete(listener);
@@ -243,11 +195,8 @@ export class Roster {
 
   #start(): void {
     this.#feed = this.#openFeed();
-    const every = this.#options.every ?? browser.every;
-    const visible = this.#options.visible ?? browser.visible;
-    const whenVisible = this.#options.whenVisible ?? browser.whenVisible;
+    const { every, visible, whenVisible, whenAway } = this.#timing;
     const refresh = (): void => void this.machines.refresh();
-    const whenAway = this.#options.whenAway ?? browser.whenAway;
     const away = (gone: boolean): void => {
       for (const docs of this.#perMachine().values()) docs.away(gone);
     };
@@ -275,7 +224,7 @@ export class Roster {
         event: (event) => this.#event(event),
         gap: () => this.#gap(),
       },
-      this.#options.schedule,
+      this.#schedule,
       this.#known,
     );
     feed.start();
@@ -308,19 +257,18 @@ export class Roster {
     const machine = event.machine ?? null;
     const { name, version } = event.data;
     for (const listener of this.#docHeard) listener(machine, name, version);
-    const id = machine === null ? null : this.machines.read.views.find((view) => view.name === machine)?.id;
-    if (name === ORDER_DOC) {
-      if (id !== undefined && this.order.holds(id)) return this.order.heard(id, version);
-    } else {
-      const docs = this.#perMachine().get(name);
-      if (docs === undefined) return;
-      if (id !== undefined && docs.live(id) !== undefined) return docs.heard(id, version);
-    }
-    // The list is behind this event: the machine is unlisted, listed under an old name, or not connected yet, so no
-    // document of its is held. Keep what was heard by the name hc used and read the list again; the answer replays it.
+    const id = machine === null ? null : this.#idOf(machine);
+    const docs = this.#perMachine().get(name);
+    if (docs === undefined) return;
+    if (id !== undefined && docs.live(id) !== undefined) return docs.heard(id, version);
+    // No document of that machine is held: keep what was heard and read the list again; the answer replays it.
     if (machine === null) return;
-    this.#unheard.set(machine, new Map([...(this.#unheard.get(machine) ?? []), [name, version]]));
+    this.#unheard.heard(machine, name, version);
     void this.machines.refresh();
+  }
+
+  #idOf(machine: string): string | undefined {
+    return this.machines.read.views.find((view) => view.name === machine)?.id;
   }
 
   /** The documents every connected machine keeps, by the name hc gives them. */
@@ -329,33 +277,21 @@ export class Roster {
       [LAYOUT_DOC, this.docs],
       [PINS_DOC, this.pins],
       [UI_DOC, this.ui],
+      [ORDER_DOC, this.order.docs],
     ]);
   }
 
-  /** Each event the list was behind, now that a list carries its machine's name and that machine's documents are held. */
-  #replayUnheard(): void {
-    for (const [name, heard] of this.#unheard) {
-      const id = this.machines.read.views.find((view) => view.name === name)?.id;
-      if (id === undefined) continue;
-      const owed = [...heard].map(([doc, version]) => ({
-        live: doc === ORDER_DOC ? this.order.holds(id) : this.#perMachine().get(doc)?.live(id) !== undefined,
-        doc,
-        version,
-      }));
-      for (const { live, doc, version } of owed) {
-        if (!live) continue;
-        if (doc === ORDER_DOC) this.order.heard(id, version);
-        else void this.#perMachine().get(doc)?.live(id)?.heard(version);
-      }
-      if (owed.every(({ live }) => live)) this.#unheard.delete(name);
-    }
+  /** Holds the documents of every machine connected now; after a gap (`reread`) the held ones are read again. */
+  #sync(reread: boolean): void {
+    const wanted = this.#wanted();
+    for (const docs of [this.docs, this.pins, this.ui]) docs.sync(wanted, reread);
+    this.order.sync(wanted, reread, this.machines.read.listed > 0);
   }
 
   #gap(): void {
     // A gap reads every held document again, so nothing heard before it is still owed.
     this.#unheard.clear();
-    for (const docs of this.#perMachine().values()) docs.sync(this.#wanted(), true);
-    this.order.sync(this.#wanted(), true, this.machines.read.listed > 0);
+    this.#sync(true);
     void this.machines.refresh();
     for (const listener of this.#gaps) listener();
   }
@@ -368,19 +304,4 @@ export class Roster {
   #emit(): void {
     for (const listener of this.#listeners) listener();
   }
-}
-
-const rosters = new Map<string, Roster>();
-
-/** The roster of the core a connection reaches, shared by every surface; a reconnect attaches to the same one. */
-export function rosterFor(connection: HcConnection, options?: RosterOptions): Roster {
-  const id = connection.hello.core.id;
-  const known = rosters.get(id);
-  if (known !== undefined) {
-    known.attach(connection);
-    return known;
-  }
-  const roster = new Roster(connection, options);
-  rosters.set(id, roster);
-  return roster;
 }

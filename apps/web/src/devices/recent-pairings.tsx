@@ -6,12 +6,12 @@ import { useOpenNotices } from "../mesh/dismissed-notices.ts";
 import { MissingJoins } from "../mesh/missing-joins.tsx";
 import { shownName } from "../mesh/shown-name.ts";
 import { meshCallsOf } from "../mesh/use-mesh.ts";
-import { rosterFor } from "../roster/roster.ts";
+import { rosterFor } from "../roster/rosters.ts";
 import { pairingChanges, type Told, toldPairings } from "./told-pairings.ts";
+import { dayOf } from "../storage/day-of.ts";
 
 /** Two groups of the fingerprint: the id the list of devices shows. */
 const KEY_START = 9;
-const dayOf = (iso: string): string => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 
 const titleOf = ({ kind, name, unasked }: RecentPairing, machine: string | null): string =>
   `${kind === "agent" ? "An assistant" : "A device"} that calls itself "${shownName(name)}" was paired${machine === null ? "" : ` with ${machine}`}${unasked ? ", and nobody was asked" : ""}`;

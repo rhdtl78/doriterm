@@ -16,8 +16,7 @@ import {
   scanOutcomeOf,
 } from "./journey.ts";
 import { onboardingClock, sendTelemetry, trackTelemetry, usageDay } from "./runtime.ts";
-
-const reportError = (error: unknown): void => console.error(`telemetry: ${String(error)}`);
+import { reportError } from "./report-error.ts";
 
 /** One step of first run; the first one queued starts the clock every later step's `omo.elapsed_s` counts from. */
 export function trackOnboardingStep(step: OnboardingStep): void {

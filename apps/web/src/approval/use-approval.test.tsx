@@ -1,3 +1,4 @@
+import type { Session } from "../roster/session.ts";
 import { HcConnection } from "@doriface/client";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, beforeAll, expect, test } from "bun:test";
@@ -8,7 +9,6 @@ import { HELLO_REPLY_LINE } from "../../../../packages/client/src/testing/fixtur
 import { CLAUDE_PROMPT_SCREEN } from "../../../../packages/protocol/src/testing/approval-screens.ts";
 import { CLAUDE_BLOCKED, terminalAt } from "../../../../packages/protocol/src/testing/approval-terminal.ts";
 import { shareScreen } from "../terminal/mirrored-screens.ts";
-import type { Session } from "../workspace/model.ts";
 import { useApproval } from "./use-approval.ts";
 
 beforeAll(() => {

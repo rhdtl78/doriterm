@@ -4,11 +4,6 @@ import { useCallback, useEffect, useRef } from "react";
 const EDGE_PX = 32;
 const EDGE_STEP_PX = 8;
 
-/** Cancels a touch's tap, so the browser sends no mouse events for it. */
-export function cancelTap(touchEnd: TouchEvent): void {
-  if (touchEnd.cancelable) touchEnd.preventDefault();
-}
-
 /** Horizontal scroll step (px/frame) when a dragged tab hovers near either end of `box`. */
 export function edgeStep(clientX: number, box: Pick<DOMRect, "left" | "right">): number {
   if (clientX < box.left + EDGE_PX) return -EDGE_STEP_PX;

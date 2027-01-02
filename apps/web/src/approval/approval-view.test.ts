@@ -72,6 +72,12 @@ describe("the banner after an answer", () => {
     });
   });
 
+  test("an answer whose question was still seen after it is nobody's answer", () => {
+    const stood = { ...phone, stood: true as const };
+    expect(stateAfterAnswer({ kind: "lost", record: stood }, mark, YES, self)).toEqual({ kind: "unknown" });
+    expect(stateAfterPrompt(stood, self)).toBeUndefined();
+  });
+
   test("this device's own unconfirmed claim is not shown as another device's", () => {
     const own = { ...phone, client: self.client, by: self.by, outcome: "claimed" as const };
     expect(stateAfterAnswer({ kind: "lost", record: own }, mark, YES, self)).toEqual({

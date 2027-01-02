@@ -30,7 +30,7 @@ const NEXT_AFTER: Readonly<Record<AcceptRefused["code"], string>> = {
   not_open: "read its screen: another prompt is there, or none",
   usage: 'term.accept("<label>") presses the option\'s own keys',
   unread: "call it again",
-  not_closed: "read its screen before anything else: never repeat it blind",
+  not_closed: "read its screen; if the same prompt still stands, accept it again",
 };
 export const acceptError = ({ code, message }: AcceptRefused, address: string): DoritermError =>
   new DoritermError(

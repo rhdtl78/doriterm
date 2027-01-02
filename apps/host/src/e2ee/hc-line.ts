@@ -1,4 +1,6 @@
 /** hc 0.1.17's protocol generation: a hello naming another one is refused by hc and leaves the connection plain. */
+import { isJsonObject } from "@doriface/protocol";
+
 const HC_GENERATION = 1;
 /** serde_json refuses nesting deeper than 128; anything past this is refused here first, so hc never parses more. */
 const MAX_DEPTH = 64;
@@ -13,9 +15,6 @@ export type HcLine =
   | { readonly kind: "call"; readonly method: string }
   | { readonly kind: "hello"; readonly coreId: string | undefined; readonly framed: boolean }
   | { readonly kind: "malformed"; readonly reason: string };
-
-const isObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const NUMBER = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y;
 const HIGH = /^\\u[dD][89abAB][0-9a-fA-F]{2}$/;
@@ -70,7 +69,7 @@ function parseStrict(bytes: Uint8Array): unknown {
 const optional = (value: unknown, is: (value: unknown) => boolean): boolean =>
   value === undefined || value === null || is(value);
 const isString = (value: unknown): boolean => typeof value === "string";
-const isCore = (value: unknown): boolean => isObject(value) && isString(value["id"]) && isString(value["name"]);
+const isCore = (value: unknown): boolean => isJsonObject(value) && isString(value["id"]) && isString(value["name"]);
 const isStrings = (value: unknown): boolean => Array.isArray(value) && value.every(isString);
 
 /**
@@ -79,7 +78,7 @@ const isStrings = (value: unknown): boolean => Array.isArray(value) && value.eve
  */
 function helloOf(params: unknown): HcLine {
   if (params === undefined || params === null) return { kind: "hello", coreId: undefined, framed: false };
-  if (!isObject(params)) return { kind: "malformed", reason: "hello params must be an object" };
+  if (!isJsonObject(params)) return { kind: "malformed", reason: "hello params must be an object" };
   const { generation, framed, core, calls_you: callsYou, features } = params;
   const valid =
     optional(generation, (g) => g === HC_GENERATION) &&
@@ -88,7 +87,7 @@ function helloOf(params: unknown): HcLine {
     optional(callsYou, isString) &&
     (features === undefined || isStrings(features));
   if (!valid) return { kind: "malformed", reason: "hello params hc would refuse" };
-  const coreId = isObject(core) && typeof core["id"] === "string" ? core["id"] : undefined;
+  const coreId = isJsonObject(core) && typeof core["id"] === "string" ? core["id"] : undefined;
   return { kind: "hello", coreId, framed: framed === true };
 }
 
@@ -100,7 +99,7 @@ export function hcLineOf(bytes: Uint8Array): HcLine {
   } catch {
     return { kind: "malformed", reason: "not a JSON-RPC request" };
   }
-  if (!isObject(request) || request["jsonrpc"] !== "2.0" || typeof request["method"] !== "string") {
+  if (!isJsonObject(request) || request["jsonrpc"] !== "2.0" || typeof request["method"] !== "string") {
     return { kind: "malformed", reason: "not a JSON-RPC request" };
   }
   const { id, method } = request;

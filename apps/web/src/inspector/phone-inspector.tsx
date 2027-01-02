@@ -11,14 +11,13 @@ import {
 import type { ReactNode } from "react";
 import { registerChangesTab } from "../changes/register.tsx";
 import { spaceIdOfKey } from "../layout/view.ts";
-import type { ListedSpace } from "../workspace/model.ts";
-import type { Layout } from "../workspace/use-layout.ts";
+import type { ListedSpace } from "../layout/listed-space.ts";
+import type { MachineLayout } from "../layout/use-layout-docs.ts";
+import type { Panels } from "../panels/use-panels.ts";
 import { inspectorTabs, type InspectorContext } from "./inspector-registry.ts";
 
 // A phone may never load the desktop shell, where the tabs register on a wide screen; the phone's screens need them too.
 registerChangesTab();
-
-type MachineLayout = NonNullable<ReturnType<Layout["layoutOf"]>>;
 
 export interface PhoneInspectorArgs {
   readonly tab: InspectorTab;
@@ -26,7 +25,7 @@ export interface PhoneInspectorArgs {
   /** The layout of the space's machine, whose `doriterm.ui` document holds the space's inspector state. */
   readonly machine: MachineLayout | undefined;
   readonly connection: HcConnection;
-  readonly openPanel: Layout["openPanel"];
+  readonly openPanel: Panels["openPanel"];
   readonly onBack: () => void;
 }
 

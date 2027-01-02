@@ -1,5 +1,5 @@
+import { LoadingStatus } from "@doriface/ui";
 import { type ReactNode, useSyncExternalStore } from "react";
-import { LoadingStatus } from "../terminal/loading-status.tsx";
 import type { ChunkRecovery } from "./chunk-recovery.ts";
 
 const noSubscription = (): (() => void) => () => {};

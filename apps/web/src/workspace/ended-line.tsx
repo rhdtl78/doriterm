@@ -1,9 +1,8 @@
-import { Button, Sheet } from "@doriface/ui";
+import { Button, Sheet, useNow } from "@doriface/ui";
 import { SquareTerminal } from "lucide-react";
 import { useState } from "react";
 import { endedLineDetail, endedLineLabel, endedNotices, useEndedNotices } from "./ended-notice.ts";
 import { PHONE_LINE } from "./phone-line.ts";
-import { useNow } from "./use-now.ts";
 
 /**
  * The workspace's ended line under a phone screen's header: one row that pushes nothing over the screen, with the

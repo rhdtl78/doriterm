@@ -4,7 +4,7 @@ import { useRef } from "react";
 import { liveTabs, type Session, spaceOfAddress } from "./model.ts";
 import type { TabsPlace } from "./phone-session-extras.ts";
 import { SwitchSheet } from "./phone-switch-sheet.tsx";
-import { useSpaceSelection } from "./space-selection.ts";
+import { useSpaceSelection } from "../layout/space-selection.ts";
 
 /** The live tabs of the space whose tabs show `address`, each as its panes; empty when it is in no space's tab. */
 export function useSpaceTabs(terminals: readonly Session[], address: string): readonly (readonly string[])[] {

@@ -1,16 +1,15 @@
-import { cn, SegmentedControl } from "@doriface/ui";
+import { cn, SegmentedControl, useNow } from "@doriface/ui";
 import { use, useMemo, useState } from "react";
 import { HubHeader, Row, Section } from "./hub-rows.tsx";
 import { PairedSection } from "./paired-section.tsx";
 import { RecentPairings } from "./recent-pairings.tsx";
 import { RevokeDeviceDialog, usePairedDevices } from "../settings/use-paired-devices.tsx";
 import { guardedLocalStorage } from "../storage/guarded.ts";
-import { useNow } from "../workspace/use-now.ts";
 import { useHostInfoOf } from "../workspace/host-facts.ts";
 import { useCutOff } from "../roster/line-wait.ts";
 import { useMachinesContext } from "../roster/use-machines.ts";
 import { LiveTerminalsContext } from "../roster/live-terminals.ts";
-import { useSpaceSelection } from "../workspace/space-selection.ts";
+import { useSpaceSelection } from "../layout/space-selection.ts";
 import { machineCounts } from "./machine-counts.ts";
 import { useMachineCounts } from "./use-machine-counts.ts";
 import { deviceRows, machineRows, STATE_LABEL } from "./devices-model.ts";

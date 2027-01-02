@@ -1,6 +1,6 @@
 import { type CardBody, memberCardOf, parseRecord, type Signed } from "@doriface/mesh";
 import { JoinRefused } from "@doriface/mesh/join";
-import type { AuthorizeIndex } from "./authorize-index.ts";
+import type { AuthorizeIndex } from "../state/authorize-index.ts";
 import type { DeviceStore } from "../state/devices.ts";
 
 const ANOTHER_KEY = "this host is a member with another Noise key: rekey it, or revoke and re-admit it";

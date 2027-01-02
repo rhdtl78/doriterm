@@ -7,7 +7,7 @@ import { signalProcess } from "../../testing/run-cores.ts";
 import { type HcControl, type HcMachines, openHcControl, spawnHcLink } from "../hc-machines.ts";
 import { type LineSocket, listenLineSocket } from "../line-socket.ts";
 import type { LineGrants } from "../line-grants.ts";
-import type { MemberEntry } from "../authorize-index.ts";
+import type { MemberEntry } from "../../state/authorize-index.ts";
 import { shellQuote } from "../via.ts";
 
 const CLI = join(import.meta.dir, "..", "..", "cli.ts");

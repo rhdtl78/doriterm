@@ -6,6 +6,7 @@ export interface LocalHostEndpoint {
   readonly url: string;
   readonly token: string;
 }
+import type { VaultDoc } from "@doriface/vault";
 import type {
   CoreUpdateBridge,
   DictationBridge,
@@ -14,7 +15,6 @@ import type {
   UpdateBridge,
 } from "@doriface/protocol/desktop";
 import type { KeyholderRequest } from "@doriface/vault";
-import type { VaultVouch } from "../vault/mesh-vault.ts";
 
 /** Why this computer's host did not start; `details` is its raw output, shown only on request. */
 export interface HostStartFailure {
@@ -361,6 +361,14 @@ export function desktopKeyholderCall(
   const call: unknown = typeof holder === "object" && holder !== null ? Reflect.get(holder, "call") : undefined;
   if (typeof call !== "function") return null;
   return async (request) => Reflect.apply(call, holder, [request]);
+}
+
+/** What the desktop keyholder checks before a round: the mesh, this member, its signed records and the merged document. */
+export interface VaultVouch {
+  readonly mesh: string;
+  readonly self: string;
+  readonly records: readonly unknown[];
+  readonly doc: VaultDoc;
 }
 
 /**

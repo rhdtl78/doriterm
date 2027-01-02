@@ -1,4 +1,5 @@
-import { AuthorizeIndex } from "../mesh/authorize-index.ts";
+import { messageOf } from "@doriface/protocol";
+import { AuthorizeIndex } from "./authorize-index.ts";
 import { MESH_FILE, writePrivateJson } from "./files.ts";
 import { withStateLock } from "./lock.ts";
 import { type MeshFile, meshFileJson } from "./mesh-file.ts";
@@ -47,6 +48,6 @@ export function recordClientSession(mesh: ClientSessionFile, devicePub: string, 
       mesh.durable,
     );
   } catch (error) {
-    mesh.log(`mesh: cannot record client session: ${error instanceof Error ? error.message : String(error)}`);
+    mesh.log(`mesh: cannot record client session: ${messageOf(error)}`);
   }
 }

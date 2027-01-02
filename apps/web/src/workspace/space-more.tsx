@@ -1,6 +1,6 @@
 import { IconButton, Menu } from "@doriface/ui";
 import { Ellipsis } from "lucide-react";
-import type { ListedSpace } from "./model.ts";
+import type { ListedSpace } from "../layout/listed-space.ts";
 import { SpaceMenuItems } from "./space-actions.tsx";
 
 /** A space's ⋯ at its nav bar's end: the same items as its list row's ⋯ (rename, close). */

@@ -7,7 +7,7 @@ import { DialPolicy } from "./dial-policy.ts";
 import { LineGrants } from "./line-grants.ts";
 import { seededRandom } from "./testing/fake-clock.ts";
 import { hostIdFor, localHost } from "./testing/hc-mesh.ts";
-import type { MemberEntry } from "./authorize-index.ts";
+import type { MemberEntry } from "../state/authorize-index.ts";
 import type { MeshView } from "./mesh-view.ts";
 
 const CLI = join(import.meta.dir, "..", "cli.ts");

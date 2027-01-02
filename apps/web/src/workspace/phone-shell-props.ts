@@ -1,13 +1,14 @@
 import type { Waiting } from "@doriface/ui";
 import type { HcConnection } from "@doriface/client";
 import type { ReactNode } from "react";
-import type { ListedSpace, Session } from "./model.ts";
+import type { Session } from "./model.ts";
+import type { ListedSpace } from "../layout/listed-space.ts";
 import type { PanelActions } from "./pane-kinds.tsx";
-import type { PanelPlace, PhoneSection } from "./phone-route.ts";
+import type { PanelPlace, PhoneSection } from "../layout/phone-route.ts";
 import type { SpaceTab } from "./space-segment-memory.ts";
-import type { MachineIds } from "../layout/tab-keys.ts";
+import type { MachineIds } from "../roster/tab-keys.ts";
 import type { SessionVerb } from "./use-app-actions.ts";
-import type { Layout } from "./use-layout.ts";
+import type { Layout } from "./tab-layout.ts";
 
 /** What the phone's shell is drawn from: the route's place, the sessions, and every navigation it hands back. */
 export interface PhoneShellProps {

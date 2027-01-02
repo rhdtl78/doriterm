@@ -1,18 +1,19 @@
 import { useMachineName } from "../connection/attached-name.ts";
 import type { HcConnection } from "@doriface/client";
-import { useToastManager } from "@doriface/ui";
+import { useToastManager, useStableCallback } from "@doriface/ui";
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { heldOffline } from "../connection/settings.ts";
 import { connectionStore } from "../connection/store.ts";
-import { useOnline } from "../pwa/use-online.ts";
+import { useOnline } from "../device/use-online.ts";
 import { desktopBridge } from "../desktop/bridge.ts";
 import { usePhoneRoute } from "./use-phone-route.ts";
 import { usePanelActions } from "./use-pane-actions.ts";
 import { useMachines } from "../roster/use-machines.ts";
 import { phoneView, useSourceView } from "../transitions/source.ts";
 import { useWorkspaceCompact } from "../transitions/presentation.ts";
-import { machineIds } from "../layout/tab-keys.ts";
-import { findTerminal, type LayoutTab } from "./layout-model.ts";
+import { machineIds } from "../roster/tab-keys.ts";
+import { findTerminal } from "../layout/find-tab.ts";
+import { type LayoutTab } from "../layout/layout-model.ts";
 import { notConnectedTo } from "./connection-notices.ts";
 import { OWN_LINE, useLineOwner } from "../roster/line-wait.ts";
 import { stateReason } from "../roster/machine-state.ts";
@@ -21,12 +22,13 @@ import { endedNotices } from "./ended-notice.ts";
 import { afterEnd } from "./session-actions.ts";
 import { useDeadPanes } from "./use-dead-panes.ts";
 import { useDropOnce } from "./use-drop-once.ts";
-import { useLayoutDocs } from "./use-layout-docs.ts";
+import { useLayoutDocs } from "../layout/use-layout-docs.ts";
 import { useGitFacts } from "./git-facts.ts";
 import { useHostInfos } from "./host-facts.ts";
 import { useSkillUpdateNotice } from "./skill-update-toast.ts";
 import { useTodoProgress } from "./todo-progress.ts";
 import { phoneTabTitle, tabName, type Session } from "./model.ts";
+import { useComingMachines } from "../mesh/coming.ts";
 import { useAdoptLoose } from "./use-adopt-loose.ts";
 import { orderNotSaved } from "./machine-order.ts";
 import { useMachineOrder } from "./use-machine-order.ts";
@@ -35,7 +37,6 @@ import { historyGaps } from "../terminal/history-gap-notice.ts";
 import { useForgetEndedNotes } from "../terminal/terminal-notes.ts";
 import { typingStates } from "../terminal/typing-state.ts";
 import { unsentInput } from "../terminal/unsent-notice.ts";
-import { useStableCallback } from "./use-stable-callback.ts";
 import { type DropReason, useTypeAhead } from "./use-type-ahead.ts";
 
 type WorkspaceToasts = Pick<ReturnType<typeof useToastManager>, "add" | "close">;
@@ -66,6 +67,7 @@ export function useWorkspaceState(connection: HcConnection) {
   const todoOf = useTodoProgress(connection, fed.terminals);
   const order = useMachineOrder(connection, listed);
   const entries = order.entries;
+  const coming = useComingMachines(connection);
   const toasts: WorkspaceToasts = useToastManager();
   const { move: saveMove } = order;
   const moveMachine = useCallback(
@@ -87,7 +89,7 @@ export function useWorkspaceState(connection: HcConnection) {
     },
     [saveMove, toasts],
   );
-  // A write the link dropped under is made again once it is back (use-layout.ts), so only a write refused on a live link
+  // A write the link dropped under is made again once it is back (use-layout-edits.ts), so only a write refused on a live link
   // says it failed.
   const failed = useCallback(
     (message: string) => toasts.add({ type: "error", title: "The layout was not saved", description: message }),
@@ -165,6 +167,7 @@ export function useWorkspaceState(connection: HcConnection) {
     todoOf,
     entries,
     moveMachine,
+    coming,
     toasts,
     failed,
     told,

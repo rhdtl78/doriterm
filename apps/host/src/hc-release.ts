@@ -2,6 +2,7 @@
  * Which herdr-core release to install, as a Doriterm release key vouched for it (#2945): the manifest is fetched, then
  * checked against the signature of the version it names before anything else is read from it, then held to the floor.
  */
+import { field } from "./rpc-lines.ts";
 import { RELEASE_PUBLIC_KEYS, verifyRelease } from "@doriface/crypto";
 import { HC_VERSION_FLOOR, meetsHcFloor } from "@doriface/protocol";
 
@@ -39,9 +40,6 @@ export interface HcRelease {
   readonly url: string;
   readonly sha256: string;
 }
-
-const field = (value: unknown, key: string): unknown =>
-  typeof value === "object" && value !== null ? Reflect.get(value, key) : undefined;
 
 /** The build for `target` in a release manifest (`{ version, targets: { <target>: { url, sha256 } } }`). */
 export function parseHcManifest(text: string, target: HcTarget): HcRelease {

@@ -4,9 +4,9 @@ import type { Terminal } from "@doriface/protocol";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { terminal } from "../roster/fake-core.test-support.ts";
-import { ADOPT_GRACE_MS } from "./adoption.ts";
+import { ADOPT_GRACE_MS } from "../layout/adoption.ts";
 import { useAdoptLoose } from "./use-adopt-loose.ts";
-import type { MachineLayout } from "./use-layout-docs.ts";
+import type { MachineLayout } from "../layout/use-layout-docs.ts";
 
 function NoFrame() {}
 

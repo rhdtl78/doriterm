@@ -119,7 +119,10 @@ test("on the real core, a trust question takes the marked option's keys from ano
     kind: "person_only",
   });
   expect(await hc("read", "trusts")).toContain(" ❯ No, exit");
-  await press("trusts", mark, "down", "enter");
+  await expect(press("trusts", mark, "down", "enter")).rejects.toMatchObject({ kind: "not_open" });
+  await press("trusts", mark, "down");
+  await shows("trusts", " ❯ Yes, I trust this folder");
+  await press("trusts", mark, "enter");
   await shows("trusts", "● Trusted");
   expect(await hc("read", "opened-0a1b")).toContain(" ❯ No, exit");
   far.close();

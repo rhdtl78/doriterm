@@ -2,7 +2,7 @@ import { Button } from "@doriface/ui";
 import { useState } from "react";
 import { useLines } from "../roster/line-wait.ts";
 import { useMachinesContext } from "../roster/use-machines.ts";
-import { useSpaceSelection } from "../workspace/space-selection.ts";
+import { useSpaceSelection } from "../layout/space-selection.ts";
 import type { MachineAction, MachineRow } from "./devices-model.ts";
 
 /** The verb the map's detail names; a list row reads "Open" for every state (mockup 04) and says the rest to readers. */

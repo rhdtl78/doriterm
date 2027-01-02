@@ -132,7 +132,11 @@ async function steadyCursor(terminal: Locator, shape: "2" | "4" | "6"): Promise<
   await expect(terminal.locator(".term-grid")).toHaveAttribute("data-cursor-blink", "false");
   await expect(terminal.locator(".term-cursor-blink")).toHaveCount(0);
   await expect(terminal).not.toHaveAttribute("data-cursor-blinking");
-  return terminal.locator(".term-cursor").evaluate((span) => {
+  await expect(terminal.locator(".term-cursor")).toHaveCount(1);
+  // Found and read in one step: a redraw between two steps replaces the span, and one off the page has no colours (#5587).
+  return terminal.evaluate((element) => {
+    const span = element.querySelector(".term-cursor");
+    if (span?.isConnected !== true) throw new Error("the terminal draws no cursor on the page");
     const style = getComputedStyle(span);
     return {
       background: style.backgroundColor,

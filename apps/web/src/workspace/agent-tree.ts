@@ -1,6 +1,7 @@
+import type { Session } from "../roster/session.ts";
 import { statusRank, type AgentStatus, type AgentTreeGuide } from "@doriface/ui";
-import { BY_ADDRESS } from "./adoption.ts";
-import { agentStatus, type Session } from "./attention.ts";
+import { BY_ADDRESS } from "../layout/adoption.ts";
+import { agentStatus } from "./attention.ts";
 
 /**
  * The deepest a row is nested. hc never makes a chain this deep in use; a deeper one, or a feed gone wrong, goes on as

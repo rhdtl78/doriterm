@@ -1,6 +1,7 @@
 import type { DictationEvent, DictationReach, DictationStartAnswer } from "@doriface/protocol/desktop";
 import { desktopShell, shellWith } from "../desktop/bridge.ts";
 import type { LocalAvailability, Recognizer, RecognizerClass, RecognizerOptions } from "./recognizer.ts";
+import { emit } from "./emit.ts";
 
 /**
  * The desktop app's recognizer: the system's own (macOS Speech, #726; Windows SAPI, #749), run by the app's main
@@ -37,10 +38,6 @@ export function desktopDictation(scope: object = globalThis): DesktopDictation |
     onEvent: shell.onDictationEvent,
   };
 }
-
-const emit = (target: EventTarget, type: string, fields: Record<string, unknown> = {}): void => {
-  target.dispatchEvent(Object.assign(new Event(type), fields));
-};
 
 /**
  * The shell's sessions as the page's `Recognizer`: the same events a browser recognizer fires, so `Dictation` drives it

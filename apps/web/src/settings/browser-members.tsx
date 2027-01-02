@@ -1,8 +1,7 @@
 import type { CardBody } from "@doriface/mesh";
 import { meshRevokeCommand, type MeshMemberStatus } from "@doriface/protocol";
-import { SettingRow } from "@doriface/ui";
+import { SettingRow, formatAge } from "@doriface/ui";
 import { Command } from "../mesh/mesh-rows.tsx";
-import { formatAge } from "../workspace/model.ts";
 import { Subgroup } from "./settings-layout.tsx";
 
 export function RevokeCommand({ name }: { readonly name: string }) {

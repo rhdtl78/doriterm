@@ -16,7 +16,7 @@ import type { MemberTarget } from "../connection/settings.ts";
 import { parsePairingFragment, type PairingOffer } from "../pair/fragment.ts";
 import { JOIN_ANCHOR_KEY, loadJoinAnchor } from "../pair/join-anchor.ts";
 import { deviceStore } from "../storage/idb.ts";
-import { askOnce, OFFER_ANSWER_MS, offerFor } from "../workspace/join-command.ts";
+import { askOnce, OFFER_ANSWER_MS, offerFor } from "./join-command.ts";
 import { AdmissionEnded } from "./admission.ts";
 import { memberIdentityOf } from "./identity.ts";
 import { answeredIn, type HostOutcome } from "./mesh-reader.ts";

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { HcRpcError } from "@doriface/protocol";
-import type { LayoutTab } from "./layout-model.ts";
+import type { LayoutTab } from "../layout/layout-model.ts";
 import {
   afterEnd,
   EndFailed,

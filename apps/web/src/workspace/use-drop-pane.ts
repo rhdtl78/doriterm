@@ -1,3 +1,4 @@
+import { useStableCallback } from "@doriface/ui";
 import {
   type DocEdit,
   editTab,
@@ -9,8 +10,8 @@ import {
   tabsOf,
 } from "@doriface/protocol/layout";
 import { type Dispatch, type SetStateAction, useEffect, useEffectEvent, useRef } from "react";
-import { useStableCallback } from "./use-stable-callback.ts";
-import { findTerminal, type LayoutPane, type LayoutTab, TAB_NOT_TOLD_APART } from "./layout-model.ts";
+import { findTerminal, TAB_NOT_TOLD_APART } from "../layout/find-tab.ts";
+import { type LayoutPane, type LayoutTab } from "../layout/layout-model.ts";
 
 /** One machine's layout as a drop needs it: whether it takes edits now, and the edit. */
 export interface DropTarget {

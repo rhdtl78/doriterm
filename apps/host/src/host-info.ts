@@ -1,13 +1,13 @@
 import { release } from "node:os";
 import type { HcConnection } from "@doriface/client";
 import {
-  HcRpcError,
   HOST_INFO_DOC,
   type HostFacts,
   type HostInfo,
   hostInfoFor,
   type JsonValue,
   type SkillStatus,
+  isConflict,
 } from "@doriface/protocol";
 import { type HcTarget, type KillableLink, openOnCore, spawnHcLink } from "./mesh/hc-machines.ts";
 
@@ -23,8 +23,6 @@ export interface HostInfoPublisher {
 }
 
 type OneWrite = Omit<HostInfoPublisher, "refresh">;
-
-const isConflict = (error: unknown): boolean => error instanceof HcRpcError && error.kind === "conflict";
 
 const logFailure = (log: (line: string) => void, error: unknown): void =>
   log(`host: cannot write this host's facts on its core: ${String(error)}`);

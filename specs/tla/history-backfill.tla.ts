@@ -14,6 +14,9 @@ let round = 1;
 let step = 1;
 let tries = 0;
 let above = -1;
+/** Looks in a row that the program printed into, and whether one of those was used all the same. */
+let moved = 0;
+let torn = false;
 /** What the readings of this round found, before it is held against the paint. */
 let found = "";
 let first = 0;
@@ -46,11 +49,14 @@ export const readScreen = () => {
   const same = above === printed;
   const read = above;
   above = -1;
+  if (read !== printed) moved += 1;
   if (!same) {
     tries += 1;
     if (tries === 3) outcome = "unknown";
     return;
   }
+  if (read !== printed) torn = true;
+  moved = 0;
   tries = 0;
   const held = step === 1 ? 1 : KEPT;
   first = read > held ? read - held + 1 : 1;
@@ -71,6 +77,8 @@ export const compare = () => {
 };
 
 export const recoveredIsExact = () => outcome !== "recovered" || (from === VIEW_END + 1 && to === painted);
+export const oneScreenPerLook = () => !torn;
+export const threeLooksAtMost = () => moved < 3 || outcome === "unknown";
 export const nothingDrawnTwice = () => to <= painted;
 export const gapOnlyWhenRowsAreGone = () => outcome !== "gap" || printed - KEPT + 1 > VIEW_END;
 export const secondReadIsNewer = () => round === 1 || found === "" || last >= painted;

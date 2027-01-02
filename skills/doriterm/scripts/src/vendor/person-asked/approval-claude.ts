@@ -77,7 +77,7 @@ function permissionRows(lines: readonly string[]): OptionRow[] {
  * The dialog's rules are its box's border, one column left of its question; the command, diff or file between them
  * sits inside the box's padding, so a rule it draws is never one of the dialog's own.
  */
-function readPermission(lines: readonly string[]): Found | undefined {
+function permissionOn(lines: readonly string[]): (Found & { readonly isDrawn: boolean }) | undefined {
   const question = lastIndex(lines, (line) => PERMISSION_QUESTION.test(line));
   const asks = question === -1 ? -1 : questionEnd(lines, question);
   if (asks === -1) return undefined;
@@ -146,7 +146,19 @@ function readPermission(lines: readonly string[]): Found | undefined {
     ...(cursor === undefined ? {} : { cursor }),
     block,
   };
-  return { prompt, end: asks + 1 + footerAt };
+  // The window for a file is there a moment before what it asks about, with this in its place.
+  return { prompt, end: asks + 1 + footerAt, isDrawn: edit === null || shown !== "…" };
+}
+
+function readPermission(lines: readonly string[]): Found | undefined {
+  const found = permissionOn(lines);
+  return found?.isDrawn === true ? found : undefined;
+}
+
+/** Whether the window for a file is up and the change it asks about is not drawn in it yet. */
+export function changeUndrawn(lines: readonly string[]): boolean {
+  const found = cutAtTop(lines) ? undefined : permissionOn(lines);
+  return found?.isDrawn === false && liveDialog(lines, [found]) !== undefined;
 }
 
 /**

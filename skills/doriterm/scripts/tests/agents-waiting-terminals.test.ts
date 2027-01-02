@@ -67,7 +67,6 @@ describe("blocked terminals", () => {
   test.each([
     ["asks the same again", { status: { ...GO }, statusMs: 2, screen: CLAUDE_ASKS }],
     ["asks another at once", { status: GO, statusMs: 1, screen: PERMISSION }],
-    ["exits and is removed", "gone"],
   ] as const)("an answer is closed when the program then %s", async (_, then) => {
     using box = waitingMachine([{ ...ASKS_CHOICE, then }]);
 
@@ -92,6 +91,13 @@ describe("blocked terminals", () => {
       expect(box.called.filter((method) => /^(terminal\.list|machine\.)/.test(method))).toEqual([]);
     },
   );
+
+  test("a program that exits and is removed: the caller hears that it was not seen to close", async () => {
+    using box = waitingMachine([{ ...ASKS_CHOICE, then: "gone" }]);
+
+    expect(await codeOf(box.api.answer("t1", "Postgres"))).toBe("not_closed");
+    expect(box.pressed).toEqual(["t1:1"]);
+  });
 
   test("a permission takes its option's label, and no other words", async () => {
     using box = waitingMachine([{ ...ASKS_LEAVE }]);

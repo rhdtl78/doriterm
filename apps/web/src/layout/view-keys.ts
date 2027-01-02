@@ -1,4 +1,4 @@
-import type { MachineIds } from "./tab-keys.ts";
+import type { MachineIds } from "../roster/tab-keys.ts";
 import type { Seen, View } from "./view.ts";
 
 /**

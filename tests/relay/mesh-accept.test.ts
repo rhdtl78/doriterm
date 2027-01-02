@@ -23,7 +23,7 @@ scenario("a prompt on another mesh member, accepted by its option's label", ["jo
   const accept = (terminal: string, label: string) => acceptOver(call, terminal, { labels: [label] }, undefined);
   /** An agent on b that asks whether to trust a folder, started from a. */
   const asking = async (name: string): Promise<string> => {
-    const argv = [process.execPath, AGENT];
+    const argv = [process.execPath, AGENT, "redraws"];
     const { address } = await a.call("terminal.run", { argv, name, on: "b", outlive_parent: true });
     await mesh?.until(`${name} asks`, async () => (await a.call("terminal.get", { terminal: address })).status != null);
     return address;

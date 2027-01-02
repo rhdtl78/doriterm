@@ -1,10 +1,11 @@
+import { ago } from "@doriface/ui";
 import { type HostInfo, type MachineView, systemName } from "@doriface/protocol";
 import type { DesktopPairedDevice } from "../desktop/pair-bridge.ts";
 import { meshLineHostId } from "../mesh/groups.ts";
-import { describeProblem, type Problem } from "../problems/problem.ts";
+import { describeProblem, type Problem } from "../mesh/problem.ts";
 import type { MachineEntry } from "../roster/machine-entries.ts";
-import { formatAge } from "../workspace/model.ts";
 import { COUNTING, type ShownCount } from "./machine-counts.ts";
+import { counted } from "../storage/counted.ts";
 
 /** hc's four machine states, the only ones the hub shows (design, Devices hub: "a fifth state the SDK cannot report"). */
 export type MachineStateName = "connected" | "connecting" | "needs_login" | "unreachable";
@@ -15,15 +16,6 @@ const STATES: ReadonlySet<string> = new Set(["connected", "connecting", "needs_l
 const isMachineState = (state: string): state is MachineStateName => STATES.has(state);
 
 export const machineStateOf = (state: string): MachineStateName => (isMachineState(state) ? state : "connecting");
-
-/** "2h ago", "3 days ago", or "just now" under a minute (mockup 04). */
-export function ago(sinceMs: number, nowMs: number): string {
-  const age = formatAge(sinceMs, nowMs);
-  if (age === "<1m") return "just now";
-  if (!age.endsWith("d")) return `${age} ago`;
-  const days = Number(age.slice(0, -1));
-  return `${plural(days, "day")} ago`;
-}
 
 /** A connected machine's 1-minute load, when its core reports one (hc does not yet: the row then counts its spaces). */
 function loadOf(view: MachineView | undefined): number | undefined {
@@ -87,8 +79,6 @@ export const ROUTE_LABEL: Readonly<Record<MachineRoute, string>> = {
   other: "",
 };
 
-const plural = (count: number, word: string): string => `${count} ${word}${count === 1 ? "" : "s"}`;
-
 /** How a machine is reached: over the relay or ssh; any other line (a provider's command) is "other". */
 function routeOf(entry: MachineEntry, view: MachineView | undefined): MachineRoute {
   if (entry.local) return "local";
@@ -133,12 +123,12 @@ const DETAIL_BY_STATE: Readonly<Record<Exclude<MachineStateName, "connected">, s
 /** "2 terminals · 3 spaces" (or · load, when hc gives it), leaving out a count not known yet; nothing known: COUNTING. */
 function countedDetail(count: Partial<Pick<ShownCount, "spaces" | "terminals">> | undefined, load: number | undefined) {
   const parts = [
-    count?.terminals === undefined ? undefined : plural(count.terminals, "terminal"),
+    count?.terminals === undefined ? undefined : counted(count.terminals, "terminal"),
     load !== undefined
       ? `load ${load.toFixed(1)}`
       : count?.spaces === undefined
         ? undefined
-        : plural(count.spaces, "space"),
+        : counted(count.spaces, "space"),
   ].filter((part) => part !== undefined);
   return parts.length === 0 ? COUNTING : parts.join(" · ");
 }

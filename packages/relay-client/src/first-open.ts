@@ -22,7 +22,7 @@ function realAfter(ms: number, run: () => void): () => void {
   return () => clearTimeout(timer);
 }
 
-function cancelledBy(signal: AbortSignal): Error {
+export function cancelledBy(signal: AbortSignal): Error {
   const reason: unknown = signal.reason;
   return reason instanceof Error ? reason : new Error("the relay session was cancelled");
 }

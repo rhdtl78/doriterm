@@ -8,6 +8,7 @@ import {
   INPUT_MARK_KIND,
   type InputMark,
   RPC_CHANNEL,
+  TAKEN_FOR_MS,
 } from "@doriface/protocol";
 import type { Link } from "../link.ts";
 import { FakeCore } from "../testing/fake-core.ts";
@@ -62,12 +63,13 @@ async function rig(clock: "own" | "real" = "own"): Promise<Rig> {
   return Object.assign(it, { link });
 }
 
-const clockOf = async ({ link, page }: Rig): Promise<number> => {
+const clockAnswer = async ({ link, page }: Rig): Promise<{ readonly now: number; readonly oldest: number }> => {
   const before = page().byteLength;
   await link.send(rpc(9, "doc.get", { name: "doriface-clock" }));
   const [answer] = new FrameDecoder().push(page().subarray(before));
-  return JSON.parse(decoder.decode(answer?.payload)).result.value.now;
+  return JSON.parse(decoder.decode(answer?.payload)).result.value;
 };
+const clockOf = async (it: Rig): Promise<number> => (await clockAnswer(it)).now;
 
 describe("input typed too long ago does not reach the terminal (#5286)", () => {
   /** What the page sent, each at its second of arrival, and the input that reached the terminal of it. */
@@ -465,4 +467,26 @@ describe("the clock a page reads", () => {
       expect([it.typed(4), it.typed(5)]).toEqual(["new", ""]);
     });
   }
+});
+
+test("the clock's answer says how old the oldest key was that this host took in the last 11 minutes", async () => {
+  const it = await rig();
+  const start = it.time;
+  const oldest = async (): Promise<number> => (await clockAnswer(it)).oldest;
+  const said = [await oldest()];
+  it.time = start + 9_500;
+  // Two terminals: the greater age counts, in whatever order they come.
+  await it.link.send(bytesOf(marked(1, "a", { at: start }), marked(2, "b", { at: it.time - 20 })));
+  said.push(await oldest());
+  // One that was refused was not taken, and a paste may be old.
+  await it.link.send(marked(3, "c", { at: start - 60_000 }));
+  await it.link.send(marked(4, "d", { at: start - 50_000, paste: true }));
+  said.push(await oldest());
+  it.time += TAKEN_FOR_MS;
+  await it.link.send(marked(2, "e", { at: it.time - 300 }));
+  said.push(await oldest());
+  it.time += 1;
+  said.push(await oldest());
+  expect(said).toEqual([0, 9_500, 9_500, 9_500, 300]);
+  expect([it.typed(1), it.typed(2), it.typed(3), it.typed(4)]).toEqual(["a", "be", "", "d"]);
 });

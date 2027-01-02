@@ -1,7 +1,7 @@
 import type { Terminal } from "@doriface/protocol";
 import { describe, expect, test } from "bun:test";
 import { resolveKeymap } from "../keys/keymap.ts";
-import type { ListedSpace } from "./model.ts";
+import type { ListedSpace } from "../layout/listed-space.ts";
 import { choiceOf, paletteCommands, spaceNameOf } from "./palette-commands.ts";
 import { availableActions, type Shell } from "./shell-actions.ts";
 
@@ -72,7 +72,7 @@ describe("paletteCommands", () => {
     ]);
   });
 
-  test("names the first space an address is listed in, as the sidebar does, when two list it (#1486)", () => {
+  test("names the first space an address is listed in, as the phone header does, when two list it (#1486)", () => {
     const spaces = [listed("first", ["t4", "t1"]), listed("second", ["t1"])];
     const [agent] = paletteCommands({
       ...source([terminal({ address: "t1", status: { state: "idle" } })]),

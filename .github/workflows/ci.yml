@@ -508,7 +508,8 @@ jobs:
         if: matrix.shard == 3
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ github.workspace }}-${{ steps.playwright.outputs.version }}-${{ hashFiles('bun.lock') }}
+          # Without bun.lock: a release changes its own version in there, and would download the browser anew every time.
+          key: playwright-${{ runner.os }}-${{ github.workspace }}-${{ steps.playwright.outputs.version }}
       # The .deb files of the system packages Chromium is missing on the image (doriterm#1012); the install step decides
       # whether they are enough, so this only restores them.
       - name: Restore the Playwright system packages
@@ -550,7 +551,7 @@ jobs:
       # in no such step, or when a step names a file that does not exist (#2376).
       - name: Browser spec through the mesh
         if: matrix.shard == 3
-        run: bun run test:e2e e2e/mesh-attach.e2e.ts e2e/mesh-approval.e2e.ts e2e/mesh-input-hold.e2e.ts e2e/mesh-late-input.e2e.ts e2e/mesh-join-browser.e2e.ts e2e/terminal-resume-relay.e2e.ts e2e/relay-two-devices.e2e.ts e2e/phone-resume-cap-relay.e2e.ts e2e/space-rename-relay.e2e.ts e2e/terminal-links-relay.e2e.ts e2e/terminal-images-relay.e2e.ts e2e/keys-as-line-goes.e2e.ts --workers=1
+        run: bun run test:e2e e2e/mesh-attach.e2e.ts e2e/mesh-approval.e2e.ts e2e/mesh-input-hold.e2e.ts e2e/mesh-late-input.e2e.ts e2e/mesh-join-browser.e2e.ts e2e/terminal-resume-relay.e2e.ts e2e/relay-two-devices.e2e.ts e2e/phone-resume-cap-relay.e2e.ts e2e/space-rename-relay.e2e.ts e2e/terminal-links-relay.e2e.ts e2e/terminal-images-relay.e2e.ts e2e/keys-as-line-goes.e2e.ts e2e/mesh-line-returns.e2e.ts e2e/relay-closes.e2e.ts e2e/wake-relay.e2e.ts --workers=1
         working-directory: apps/web
         env:
           CI: "1"
@@ -706,7 +707,7 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ github.workspace }}-${{ steps.playwright.outputs.version }}-${{ hashFiles('bun.lock') }}
+          key: playwright-${{ runner.os }}-${{ github.workspace }}-${{ steps.playwright.outputs.version }}
       # The .deb files of the system packages Chromium is missing on the image (doriterm#1012); the install step decides
       # whether they are enough, so this only restores them.
       - name: Restore the Playwright system packages
@@ -862,7 +863,7 @@ jobs:
           CI: "1"
           E2E_EXPECT_SIZE_CONTROL: "on"
         run: |
-          specs="e2e/terminal-links-reattach.e2e.ts e2e/attach-two-sizes.e2e.ts e2e/pane-resize-viewers.e2e.ts e2e/phone-retarget.e2e.ts e2e/divider-drag-resize.e2e.ts e2e/resize-veil.e2e.ts e2e/split-resize.e2e.ts e2e/terminal-resize-scroll.e2e.ts"
+          specs="e2e/terminal-links-reattach.e2e.ts e2e/attach-two-sizes.e2e.ts e2e/pane-resize-viewers.e2e.ts e2e/phone-retarget.e2e.ts e2e/divider-drag-resize.e2e.ts e2e/resize-veil.e2e.ts e2e/split-resize.e2e.ts e2e/terminal-resize-scroll.e2e.ts e2e/two-widths-history.e2e.ts"
           # A name that matches no file would run nothing and still pass.
           for spec in $specs; do test -f "$spec" || { echo "::error::$spec does not exist"; exit 1; }; done
           bun run test:e2e $specs

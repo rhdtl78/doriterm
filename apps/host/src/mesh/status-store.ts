@@ -22,7 +22,7 @@ import type { MeshLiveFacts, MeshHooks } from "./host-hooks.ts";
 import type { LocalFacts, MeshSources, RevocationFact, WitnessFacts } from "./status-sources.ts";
 import { hostIdOfKey, meshStatus, soloJoins } from "./status.ts";
 import { witnessFacts } from "./witness.ts";
-import { indexOf } from "./authorize-index.ts";
+import { indexOf } from "../state/authorize-index.ts";
 
 // `mesh status` on the running host (design 8.6): the stored part of PR 7's MeshSources read from mesh.json and its
 // view, the live part from the mesh hooks.

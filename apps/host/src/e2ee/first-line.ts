@@ -1,5 +1,5 @@
 import { CloseCode, MAX_EARLY_BYTES } from "@doriface/crypto";
-import type { AuthorizeIndex } from "../mesh/authorize-index.ts";
+import type { AuthorizeIndex } from "../state/authorize-index.ts";
 import type { DataHandler, Link } from "../link.ts";
 import type { Peer } from "./authorize.ts";
 import { hcLineOf } from "./hc-line.ts";

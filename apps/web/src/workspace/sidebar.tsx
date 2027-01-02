@@ -19,10 +19,10 @@ import { useSidebarFilter } from "./sidebar-filter-store.ts";
 import { RAIL_STEP } from "./sidebar-split.tsx";
 import { BRAND_BUTTON, BrandLogo } from "./titlebar-brand.tsx";
 import { useMachinesContext } from "../roster/use-machines.ts";
-import { type LeaveMotion, useLeaveMotion } from "./leave-motion.ts";
+import { type LeaveMotion, useLeaveMotion } from "../transitions/leave-motion.ts";
 import { setSidebarMoving } from "./sidebar-moving.ts";
 import { SIDEBAR_BRAND_HIDE_KEYFRAMES } from "./use-sidebar-slide.ts";
-import { currentWidthTier, useWidthTier } from "../layout/width-tier.ts";
+import { currentWidthTier, useWidthTier } from "../device/width-tier.ts";
 
 /** Hidden by its toggle on a wide screen (no sidebar left, not a tier change): slides out beneath the titlebar shield (#3586). */
 const hiddenByToggle = (): boolean =>

@@ -13,7 +13,7 @@ const version: unknown = Reflect.get(Object(JSON.parse(readFileSync(join(appDir,
 // A stable version derives no channel, so this spec would pass with or without detectUpdateChannel: false (#2474
 // review). There test/update-feed-channel.test.ts, which gives electron-builder a prerelease channel itself, holds it.
 test.skip(
-  typeof version !== "string" || !version.includes("-"),
+  typeof version !== "string" || !version.replace(/\+.*/, "").includes("-"),
   `${String(version)} has no prerelease part to name a channel; the unit test holds the config`,
 );
 

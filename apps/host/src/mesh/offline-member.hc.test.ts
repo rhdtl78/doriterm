@@ -6,7 +6,7 @@ import { LineGrants } from "./line-grants.ts";
 import { Reconciler } from "./reconciler.ts";
 import { FakeClock, seededRandom } from "./testing/fake-clock.ts";
 import { type Core, dialCore, localHost, startCore } from "./testing/hc-mesh.ts";
-import type { MemberEntry } from "./authorize-index.ts";
+import type { MemberEntry } from "../state/authorize-index.ts";
 import type { MeshView } from "./mesh-view.ts";
 
 const started: Core[] = [];

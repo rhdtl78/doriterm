@@ -1,9 +1,8 @@
 import type { HcConnection } from "@doriface/client";
 import type { FilesState } from "@doriface/protocol/panels";
-import { Button, DelayedSpinner, EmptyState, useCommittedRef } from "@doriface/ui";
+import { Button, DelayedSpinner, EmptyState, useCommittedRef, RetryButton } from "@doriface/ui";
 import { Unplug, WifiOff } from "lucide-react";
 import { type KeyboardEvent, type RefObject, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { RetryButton } from "../workspace/retry-button.tsx";
 import { useCutOff } from "../roster/line-wait.ts";
 import { useMachinesContext } from "../roster/use-machines.ts";
 import type { Panels } from "../panels/use-panels.ts";

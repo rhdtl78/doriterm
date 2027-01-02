@@ -1,5 +1,5 @@
+import type { Session } from "../roster/session.ts";
 import { programName } from "@doriface/protocol";
-import type { Session } from "./attention.ts";
 
 /**
  * The agents a row can be told apart as, by the key herdr-app's program table gives each (its `defaults/programs.json`),

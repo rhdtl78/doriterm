@@ -24,7 +24,7 @@ import {
   onDesktopRunAction,
   setDesktopBackground,
 } from "./desktop/bridge.ts";
-import { bootConnection, opensOnWorkspace, pairRunningHost, startFailure } from "./desktop/local-host.ts";
+import { bootConnection, opensOnWorkspace, pairRunningHost, startFailure } from "./connection/local-host.ts";
 import { captureInstallPrompt } from "./device/install.ts";
 import { TerminalStyle } from "./ghostty/terminal-style.tsx";
 import { keepPairingLinkForReload, PAIR_PATH, pairingLink } from "./pair/link-capture.ts";

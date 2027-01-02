@@ -5,7 +5,7 @@ import { usePendingUpdate } from "../update/update-store.ts";
 import { needsYouCount } from "./attention.ts";
 import type { Session } from "./model.ts";
 import { BottomBar } from "./phone-bottom-bar.tsx";
-import type { PhoneSection } from "./phone-route.ts";
+import type { PhoneSection } from "../layout/phone-route.ts";
 
 /** The phone lists' Settings, the round gear at the header's end; a dot on it says an update is ready (P1). */
 export function PhoneSettingsButton() {

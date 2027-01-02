@@ -35,9 +35,9 @@ describe("Claude Code's question before it works in a new folder", () => {
     ]);
   });
 
-  test("a row is reached from where the cursor stands, then Enter", () => {
-    expect(keysOf(FOLDER)).toEqual([["enter"], ["down", "enter"]]);
-    expect(keysOf(recorded("200x120-trust-folder-on-yes"))).toEqual([["up", "enter"], ["enter"]]);
+  test("No has the cancel key wherever the cursor stands; Yes is reached from there, then Enter", () => {
+    expect(keysOf(FOLDER)).toEqual([["esc"], ["down", "enter"]]);
+    expect(keysOf(recorded("200x120-trust-folder-on-yes"))).toEqual([["esc"], ["enter"]]);
   });
 
   test("a path the screen is too narrow for is one path again", () => {

@@ -1,9 +1,9 @@
 import { SPACE_LABEL, type Terminal } from "@doriface/protocol";
 import { renameSpace as renamedIn } from "@doriface/protocol/layout";
-import type { ListedSpace } from "./model.ts";
+import type { ListedSpace } from "../layout/listed-space.ts";
 import { isGone, type SessionCalls } from "./session-actions.ts";
 import { spacePlace } from "./space-place.ts";
-import type { MachineLayout } from "./use-layout-docs.ts";
+import type { MachineLayout } from "../layout/use-layout-docs.ts";
 
 /** Why space `id` cannot be renamed now: its layout takes no edits (or it is gone); null when it can. */
 export function renameRefusal(layouts: readonly MachineLayout[], id: string): string | null {

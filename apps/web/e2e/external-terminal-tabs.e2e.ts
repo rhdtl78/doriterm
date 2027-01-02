@@ -129,7 +129,7 @@ test("a space of that name another client saves while the click's write waits is
 
 test("a tab name another client saves shows without a reload", async ({ page }) => {
   await page.goto("/");
-  await openNewTerminal(page);
+  await openSavedTerminal(page);
   await expect(tabs(page)).toHaveCount(1, { timeout: 20_000 });
   updateCoreDoc(LAYOUT_DOC, (current) => {
     const doc = structuredClone(current) as { spaces: { tabs: { name: string }[] }[] };

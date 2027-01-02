@@ -174,6 +174,21 @@ describe("reading the terminal a notice names (#1929)", () => {
     expect(r.service.resolve(String(Reflect.get(Object(notice), "n")))?.context).toEqual({ machine: "build-box" });
   });
 
+  test("an edit whose change is not drawn yet is read again, and the notice has the question", async () => {
+    const r = await subscribed();
+    const asking = { state: "blocked", kind: "permission", app: "claude-code" };
+    r.core.terminals.set("t3", terminal("t3", asking));
+    r.core.screens.set("t3", CLAUDE("2.1.358-200x120-edit-undrawn.txt"));
+    const event = r.service.event(statusEvent("t3", asking));
+    const again = await r.timerUnder(NOTICE_READ_TIMEOUT_MS);
+    r.core.screens.set("t3", CLAUDE("2.1.358-200x120-edit-drawn.txt"));
+    again.step();
+    await event;
+    const [notice] = await r.notices();
+    const entry = r.service.resolve(String(Reflect.get(Object(notice), "n")));
+    expect(entry?.mark?.prompt.body).toContain("+# trial two");
+  });
+
   test("a permission notice reads its terminal once, for the prompt and for its name alike", async () => {
     const r = await subscribed();
     const asking = { state: "blocked", kind: "permission", app: "claude-code" };

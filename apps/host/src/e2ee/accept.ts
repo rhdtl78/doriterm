@@ -1,3 +1,4 @@
+import { messageOf } from "@doriface/protocol";
 import {
   type Authorization,
   base64urlEncode,
@@ -16,7 +17,7 @@ import {
 import { HELLO_REQUEST_LINE, PAIRING_OUTDATED_LINE, pairingRefusedLine, pairingWaitLine } from "@doriface/client";
 import type { SessionClass } from "@doriface/relay-client";
 import { type PlanPolicy, requireFeature, requireWithin } from "@doriface/policy";
-import type { AuthorizeIndex } from "../mesh/authorize-index.ts";
+import type { AuthorizeIndex } from "../state/authorize-index.ts";
 import { REMOVED_READING } from "../mesh/roster-removal.ts";
 import type { DeviceStore } from "../state/devices.ts";
 import type { McpSwitch } from "../state/mcp-switch.ts";
@@ -272,7 +273,7 @@ export async function acceptE2ee(
     // A pairing accepted at its hello whose handshake then failed: a wrong code or secret, or a peer that went quiet.
     if (claim !== undefined && asked !== undefined)
       reportPairing(deps, asked, { code: error instanceof Error ? closeCodeOf(error) : undefined });
-    deps.log(`e2ee handshake refused: ${error instanceof Error ? error.message : String(error)}`);
+    deps.log(`e2ee handshake refused: ${messageOf(error)}`);
     return undefined;
   }
   if (secure.kind !== SessionKind.Session && secure.stream === "mesh") {

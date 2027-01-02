@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { HostStartError } from "../desktop/bridge.ts";
-import { bootConnection } from "../desktop/local-host.ts";
+import { bootConnection } from "./local-host.ts";
 import { MeshConnections } from "./mesh-connections.ts";
 import { DEFAULT_SETTINGS } from "./settings.ts";
 import { ConnectionStore } from "./store.ts";

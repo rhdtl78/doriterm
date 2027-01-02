@@ -1,3 +1,4 @@
+import type { TelemetryBackend, TelemetryForgetAnswer } from "../device/telemetry-backend.ts";
 import { takeDialFallbacks } from "@doriface/relay-client";
 import { useSyncExternalStore } from "react";
 import { bootState } from "../connection/boot-state.ts";
@@ -11,12 +12,7 @@ import { browserStorage, guardedLocalStorage, keepsWrites } from "../storage/gua
 import { storageMarkStore } from "../storage/storage-mark.ts";
 import { type BrowserTelemetryBackend, browserTelemetryBackend, followOtherTabs } from "./browser-backend.ts";
 import { observeConnectionTelemetry, type TrackEvent } from "./connection-observer.ts";
-import {
-  type TelemetryBackend,
-  TelemetryConsentStore,
-  type TelemetryConsentSnapshot,
-  type TelemetryForgetAnswer,
-} from "./consent.ts";
+import { TelemetryConsentStore, type TelemetryConsentSnapshot } from "./consent.ts";
 import { DailyOnce } from "./daily-once.ts";
 import { browserTelemetryEnv, detectAppVersion, detectChannel, detectOsType } from "./environment.ts";
 import { clampCount, clampLatencyMs, meshOutcomeFromCloseCode, pairErrorFromCloseCode } from "./event-mapping.ts";
@@ -34,6 +30,7 @@ import {
   type UsageCounts,
 } from "./usage-events.ts";
 import { followUsage, type UsageConnections } from "./usage-follow.ts";
+import { reportError } from "./report-error.ts";
 
 export { browserTelemetryEnv };
 
@@ -62,7 +59,6 @@ const send: SendEvent = (eventName, attributes) => telemetryConsentStore.track(e
 const track: TrackEvent = (eventName, attributes) => void send(eventName, attributes);
 const storage = guardedLocalStorage();
 const daily = new DailyOnce(storage);
-const reportError = (error: unknown): void => console.error(`telemetry: ${String(error)}`);
 
 /** Usage analytics is on and no gate holds it: only then does anything count toward the day (usage-day.ts). */
 export const usageAllowed = (): boolean =>

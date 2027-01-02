@@ -1,4 +1,12 @@
-import { AcceptRefused, encodeFrame, FrameKind, HcRpcError, HEADER_BYTES, RPC_CHANNEL } from "@doriface/protocol";
+import {
+  AcceptRefused,
+  encodeFrame,
+  FrameKind,
+  HcRpcError,
+  HEADER_BYTES,
+  RPC_CHANNEL,
+  messageOf,
+} from "@doriface/protocol";
 import { basename } from "node:path";
 import { afterHello } from "./after-hello.ts";
 import type { CoreLook } from "./core-look.ts";
@@ -117,9 +125,10 @@ export function memberLink(core: Link, rules: MemberRules, log: (line: string) =
       await accepts(typed.terminal, accept.mark, accept.typed);
       return false;
     } catch (error) {
-      const said = error instanceof Error ? error.message : String(error);
-      log(`refused an accept from another machine for ${logged(typed.terminal)}: ${logged(said)}`);
-      refuse(typed, errorOf(error instanceof AcceptRefused ? error.code : "unread", said, 0));
+      const code = error instanceof AcceptRefused ? error.code : undefined;
+      // A refusal's words can quote the terminal's screen, which has no place in the log.
+      log(`refused an accept from another machine for ${logged(typed.terminal)}: ${code ?? logged(error)}`);
+      refuse(typed, errorOf(code ?? "unread", messageOf(error), 0));
       return true;
     }
   };
@@ -154,7 +163,7 @@ export function memberLink(core: Link, rules: MemberRules, log: (line: string) =
         // oxlint-disable-next-line no-await-in-loop -- as above
         await press(params);
       } catch (error) {
-        const said = error instanceof Error ? error.message : String(error);
+        const said = messageOf(error);
         const [kind, hint] = error instanceof HcRpcError ? [error.kind, error.hint] : ["unavailable"];
         return refuse(typed, errorOf(kind, `${said}; ${at} of ${keys.length} keys went in before this one`, at, hint));
       }

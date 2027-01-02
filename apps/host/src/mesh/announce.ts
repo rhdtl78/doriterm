@@ -14,6 +14,7 @@ export function announceChange(deps: ChangeAnnouncer): void {
   try {
     deps.changed();
   } catch (error) {
-    deps.log(`mesh: cannot announce the membership change: ${error instanceof Error ? error.message : String(error)}`);
+    deps.log(`mesh: cannot announce the membership change: ${messageOf(error)}`);
   }
 }
+import { messageOf } from "@doriface/protocol";

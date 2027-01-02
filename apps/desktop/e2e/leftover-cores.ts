@@ -37,14 +37,8 @@ export default async function leftoverCores(): Promise<void> {
       }
     }
   }
-  let outlived: readonly string[] = [];
-  try {
-    if (failures.length > 0) throw new Error(failures.join("\n"));
-  } finally {
-    outlived = await sweepRunDir();
-  }
-  if (outlived.length > 0) {
-    const message = `hc processes outlived the desktop e2e run (now stopped):\n  ${outlived.join("\n  ")}`;
-    throw new Error(failures.length > 0 ? `${failures.join("\n")}\n${message}` : message);
-  }
+  const outlived = await sweepRunDir();
+  if (outlived.length > 0)
+    failures.push(`hc processes outlived the desktop e2e run (now stopped):\n  ${outlived.join("\n  ")}`);
+  if (failures.length > 0) throw new Error(failures.join("\n"));
 }

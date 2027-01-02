@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { EventFeed } from "@doriface/client";
 import { FrameKind, MESH_OFFER_DOC } from "@doriface/protocol";
-import { followJoinOffer, offerFor, type JoinOffer } from "./join-command.ts";
+import { followJoinOffer, offerFor, type JoinOffer } from "../mesh/join-command.ts";
 
 test("the dialog reads a joined offer when missed replaces its document event", () => {
   const feed = new EventFeed(

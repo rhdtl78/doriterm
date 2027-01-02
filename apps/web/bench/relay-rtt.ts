@@ -38,7 +38,7 @@ import { MACHINE_REFRESH_MS } from "../src/roster/use-machines.ts";
 import { inOrder } from "./in-order.ts";
 import { firstOutput } from "./remote-ops-stream.ts";
 import { attachAhead, openingCallsOf, runWithAttach, takeOpeningAttach } from "../src/terminal/opening-attach.ts";
-import { docCalls } from "../src/workspace/use-layout-docs.ts";
+import { docCalls } from "../src/layout/use-layout-docs.ts";
 import { LAYOUT_DOC } from "@doriface/protocol/layout";
 import { scriptOffer } from "../../host/src/testing/app-offer.ts";
 

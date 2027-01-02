@@ -36,11 +36,19 @@ export function pushRefusal(pushed: readonly string[], head: string, dirty: bool
   return undefined;
 }
 
-async function git(...args: string[]): Promise<string> {
-  const child = Bun.spawn(["git", ...args], { stdout: "pipe", stderr: "inherit" });
+async function git(args: string[], cwd = process.cwd(), env = process.env): Promise<string> {
+  const child = Bun.spawn(["git", ...args], { cwd, env, stdout: "pipe", stderr: "inherit" });
   const [output, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
   if (code !== 0) throw new Error(`git ${args.join(" ")} exited ${code}`);
   return output.trim();
+}
+
+/**
+ * Whether the tree at `cwd` holds anything HEAD does not. Untracked files count too: tsc, bun lint and bun fmt read the
+ * filesystem, so a file HEAD imports but never committed would pass here and fail in CI. Ignored files are not listed.
+ */
+export async function treeIsDirty(cwd = process.cwd(), env = process.env): Promise<boolean> {
+  return (await git(["status", "--porcelain"], cwd, env)) !== "";
 }
 
 function refuse(reason: string): never {
@@ -49,16 +57,10 @@ function refuse(reason: string): never {
 }
 
 if (import.meta.main) {
-  const [refs, head, status] = await Promise.all([
-    Bun.stdin.text(),
-    git("rev-parse", "HEAD"),
-    // Untracked files count too: tsc, bun lint and bun fmt read the filesystem, so a file HEAD imports but never committed
-    // would pass here and fail in CI. Ignored files are not listed.
-    git("status", "--porcelain"),
-  ]);
+  const [refs, head, dirty] = await Promise.all([Bun.stdin.text(), git(["rev-parse", "HEAD"]), treeIsDirty()]);
   const pushed = pushedBranchCommits(refs);
   if (pushed.length > 0) {
-    const refusal = pushRefusal(pushed, head, status !== "");
+    const refusal = pushRefusal(pushed, head, dirty);
     if (refusal !== undefined) refuse(refusal);
     console.error(`pre-push: ${FAST_CHECK}`);
     // The checks call bun again by name, so the bun running this hook leads their PATH (it may not be on the caller's).

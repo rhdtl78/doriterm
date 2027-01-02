@@ -1,7 +1,7 @@
 import type { HcConnection } from "@doriface/client";
 import type { Answerer } from "@doriface/protocol";
 import { connectionStore } from "../connection/store.ts";
-import { deviceName } from "../pair/device-name.ts";
+import { deviceName } from "../device/device-name.ts";
 
 let self: Answerer | undefined;
 

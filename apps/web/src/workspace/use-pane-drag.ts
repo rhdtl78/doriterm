@@ -1,11 +1,8 @@
-import { cancelTap, useCommittedRef } from "@doriface/ui";
+import { cancelNextTap, followPress, useCommittedRef } from "@doriface/ui";
 import type { PointerEvent as ReactPointerEvent, RefObject } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { dropZone, type Zone } from "../layout/drop-zone.ts";
 import type { Rect } from "../layout/rects.ts";
-
-/** Pointer travel before a press on a pane's header becomes a drag (herdr-app's 4 px); less is still a click. */
-export const PANE_DRAG_THRESHOLD_PX = 4;
 
 export interface PaneDropTarget {
   readonly pane: string;
@@ -79,66 +76,32 @@ export function usePaneDrag(
   useEffect(() => () => stop.current?.(), []);
 
   const grab = useCallback(
-    (tab: string, pane: string) =>
-      (event: ReactPointerEvent<HTMLElement>): void => {
+    (tab: string, pane: string) => {
+      const hit = (at: PointerEvent) =>
+        hitAt(box.current, latest.current.rects(tab), pane, latest.current.strip, at.clientX, at.clientY);
+      return (event: ReactPointerEvent<HTMLElement>): void => {
         if (event.button !== 0 || !event.isPrimary) return;
         if (event.target instanceof Element && event.target.closest("button") !== null) return;
         // No text selection and no focus move start from the header: the press is the drag's.
         event.preventDefault();
         stop.current?.();
         const touch = event.pointerType === "touch";
-        const { pointerId, clientX: startX, clientY: startY } = event;
-        let moving = false;
-        const move = (moved: PointerEvent): void => {
-          if (moved.pointerId !== pointerId) return;
-          const travel = Math.max(Math.abs(moved.clientX - startX), Math.abs(moved.clientY - startY));
-          if (!moving && travel < PANE_DRAG_THRESHOLD_PX) return;
-          moving = true;
-          setDrag({
-            tab,
-            pane,
-            ...hitAt(box.current, latest.current.rects(tab), pane, latest.current.strip, moved.clientX, moved.clientY),
-          });
-        };
-        const release = (up: PointerEvent): void => {
-          if (up.pointerId !== pointerId) return;
-          const landed = moving
-            ? hitAt(box.current, latest.current.rects(tab), pane, latest.current.strip, up.clientX, up.clientY)
-            : null;
-          end();
-          if (landed === null) return;
-          if (touch) window.addEventListener("touchend", cancelTap, { once: true, passive: false, capture: true });
-          if (landed.target !== null) latest.current.onDrop(tab, pane, landed.target);
-          else if (landed.onStrip) latest.current.strip?.drop(tab, pane);
-        };
-        const key = (down: KeyboardEvent): void => {
-          if (down.key !== "Escape") return;
-          down.preventDefault();
-          down.stopImmediatePropagation();
-          end();
-        };
-        const cancel = (): void => end();
-        const touchMove = (each: TouchEvent): void => {
-          if (moving && each.cancelable) each.preventDefault();
-        };
-        function end(): void {
-          window.removeEventListener("pointermove", move);
-          window.removeEventListener("pointerup", release);
-          window.removeEventListener("pointercancel", cancel);
-          window.removeEventListener("keydown", key, true);
-          window.removeEventListener("blur", cancel);
-          window.removeEventListener("touchmove", touchMove);
-          stop.current = null;
-          setDrag(null);
-        }
-        window.addEventListener("pointermove", move);
-        window.addEventListener("pointerup", release);
-        window.addEventListener("pointercancel", cancel);
-        window.addEventListener("keydown", key, true);
-        window.addEventListener("blur", cancel);
-        if (touch) window.addEventListener("touchmove", touchMove, { passive: false });
-        stop.current = end;
-      },
+        stop.current = followPress(event, {
+          hold: false,
+          onMove: (moved) => setDrag({ tab, pane, ...hit(moved) }),
+          onDrop: (up) => {
+            const landed = hit(up);
+            if (touch) cancelNextTap();
+            if (landed.target !== null) latest.current.onDrop(tab, pane, landed.target);
+            else if (landed.onStrip) latest.current.strip?.drop(tab, pane);
+          },
+          onEnd: () => {
+            stop.current = null;
+            setDrag(null);
+          },
+        });
+      };
+    },
     [box, latest],
   );
 

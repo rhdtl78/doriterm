@@ -1,8 +1,7 @@
-import { Button, SettingRow, TechnicalDetails } from "@doriface/ui";
+import { Button, SettingRow, TechnicalDetails, formatAge } from "@doriface/ui";
 import { Monitor, Server } from "lucide-react";
 import type { MemberEntry } from "../connection/mesh-connections.ts";
 import type { ConnectionState } from "../connection/store.ts";
-import { formatAge } from "../workspace/model.ts";
 import { sortedMachines } from "./machine-choice.ts";
 import { ResumeReason } from "./resume-reason.tsx";
 import { AgentSkill } from "./agent-skill-line.tsx";

@@ -29,7 +29,7 @@ Meaning lives in two places only: in the clients, which know what a panel draws,
 machine that owns a resource (a file is read there, a command runs there). The relay carries encrypted bytes and
 knows nothing of panels.
 
-How Doriterm reads and writes that document (`packages/protocol/src/layout/document.ts`, `sync.ts`):
+How Doriterm reads and writes that document (`packages/protocol/src/layout/document.ts` and the `document-*.ts` beside it, `sync.ts`):
 
 - By herdr-app's own rules (`src/mirror.rs` there): a missing field takes its default; a field of the wrong type makes
   the whole document unreadable, and Doriterm then refuses every edit (`unwritable`) rather than write over what it
@@ -79,7 +79,7 @@ one of theirs, and a client can tell a Doriterm panel from someone else's by its
 - `url` is http or https only; the desktop shell refuses anything else (`apps/desktop/src/shared/browser.ts`). The
   pane writes the address back to `props.url` as the page navigates, so a reload or another device reopens it there.
 - One tab per target: opening a panel whose kind and target (`path` and `on`, or `url`) are already shown selects
-  that tab instead of adding another (`samePanelTarget`, `apps/web/src/workspace/layout-model.ts`).
+  that tab instead of adding another (`samePanelTarget`, `apps/web/src/layout/layout-model.ts`).
 - Where a pane opens, for every kind (#3330): opened from a pane (a link in a terminal's output, a file in Files, a
   diff's Open file) it goes beside the focused pane; opened from the app itself (the tab strip's +, the palette, the
   sidebar's Devices) it gets a tab of its own. Agents open panes through one SDK call, `dt.panes.open({ kind, ... })`.

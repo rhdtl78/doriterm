@@ -1,3 +1,4 @@
+import type { Session } from "../roster/session.ts";
 import type { AgentStatus } from "@doriface/ui";
 import { describe, expect, test } from "bun:test";
 import {
@@ -9,7 +10,6 @@ import {
   treeShape,
   type TreeRow,
 } from "./agent-tree.ts";
-import type { Session } from "./attention.ts";
 
 const terminal = (
   address: string,

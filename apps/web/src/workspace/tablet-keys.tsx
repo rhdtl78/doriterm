@@ -1,3 +1,4 @@
+import { machineOf } from "@doriface/protocol";
 import type { HcConnection } from "@doriface/client";
 import { type ReactNode, useState } from "react";
 import { TABLET_DEFAULT_KEY_IDS } from "../keybar/catalog.ts";
@@ -6,7 +7,7 @@ import { useKeyBarSettings } from "../keybar/store.ts";
 import { useHostPlatform } from "../terminal/host-os.ts";
 import { rememberedHostId } from "../terminal/known-host-os.ts";
 import type { TerminalPort } from "../terminal/terminal-port.ts";
-import { machineOf, type Session } from "./model.ts";
+import { type Session } from "./model.ts";
 import type { PaneSends } from "./pane-sends.ts";
 import { PackSheet } from "./pack-sheet.tsx";
 import { PhoneKeys } from "./phone-keys.tsx";

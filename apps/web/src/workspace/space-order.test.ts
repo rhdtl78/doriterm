@@ -3,7 +3,7 @@ import type { JsonObject, Terminal } from "@doriface/protocol";
 import type { DocEdit } from "@doriface/protocol/layout";
 import { layoutSpaces } from "./model.ts";
 import { moveSpace } from "./space-order.ts";
-import type { MachineLayout } from "./use-layout-docs.ts";
+import type { MachineLayout } from "../layout/use-layout-docs.ts";
 
 const terminal = (address: string): Terminal => ({
   address,

@@ -158,14 +158,47 @@ describe("a dialog's last line", () => {
   });
 
   test.each([
+    "ctrl+x z",
+    "ctrl+x y",
+    "ctrl+x",
+    "ctrl+x ctrl+r",
+    "ctrl+shift+r",
+    "Ctrl+X Z",
+    "shift+tab",
+    "alt+pageup",
+    "f5",
+    "space r",
+    "?",
+    "ctrl++",
+    "↑",
+    "g g r",
+  ])("the hint to report it is known with the person's own key: %s (#5696)", (key) => {
+    for (const what of ["bash", "edit", "write"]) {
+      const known = at("200x120", `report-hint-${what}`);
+      const moved = known.replace("ctrl+x r to", () => `${key} to`);
+      expect(moved).toContain(` · ${key} to report unwanted prompt · `);
+      expect(brief(moved)).toBeDefined();
+      expect([brief(moved), read(moved)?.options]).toEqual([brief(known), read(known)?.options]);
+    }
+  });
+
+  test.each([
     "tab to change · esc to cancel",
     "esc to cancel · enter to approve",
     "press esc to cancel",
     "esc cancels",
     "tab to amend",
     "tab to amend | esc to cancel",
-    REPORT.replace("ctrl+x r", "ctrl+x"),
-    REPORT.replace("ctrl+x r", "ctrl+x y"),
+    REPORT.replace("ctrl+x r ", ""),
+    REPORT.replace("ctrl+x r", "ctrl+"),
+    REPORT.replace("ctrl+x r", "ctrl+xy"),
+    REPORT.replace("ctrl+x r", "ctrl+x  r"),
+    REPORT.replace("ctrl+x r", "hyper+r"),
+    REPORT.replace("ctrl+x r", "press r"),
+    REPORT.replace("ctrl+x r", "enter to approve and r"),
+    REPORT.replace("ctrl+x r", "ctrl+x z").replace("unwanted prompt", "and allow"),
+    REPORT.replace("ctrl+x r", "ctrl+x z").replace("to report", "to Report"),
+    REPORT.replace("tab to amend", "ctrl+x z to amend"),
     REPORT.replace("unwanted prompt", "and allow"),
     REPORT.replace("report unwanted prompt", "report unwanted prompts"),
     REPORT.replace(" · esc to cancel", ""),

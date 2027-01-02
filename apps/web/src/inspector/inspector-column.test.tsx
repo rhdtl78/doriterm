@@ -9,7 +9,7 @@ import { InspectorColumn } from "./inspector-column.tsx";
 import { InspectorDrawer } from "./inspector-drawer.tsx";
 import { inspectorTabs, registerInspectorTab, type InspectorTabSpec } from "./inspector-registry.ts";
 import { runAction } from "../keys/dispatcher.ts";
-import { LAYOUT_LOADING, type MachineLayout } from "../workspace/use-layout-docs.ts";
+import { LAYOUT_LOADING, type MachineLayout } from "../layout/use-layout-docs.ts";
 import { type Inspector, TOGGLE_INSPECTOR, useInspector } from "./use-inspector.ts";
 
 const changes: InspectorTabSpec = { id: "changes", label: "Changes", render: (ctx) => <p>changes of {ctx.folder}</p> };

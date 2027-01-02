@@ -25,7 +25,10 @@ test("after a refused paste, Ctrl+C and the next line reach the shell as typed",
   });
   const connection = await HcConnection.open(new ProcessLink(child));
   const { address } = await connection.call("terminal.run", {
-    argv: ["bash", "--noprofile", "--norc", "-i"],
+    // The shell reads Ctrl+C as a key here, in its place among the others, and drops the line for it as it does for the
+    // signal. A bash that gets the signal between drawing a line and waiting for the next key can keep that line and run
+    // it with the next one, also without Doriterm (#5485), and nothing tells when that moment is over.
+    argv: ["sh", "-c", "stty intr undef; exec bash --noprofile --norc -i"],
     env: { PS1: "ready$ ", INPUTRC: "/dev/null" },
     cwd: "/tmp",
   });
@@ -47,7 +50,8 @@ test("after a refused paste, Ctrl+C and the next line reach the shell as typed",
 
   const first = await attach();
   await first.until("ready$");
-  first.stream.write("bind 'set enable-bracketed-paste on'; echo mode-$((1+1))\r");
+  const setUp = "bind 'set enable-bracketed-paste on'; bind '\"\\C-c\": kill-whole-line'; echo mode-$((1+1))\r";
+  first.stream.write(setUp);
   await first.until("mode-2");
   const marks = new InputMarks(first.stream.channel);
   const typed = {
@@ -60,9 +64,7 @@ test("after a refused paste, Ctrl+C and the next line reach the shell as typed",
     nth: 1,
   };
   const [arrived] = marks.pieces(new TextEncoder().encode(`\u001b[200~begun ${"x ".repeat(12_000)}\u001b[201~`), typed);
-  // Its beginning alone. A bash that gets a Ctrl+C while it still draws a long line can keep that line and run it with the
-  // next one, also without Doriterm (#5485), and nothing tells when it has done drawing.
-  first.stream.write(arrived?.bytes.subarray(0, 40) ?? "");
+  first.stream.write(arrived?.bytes ?? "");
   const refused = marks.refused(1);
   await first.stream.close();
   let sink: InputSink | null = null;
@@ -81,9 +83,6 @@ test("after a refused paste, Ctrl+C and the next line reach the shell as typed",
   // and takes all that is typed, Enter and all, for more of the paste.
   await second.until("begun");
   held.interruptAndTypeOn();
-  // Each step once the last is done: the shell drops what arrives together with a Ctrl+C.
-  await second.until("^C\u001b[?2004l");
-  await second.until("\u001b[?2004hready$ ");
   held.send("echo typed-$((40+2))\r");
   await second.until("typed-42");
   connection.close();

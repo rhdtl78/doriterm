@@ -1,8 +1,18 @@
+import { test } from "@playwright/test";
 import { encodeRequest, isJsonObject, JsonRpcParseError, parseJsonRpc } from "@doriface/protocol";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  constants,
+  copyFileSync,
+  linkSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 // Same shutdown bound as the web e2e machine core (#2525).
@@ -23,16 +33,29 @@ async function waitForCoreExit(pid: number): Promise<void> {
   }
 }
 
-/** A scratch hc session (own core, state and socket) so the launch test never touches a real one. */
+/**
+ * A scratch hc session (own core, state and socket) so the launch test never touches a real one. Its programs run hc from
+ * a file of the session's own, which `dispose` takes away before it stops the core: a host that is still closing can
+ * have an `hc connect` on its way, and that would start the core again (#5702).
+ */
 export function scratchHcSession(hc = process.env["HC_BIN"]): {
   readonly env: Record<string, string>;
   dispose(): Promise<void>;
 } {
   if (hc === undefined || hc === "") throw new Error("the launch test needs HC_BIN pointing at hc 0.1.22");
   const dir = mkdtempSync(join(tmpdir(), "dd-e2e-"));
-  const name = `doriface-desktop-e2e-${process.pid}`;
+  // The spec is in the name, so a core that the run leaves behind says whose it is.
+  const name = `doriface-desktop-e2e-${basename(test.info().file, ".e2e.ts")}-${process.pid}`;
+  const own = join(dir, "herdr-core");
+  try {
+    linkSync(realpathSync(hc), own);
+  } catch (error) {
+    // The scratch dir is on another disk than hc.
+    if (Reflect.get(Object(error), "code") !== "EXDEV") throw error;
+    copyFileSync(hc, own, constants.COPYFILE_FICLONE);
+  }
   const env = {
-    HC_BIN: hc,
+    HC_BIN: own,
     HC_SESSION: name,
     XDG_STATE_HOME: join(dir, "state"),
     XDG_RUNTIME_DIR: join(dir, "run"),
@@ -47,6 +70,7 @@ export function scratchHcSession(hc = process.env["HC_BIN"]): {
     JSON.stringify({ id: crypto.randomUUID().replace(/-/g, ""), name: "studio" }),
   );
   const dispose = async (): Promise<void> => {
+    rmSync(own, { force: true });
     const output = execFileSync(hc, ["connect", "--session", name], {
       env: { ...process.env, ...env },
       input: `${encodeRequest(1, "server.status")}\n${encodeRequest(2, "server.stop")}\n`,

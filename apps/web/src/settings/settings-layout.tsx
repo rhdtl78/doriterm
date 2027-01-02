@@ -1,7 +1,7 @@
 import { Input, cn } from "@doriface/ui";
 import { ChevronRight, Search } from "lucide-react";
 import { useId, type ComponentProps, type ReactNode } from "react";
-import { captionClass, cardClass, listRowClass, rowDetailClass, rowValueClass } from "./row-classes.ts";
+import { captionClass, cardClass, listRowClass, rowDetailClass, rowValueClass } from "../appearance/row-classes.ts";
 
 /**
  * Settings' one scale (#2878) and one shape (#2914): every section heads, groups, spaces and lines up its rows through

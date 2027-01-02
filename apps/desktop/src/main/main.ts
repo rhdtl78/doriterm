@@ -41,7 +41,7 @@ import { openDeepLink, routeDeepLinksTo, takePairingLink } from "./deep-link.ts"
 import { DictationHost } from "./dictation.ts";
 import { DirectForwarder } from "./direct-forward.ts";
 import { hcSocketPath, RemoteForwardClient } from "./remote-forward.ts";
-import { applyDevCsp, hardenContents, lockPermissions } from "./harden.ts";
+import { applyDevCsp, hardenContents, lockPermissions, openExternal } from "./harden.ts";
 import { InputGestures } from "./paste-invite.ts";
 import { findHc, hostChildEnv, hostCommand, type HostContext, saveHc, savedHc, usualHcDirs } from "./host-command.ts";
 import { registerIpc } from "./ipc.ts";
@@ -184,10 +184,6 @@ const hostContext = (): HostContext => ({
   home: homedir(),
   env: process.env,
 });
-
-const openExternal = (url: string): void => {
-  shell.openExternal(url).catch((error: unknown) => console.error(`openExternal failed: ${String(error)}`));
-};
 
 let mainWindow: BrowserWindow | undefined;
 /** The OS's own clicks and keys per page: Paste invite reads the clipboard only right after one (#2656). */

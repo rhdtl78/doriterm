@@ -1,6 +1,15 @@
-import { useStableCallback } from "./use-stable-callback.ts";
 import type { Terminal } from "@doriface/protocol";
-import { agentRowLead, cn, IconButton, Menu, MenuRadioGroup, MenuRadioItem, SidebarSection } from "@doriface/ui";
+import {
+  agentRowLead,
+  cn,
+  IconButton,
+  Menu,
+  MenuRadioGroup,
+  MenuRadioItem,
+  SidebarSection,
+  useStableCallback,
+  useNow,
+} from "@doriface/ui";
 import { Clock, Layers } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { AgentItem } from "./agent-item.tsx";
@@ -12,12 +21,11 @@ import { type AgentGroup, agentGroups, type AgentSort, foldAgentGroups } from ".
 import { IdleFold, PhoneAgentSection, type PhoneAgentFilter, PhoneFilterPills } from "./phone-agent-sections.tsx";
 import { RAIL_GROUP_GAP } from "./sidebar-split.tsx";
 import { useAgentSort, useFolded, useSpaceColors } from "./sidebar-prefs.ts";
-import { useSpaceSelection } from "./space-selection.ts";
+import { useSpaceSelection } from "../layout/space-selection.ts";
 import { useSteadyAgents } from "./steady-agents.ts";
 import { useTodoOf } from "./todo-progress.ts";
 import { useAgentPlaces } from "./use-agent-places.ts";
 import { useMachinesContext } from "../roster/use-machines.ts";
-import { useNow } from "./use-now.ts";
 import { useShown } from "./use-shown.ts";
 
 // A renamed row leaves the sort menu as drawn (#2607).

@@ -1,7 +1,6 @@
-import { Input } from "@doriface/ui";
+import { Input, useSteady } from "@doriface/ui";
 import { Search } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
-import { useSteady } from "../workspace/steady.ts";
 import type { DesktopPairedDevice } from "../desktop/pair-bridge.ts";
 import { DEVICE_STATE_LABEL, STATE_LABEL, type DeviceRow, type MachineRow } from "./devices-model.ts";
 import { MapLegend, MapStats } from "./map-chrome.tsx";
@@ -13,7 +12,8 @@ import {
   type DetailActions,
   type MapSubject,
 } from "./map-detail.tsx";
-import { COMPACT_BELOW, layoutOrbit, type MapEntry, type MapMode, type OrbitLayout } from "./map-layout.ts";
+import { COMPACT_BELOW, type MapMode } from "./map-geometry.ts";
+import { layoutOrbit, type MapEntry, type OrbitLayout } from "./map-layout.ts";
 import { MapLinks } from "./map-links.tsx";
 import { deviceKey, legendTones, mapCounts, mapItems, matches, movingIds, type LinkState } from "./map-model.ts";
 import { usePausedAway, useReducedMotion, useToneChanges, useWidth } from "./map-motion.ts";

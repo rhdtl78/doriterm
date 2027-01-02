@@ -143,3 +143,6 @@ export const CODEX_AFTER_SCREEN = [
   "  gpt-5.1-codex default · ~/work",
   "  ← for agents · ? for shortcuts                                                                                                                                              ⚠ 2 warnings · f2 to view",
 ].join("\n");
+
+/** {@link CLAUDE_PROMPT_SCREEN} once an arrow took the cursor to its second row. */
+export const CLAUDE_PROMPT_ON_SECOND = CLAUDE_PROMPT_SCREEN.replace(/❯ 1\./, "  1.").replace(/ {2}2\./, "❯ 2.");

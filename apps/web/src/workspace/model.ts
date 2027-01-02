@@ -1,3 +1,4 @@
+import type { Session } from "../roster/session.ts";
 import {
   folderSpaceName,
   type JsonObject,
@@ -7,20 +8,20 @@ import {
   type Terminal,
   terminalSpaceName,
 } from "@doriface/protocol";
-import { panesOf, spaceEntries, tabEntries, type EntrySpot } from "@doriface/protocol/layout";
-import { hasAgentMark, STATUS_ORDER, type Agent, type AgentStatus, type Space } from "@doriface/ui";
+import { panesOf, spaceEntries, tabEntries } from "@doriface/protocol/layout";
+import { formatAge, hasAgentMark, STATUS_ORDER, type Agent, type AgentStatus } from "@doriface/ui";
 import { spaceKey, tabKey } from "../layout/view.ts";
 import { byName, idOfMachine } from "../roster/machine-entries.ts";
 import { agentKind, commandWords } from "./agent-kind.ts";
 import { agentStatus } from "./attention.ts";
-import type { Session } from "./attention.ts";
 import { type GitFactsOf, shownGit } from "./git-facts.ts";
 import { TITLE_LABEL } from "./session-actions.ts";
+import type { ListedSpace } from "../layout/listed-space.ts";
 import { tellApart } from "./space-names.ts";
-import { tabShape, type TabShape } from "./tab-shape.ts";
+import { tabShape } from "../layout/tab-shape.ts";
 import { isHandle, startedAs, tabName, terminalTitle } from "./display-name.ts";
 
-export { byName, idOfMachine, isHandle, machineOf, tabName, terminalTitle };
+export { byName, idOfMachine, isHandle, tabName, terminalTitle };
 
 /** The workspace's session is the one `attention.ts` reads, with this client's `offline` and `seen` marks on it. */
 export type { Session };
@@ -134,15 +135,6 @@ export const machineId = (address: string): string => idOfMachine(machineOf(addr
 
 const spaceDir = (terminal: Terminal): string => terminal.foreground?.cwd ?? terminal.cwd;
 
-/** "<1m", "6m", "2h", "3d" since a moment, for agent rows. */
-export function formatAge(sinceMs: number, nowMs: number): string {
-  const minutes = Math.floor((nowMs - sinceMs) / 60_000);
-  if (minutes < 1) return "<1m";
-  if (minutes < 60) return `${minutes}m`;
-  const hours = Math.floor(minutes / 60);
-  return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
-}
-
 /** Every live terminal as a row: its reported state, what it said, where it runs and since when. */
 export function toAgent(terminal: Terminal, nowMs: number): Agent {
   const machine = machineOf(terminal.address);
@@ -175,25 +167,6 @@ export interface SpacesSource {
   /** The ids of the machine's pinned tabs (#1561), from its pins document. */
   readonly pins?: ReadonlySet<string>;
 }
-
-/** A space of a layout document, with the terminals its tabs show (live or not), in tab order. */
-/** `dir`: where the space is, its folder, else its first live terminal's directory; empty when neither is known. */
-export type ListedSpace = Space & {
-  readonly addresses: readonly string[];
-  /** Each tab once, in tab order, with its panes' addresses (live or not), so a split tab counts as one. */
-  readonly tabPanes: readonly (readonly string[])[];
-  /** Each tab's own name, as saved (empty when unnamed), in the order of `tabPanes`. */
-  readonly tabNames: readonly string[];
-  /** Whether each tab is pinned (#1561), in the order of `tabPanes`. */
-  readonly tabPins: readonly boolean[];
-  /** Each tab's panes as laid out, in the order of `tabPanes`; absent where a space was built without its layout. */
-  readonly tabShapes?: readonly (TabShape | null)[];
-  /** Each tab's key in the layout (`tabKey`), in the order of `tabPanes`: what opens a pane of it that shows no terminal. */
-  readonly tabKeys?: readonly string[];
-  /** Its place among the spaces sharing its id in the layout document (#5388). */
-  readonly spot?: EntrySpot;
-  readonly dir: string;
-};
 
 /**
  * The spaces as herdr-app lists them (#404): every space of every machine's layout document, this machine's first, then

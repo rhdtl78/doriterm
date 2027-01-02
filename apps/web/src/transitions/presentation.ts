@@ -1,7 +1,7 @@
 import { useRouterState } from "@tanstack/react-router";
 import { createContext, use, useLayoutEffect, useMemo, useRef } from "react";
-import { useWidthTier } from "../layout/width-tier.ts";
-import { phoneRoute, type PhoneRoute } from "../workspace/phone-route.ts";
+import { useWidthTier } from "../device/width-tier.ts";
+import { phoneRoute, type PhoneRoute } from "../layout/phone-route.ts";
 
 /** The URL names the foreground. A route above the workspace owns no part of the place it covers. */
 export function backgroundRoute(path: string, address: PhoneRoute, committed: PhoneRoute | null): PhoneRoute {

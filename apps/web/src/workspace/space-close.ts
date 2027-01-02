@@ -16,10 +16,11 @@ import {
 import { notNowText } from "./connection-notices.ts";
 import { spaceKey } from "../layout/view.ts";
 import { removable } from "./machine-removal.ts";
-import { liveTabs, type ListedSpace } from "./model.ts";
+import { liveTabs } from "./model.ts";
+import type { ListedSpace } from "../layout/listed-space.ts";
 import { endedAnyway, endSession, isGone, type SessionCalls } from "./session-actions.ts";
 import { spacePlace } from "./space-place.ts";
-import { LAYOUT_LOADING, type MachineLayout } from "./use-layout-docs.ts";
+import { LAYOUT_LOADING, type MachineLayout } from "../layout/use-layout-docs.ts";
 
 /** What the person is told when the picked space cannot be told apart from another with the same id (#5388). */
 export const SPACE_NOT_TOLD_APART =

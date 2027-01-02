@@ -1,7 +1,7 @@
+import type { HostSyncStatus, TelemetryForgetAnswer } from "../device/telemetry-backend.ts";
 import { Button, ConfirmDialog, Notice, SettingRow, useToastManager } from "@doriface/ui";
 import { useState } from "react";
 import { openPolicyLink } from "../desktop/telemetry-bridge.ts";
-import type { HostSyncStatus, TelemetryForgetAnswer } from "../telemetry/consent.ts";
 import { ENV_DISABLED_REASON, TELEMETRY_LINKS } from "../telemetry/feature-flag.ts";
 import { forgetTelemetryData, telemetryConsentStore, useTelemetryConsent } from "../telemetry/runtime.ts";
 import { SectionHeader, SettingsCard } from "./settings-layout.tsx";

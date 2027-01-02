@@ -2,7 +2,8 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { act, startTransition, use } from "react";
 import { createRoot } from "react-dom/client";
-import { ActionsPaused, runAction, useActionHandler } from "./dispatcher.ts";
+import { ActionsPaused } from "../device/actions-paused.ts";
+import { runAction, useActionHandler } from "./dispatcher.ts";
 
 beforeAll(() => {
   GlobalRegistrator.register();

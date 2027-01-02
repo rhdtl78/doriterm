@@ -11,7 +11,7 @@ import {
   REFOLLOW_MAX_MS,
   refollowMs,
   useJoinOffer,
-} from "./join-command.ts";
+} from "../mesh/join-command.ts";
 
 let root: Root;
 let container: HTMLDivElement;

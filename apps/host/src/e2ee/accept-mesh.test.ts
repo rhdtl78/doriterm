@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { signCard } from "@doriface/mesh";
 import { DEFAULT_PUSH_PREFS } from "@doriface/protocol";
-import { SubscriptionStore } from "../push/subscriptions.ts";
+import { SubscriptionStore } from "../state/push-subscriptions.ts";
 import { cardBody } from "../state/mesh.ts";
 import { deviceOf, type Machine, machine, MeshFixture, signPubOf } from "../testing/mesh-history.ts";
 import { codeOf, letIn, linkOf, pairingHost, type PairingHost, runSession } from "../testing/pairing-harness.ts";

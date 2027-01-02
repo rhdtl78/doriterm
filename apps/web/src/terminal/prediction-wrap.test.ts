@@ -11,6 +11,13 @@ const confirmedAt = (row: number, col: number): Harness => {
   return h;
 };
 
+/** A confirmed epoch with the cursor at `col` of row 0, on a host that ends each wrap at once. */
+const onBash = (col: number): Harness => {
+  const h = confirmedAt(0, col);
+  h.screen.bashWraps = true;
+  return h;
+};
+
 describe("the last column and the wrap, as mosh predicts them (terminaloverlay.cc:752-756, 789-795)", () => {
   test("the key in the last column is predicted silently, and the keys after it on the next row too", () => {
     const h = confirmedAt(0, 78);
@@ -60,5 +67,47 @@ describe("the last column and the wrap, as mosh predicts them (terminaloverlay.c
     h.hostEchoes("q");
     expect(h.screen.cell(22, 79)).toMatchObject({ char: "p".codePointAt(0) });
     expect([texts(h), judgements(h)]).toEqual([["r"], []]);
+  });
+});
+
+describe("a wrap echoed as bash does it: the glyph, a space and a carriage return (#5728)", () => {
+  test("a space in the last column goes without a judgement, and the keys after it stay", () => {
+    const h = onBash(79);
+    for (const key of " abc") h.predictor.typed(key, "key");
+    h.hostEchoes(" ");
+    expect(h.screen.cursor()).toEqual({ row: 1, col: 0 });
+    h.hostEchoes("a");
+    expect([texts(h), judgements(h)]).toEqual([["b", "c"], []]);
+  });
+
+  test("so do several spaces up to the last column", () => {
+    const h = onBash(77);
+    for (const key of "   ab") h.predictor.typed(key, "key");
+    h.hostEchoes("   a");
+    expect([texts(h), judgements(h)]).toEqual([["b"], []]);
+  });
+
+  test("a letter in the last column that never showed is still dropped with what follows it", () => {
+    const h = onBash(79);
+    for (const key of "xab") h.predictor.typed(key, "key");
+    h.hostEchoes(" ");
+    expect(judgements(h)).toEqual(["killEpoch:row-left"]);
+  });
+
+  test("after Enter the row was left for another reason, so what was typed ahead is dropped as before", () => {
+    const h = onBash(79);
+    h.predictor.typed(" ", "key");
+    h.predictor.typed("\r", "key");
+    h.predictor.typed("a", "key");
+    h.hostEchoes(" ");
+    expect(judgements(h)).toEqual(["killEpoch:row-left"]);
+  });
+
+  test("a space short of the last column is no wrap: leaving its row drops what was typed ahead", () => {
+    const h = onBash(70);
+    h.predictor.typed(" ", "key");
+    h.screen.at = { row: 1, col: 0 };
+    h.predictor.wrote();
+    expect(judgements(h)).toEqual(["reset:row-left"]);
   });
 });

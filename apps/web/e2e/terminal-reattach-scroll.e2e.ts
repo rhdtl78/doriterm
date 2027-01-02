@@ -119,8 +119,11 @@ test("a reader up in the history is not pulled to the bottom by a reattach (#139
 test("a scroll the reader did not make during a reattach does not end the hold (#1394)", async ({ page }) => {
   let answered: (() => void) | null = null;
   const socket = await routeHcSocket(page, {
-    received: (frame) => {
-      if (frame.includes('"resize_notifications"')) answered?.();
+    // The page reads the reader's place in the task that answers the reattach, and sends its history read in that same
+    // task (#1393). The answer can reach the page before the page runs that task, so a stray scroll sent on the answer
+    // could land first and read as the reader's own. Waiting for the read puts the scroll after the place is read.
+    sent: (frame) => {
+      if (frame.includes('"method":"terminal.read"')) answered?.();
     },
   });
   await page.goto("/");

@@ -37,17 +37,26 @@ interface Measured {
  * the one before it, as `HcSocket.delay` would in a jittered, order-preserving mode; the echoes that have arrived by a
  * 16 ms frame are written together on that frame, as the output pacer writes them, and the predictor ticks every frame.
  */
-function jitteredRun(layout: { readonly cols: number; readonly startRow: number }): Measured {
+function jitteredRun(layout: {
+  readonly cols: number;
+  readonly startRow: number;
+  readonly seed?: number;
+  readonly bashWraps?: boolean;
+  /** One key whose echo, and with it every echo behind it, is held for `ms`. */
+  readonly late?: { readonly key: number; readonly ms: number };
+}): Measured {
   const h = harness();
   h.link.mode = "adaptive";
   h.screen.width = layout.cols;
+  h.screen.bashWraps = layout.bashWraps === true;
   h.screen.at = { row: layout.startRow, col: 0 };
-  const random = seeded(1439);
+  const random = seeded(layout.seed ?? 1439);
+  const held = (index: number): number => (layout.late?.key === index ? layout.late.ms : 0);
   const sentAt: number[] = [];
   const arrival: number[] = [];
   for (let index = 0; index < KEYS; index += 1) {
     sentAt.push(1000 + index * CADENCE_MS);
-    arrival.push(Math.max(arrival.at(-1) ?? 0, 1000 + index * CADENCE_MS + 270 + random() * 130));
+    arrival.push(Math.max(arrival.at(-1) ?? 0, 1000 + index * CADENCE_MS + 270 + random() * 130 + held(index)));
   }
   const keyAt = new Map<string, number>();
   let typed = 0;
@@ -124,5 +133,43 @@ describe("an order-preserving 270-400 ms jitter at a 70 ms typing cadence, 200 k
     expect(run.judgementPoints).toBeGreaterThan(0);
     expect(run.resets).toBe(0);
     expect(run.drawn).toBeGreaterThan(run.typedAfterFirstEcho * 0.75);
+  });
+
+  // In this text a space falls on the last column at 80 and 160 (#5728).
+  test.each([80, 90, 97, 100, 110, 120, 137, 150, 160])(
+    "%d columns, each wrap echoed as bash does it: nothing is withdrawn",
+    (cols) => {
+      for (let seed = 1; seed <= 20; seed += 1) {
+        const run = jitteredRun({ cols, startRow: 0, seed, bashWraps: true });
+        expect([seed, run.judgements]).toEqual([seed, []]);
+        expect(run.drawn).toBeGreaterThan(run.typedAfterFirstEcho * 0.75);
+      }
+    },
+  );
+});
+
+describe("one echo 1.3 s late, and every echo behind it (#5727)", () => {
+  const seeds = Array.from({ length: 20 }, (_, index) => index + 1);
+  // At 97 columns the first wrap comes after key 96.
+  test.each([
+    ["shortly before a wrap", 90],
+    ["at a wrap", 96],
+    ["just after a wrap", 98],
+    ["far from one", 50],
+  ])("%s: predictions expire, and none made after that is wrong", (_, key) => {
+    for (const seed of seeds) {
+      const run = jitteredRun({ cols: 97, startRow: 0, seed, late: { key, ms: 1300 } });
+      expect([seed, run.judgements.filter((event) => !event.endsWith(":expired"))]).toEqual([seed, []]);
+      expect(run.judgements.length).toBeGreaterThan(0);
+      // Typing is predicted and drawn again once the echoes are back.
+      expect(run.drawn).toBeGreaterThan(KEYS / 2);
+    }
+  });
+
+  test("a stall of several seconds is waited out the same way", () => {
+    for (const seed of seeds) {
+      const run = jitteredRun({ cols: 97, startRow: 0, seed, late: { key: 50, ms: 4000 } });
+      expect(run.judgements.filter((event) => event.startsWith("reset"))).toEqual(["reset:expired"]);
+    }
   });
 });

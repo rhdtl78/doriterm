@@ -8,11 +8,11 @@ import {
   parseClientForgetResult,
   parseTelemetryStatus,
   type PreferencesStore,
-  type TelemetryConsentState,
   TelemetryClient,
   type TelemetryEnv,
   type TelemetryPreferences,
   type TelemetryStatus,
+  isConsentState,
 } from "@doriface/telemetry";
 import {
   detectHostArch,
@@ -36,13 +36,10 @@ export type HostTelemetryForgetAnswer =
   | { readonly state: "ok"; readonly result: ClientForgetResult }
   | { readonly state: "unavailable"; readonly reason: string };
 
-const isConsent = (value: unknown): value is TelemetryConsentState =>
-  value === "unset" || value === "accepted" || value === "declined";
-
 export function readSavedDesktopTelemetry(file: string, log: Log = console.error): TelemetryPreferences {
   const saved = readSaved(file, log);
   if (!isRecord(saved)) return { ...DEFAULT_TELEMETRY_PREFERENCES };
-  const consent = isConsent(saved["consent"]) ? saved["consent"] : "unset";
+  const consent = isConsentState(saved["consent"]) ? saved["consent"] : "unset";
   const analyticsEnabled = typeof saved["analyticsEnabled"] === "boolean" ? saved["analyticsEnabled"] : false;
   const crashReportingEnabled =
     typeof saved["crashReportingEnabled"] === "boolean" ? saved["crashReportingEnabled"] : false;

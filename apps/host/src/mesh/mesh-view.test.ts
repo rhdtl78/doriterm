@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { CLIENT_FORMAT, writeVersionOf } from "../state/mesh-file.ts";
-import type { MemberEntry } from "./authorize-index.ts";
+import type { MemberEntry } from "../state/authorize-index.ts";
 import { formatReadiness } from "./format-readiness.ts";
 import { machineKeysOf, machinesOf, type MeshView } from "./mesh-view.ts";
 

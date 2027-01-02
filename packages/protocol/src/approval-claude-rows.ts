@@ -7,24 +7,33 @@ export const ASKED = /^❯ /;
 export const DIALOG_TOP = /^\s*─{10,}$/;
 export const CHECKBOX = /^\[(.)\]\s+(.*)$/;
 export const CANCELS = /\besc to cancel\b/i;
-const PERMISSION_HINTS: ReadonlySet<string> = new Set([
-  "esc to cancel",
-  "tab to amend",
-  "ctrl+e to explain",
-  "enter to confirm",
-  "ctrl+x r to report unwanted prompt",
-]);
+const PERMISSION_HINTS = new Set(["esc to cancel", "tab to amend", "ctrl+e to explain", "enter to confirm"]);
+const REPORT_HINT = " to report unwanted prompt";
+/**
+ * One key as Claude Code names it in `keybindings.json`: strokes with a space between them, each a character or a named
+ * key behind its modifiers, "ctrl+x r". A word that is no key's name does not fit.
+ */
+const KEY = (() => {
+  const modifier = "(?:ctrl|control|shift|alt|opt|option|meta|cmd|command|super|win)";
+  const named =
+    "(?:esc|escape|enter|return|tab|space|backspace|delete|up|down|left|right|home|end|pageup|pagedown|wheelup|wheeldown|f\\d{1,2})";
+  const stroke = `(?:${modifier}\\+)*(?:${named}|[^\\s\\p{C}·])`;
+  return new RegExp(`^${stroke}(?: ${stroke})*$`, "iu");
+})();
+/** The hint to report a question is drawn with the key the person gave that action (#5696): any key, the same words. */
+const permissionHint = (hint: string): boolean =>
+  PERMISSION_HINTS.has(hint) || (hint.endsWith(REPORT_HINT) && KEY.test(hint.slice(0, -REPORT_HINT.length)));
 /**
  * A permission dialog's last line, in every form a version of Claude Code is known to draw: "Esc to cancel · Tab to amend"
  * up to 2.1.337, "Tab to amend · Esc to cancel" in 2.1.339 and 2.1.340, "tab to amend · esc to cancel" from 2.1.341 on,
- * in 2.1.356 also with "ctrl+x r to report unwanted prompt" between them.
+ * in 2.1.356 also with "ctrl+x r to report unwanted prompt" between them, or another key in place of "ctrl+x r".
  * A line with any other word on it is not that line, and the dialog is not read: a new form is added here once its
  * screen is recorded beside the others (testing/claude-screens).
  */
-export const permissionFooter = (line: string): boolean => knownHints(line, PERMISSION_HINTS);
+export const permissionFooter = (line: string): boolean => knownHints(line, { has: permissionHint });
 
 /** Whether a dialog's last line names its cancel and nothing but `known` keys, whatever their first letter's case. */
-export function knownHints(line: string, known: ReadonlySet<string>): boolean {
+export function knownHints(line: string, known: Pick<ReadonlySet<string>, "has">): boolean {
   const hints = line
     .trim()
     .split(" · ")

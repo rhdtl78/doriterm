@@ -1,6 +1,5 @@
-import { VoiceStrip, type VoiceState } from "@doriface/ui";
+import { VoiceStrip, type VoiceState, useNow } from "@doriface/ui";
 import type { CSSProperties } from "react";
-import { useNow } from "../workspace/use-now.ts";
 import type { DictationState } from "./dictation.ts";
 import type { Unavailable } from "./recognizer.ts";
 import type { Voice } from "./use-dictation.ts";

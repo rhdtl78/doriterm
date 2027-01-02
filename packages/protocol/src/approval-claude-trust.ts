@@ -4,6 +4,7 @@ import { contextAbove, type Found, lastIndex, type OptionRow, ruleAt } from "./a
 const QUESTION = /^ Trust this (folder|repository)\?$/;
 const ROW = /^ ([❯ ]) (\S.*)$/;
 const FOOTER = " enter to confirm · esc to cancel";
+const ENDS = "Claude Code didn't start because this folder isn't trusted.";
 /** What stands before each line of a path the screen is too narrow for. */
 const WRAPPED = /^ │ /;
 
@@ -22,8 +23,9 @@ const WRAPPED = /^ │ /;
  *
  *      enter to confirm · esc to cancel
  *
- * Its two rows have no number: the cursor is moved to one and Enter pressed. Only this drawing is read, with these two
- * rows: with any other, how far the cursor has to go would be a guess.
+ * Its two rows have no number. The cursor is moved to Yes and Enter pressed; No is chosen with the dialog's own cancel key,
+ * wherever the cursor stands. Only this drawing is read, with these two rows: with any other, how far the cursor has to go
+ * would be a guess.
  */
 export function readTrust(lines: readonly string[]): Found | undefined {
   const end = lastIndex(lines, (line) => line.trim() !== "");
@@ -49,7 +51,11 @@ export function readTrust(lines: readonly string[]): Found | undefined {
   const command = folder.join(WRAPPED.test(place) ? "" : "\n");
   const body = words.map((part) => part.replaceAll(/\s+/g, " ").trim()).join("\n");
   const question = `Trust this ${what}?`;
-  const options = rows.map((row) => option(row, { keys: [], open: ["enter"], declines: isNo(row.label) }));
+  const options = rows.map((row) =>
+    isNo(row.label)
+      ? option(row, { keys: [CANCEL.key], declines: true, ends: ENDS })
+      : option(row, { keys: [], open: ["enter"] }),
+  );
   const cursor = cursorOf(rows);
   return {
     prompt: {

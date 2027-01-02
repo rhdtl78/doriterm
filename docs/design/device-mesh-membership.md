@@ -251,7 +251,7 @@ the records.
 ### 5.2 The plan limits
 
 - `machines` counts **machine** members only. `memberCount` today counts clients too
-  (`apps/host/src/mesh/authorize-index.ts`); it becomes `machineCount` for this check, so admitting browsers never
+  (`apps/host/src/state/authorize-index.ts`); it becomes `machineCount` for this check, so admitting browsers never
   refuses the next machine with copy about machines.
 - A client is counted against the **admitting machine's `devices` limit**: that host's paired devices plus the client
   members whose governing admit it signed (a paired device that became a client is counted once). A join or an
@@ -602,7 +602,7 @@ legacy way in (§11), and changing it is outside this design.
 ### 10.1 Admitter binding
 
 A client member is authorized only while the signer of its governing `admit` is a current **machine** member.
-`indexOf` (`apps/host/src/mesh/authorize-index.ts`) leaves such a client out of `members`; its key then falls through to
+`indexOf` (`apps/host/src/state/authorize-index.ts`) leaves such a client out of `members`; its key then falls through to
 the paired-device check, so only a host that paired it directly still accepts it. Every host derives this from the same
 records, so no new record is needed. A `mesh revoke A` or `mesh leave` is itself a `mesh.json` write, so the index is
 rebuilt at the moment it matters and `closeRevoked` closes the orphaned clients' sessions. The browser applies the same

@@ -5,12 +5,14 @@ import { useEffect, useRef, useState } from "react";
 import { useTerminalConfig } from "../ghostty/config-store.ts";
 import { single } from "../ghostty/config.ts";
 import { terminalInput } from "./focus-targets.ts";
-import { borrowed, endedWith, type LayoutTab } from "./layout-model.ts";
+import { borrowed, endedWith } from "../layout/borrowed.ts";
+import { type LayoutTab } from "../layout/layout-model.ts";
 import { asksBeforeClosing, terminalTitle } from "./model.ts";
 import { titleAndProgram, useShown } from "./use-shown.ts";
 import { routedPendingEnds } from "./pending-ends.ts";
 import { recordedEnd } from "./resume-ends.ts";
 import { endedAnyway, endFailureNotice, sessionCalls } from "./session-actions.ts";
+import { counted } from "../storage/counted.ts";
 
 export interface CloseTabDialogProps {
   readonly connection: HcConnection;
@@ -28,8 +30,6 @@ export interface CloseTabDialogProps {
   /** A session whose End failed keeps running, so its later end drops its pane again. */
   readonly onKept: (address: string) => void;
 }
-
-const counted = (count: number, word: string): string => `${count} ${word}${count === 1 ? "" : "s"}`;
 
 /**
  * Closing a space's last tab closes the space, as herdr-app's `space.close` asks: "Close space?", naming its tabs and

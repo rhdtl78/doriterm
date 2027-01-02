@@ -7,7 +7,7 @@ import { FakeClock, seededRandom } from "./testing/fake-clock.ts";
 import { meshOf, type Peer, peer } from "./testing/mesh-peers.ts";
 import { type Core, dialCore, localHost, startCore } from "./testing/hc-mesh.ts";
 import { MeshNet } from "./testing/mesh-net.ts";
-import type { MemberEntry } from "./authorize-index.ts";
+import type { MemberEntry } from "../state/authorize-index.ts";
 import { meshHostOf } from "./via.ts";
 
 const started: Core[] = [];
@@ -47,12 +47,10 @@ describe("machines follow the mesh by themselves (goal 1 and 2, R-13)", () => {
       log: () => undefined,
     });
     const holder: { driver?: MeshDriver } = {};
-    const hostA = net.add(
-      pa,
-      base,
-      (view) => void holder.driver?.viewChanged(view),
-      (member, reason) => void holder.driver?.due(member, reason),
-    );
+    const hostA = net.add(pa, base, {
+      onView: (view) => void holder.driver?.viewChanged(view),
+      onDue: (member, reason) => void holder.driver?.due(member, reason),
+    });
     const lines = new LineGrants({ view: () => hostA.gossip.view, policy: hostA.policy, dial: recordLink });
     await local.serve(lines);
     holder.driver = new MeshDriver({ reconciler, lines, policy: hostA.policy, view: hostA.gossip.view });

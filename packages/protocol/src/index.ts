@@ -8,6 +8,7 @@ export * from "./jsonrpc.ts";
 export * from "./lines.ts";
 export * from "./events.ts";
 export { END_LABEL } from "./end-label.ts";
+export * from "./attached-machines.ts";
 export * from "./git-facts.ts";
 export * from "./dir-list.ts";
 export * from "./file-bytes.ts";
@@ -15,12 +16,14 @@ export * from "./git-marks.ts";
 export * from "./hc-version.ts";
 export * from "./host-info.ts";
 export * from "./agent-skill.ts";
+export * from "./message-of.ts";
 export * from "./mesh-status.ts";
 export * from "./push.ts";
 export * from "./push-mutes.ts";
 export * from "./notice-text.ts";
 export { type NoticeHit, NoticeTrigger, REPEAT_MS } from "./notice-trigger.ts";
 export * from "./space-name.ts";
+export * from "./terminal-dir.ts";
 export { isMeshName, meshRevokeCommand } from "./mesh-name.ts";
 export { meshLeaveWords, type MeshLeaveWords } from "./mesh-leave-words.ts";
 export { parseMeshStatus, parseSoloJoins } from "./mesh-status-parse.ts";
@@ -73,7 +76,7 @@ export {
   type ApprovalCheck,
   type ApprovalMark,
 } from "./approval-prompt.ts";
-export { livePrompt, liveScreen, readApproval, type ApprovalCore } from "./approval-live.ts";
+export { livePrompt, liveScreen, readApproval, whenDrawn, type ApprovalCore } from "./approval-live.ts";
 export { personAsked, terminalAsksPerson } from "./person-asked.ts";
 export {
   acceptMarkOf,

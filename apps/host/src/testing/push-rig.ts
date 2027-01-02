@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { decryptPushBody, type ReceiverKeys, receiverKeys } from "./push-receiver.ts";
 import type { PushFetch } from "../push/deliver.ts";
 import { type PushCore, PushService } from "../push/push-service.ts";
-import { SubscriptionStore } from "../push/subscriptions.ts";
+import { SubscriptionStore } from "../state/push-subscriptions.ts";
 import { loadVapidKey } from "../push/vapid-key.ts";
 
 export const HOST_ID = "abcdefghijklmnopqrstuvwxyz";
@@ -129,6 +129,8 @@ export interface Rig {
   readonly counted: string[];
   /** Timers the service asked for, fired only by the test. */
   readonly timers: { readonly ms: number; readonly step: () => void }[];
+  /** The first timer the service asks for that is shorter than `ms`, as soon as it does. */
+  timerUnder(ms: number): Promise<Rig["timers"][number]>;
   status: number;
   /** Decrypts each posted body as the subscribed browser would. */
   notices(): Promise<unknown[]>;
@@ -144,6 +146,7 @@ export async function rig(): Promise<Rig> {
   const logs: string[] = [];
   const counted: string[] = [];
   const timers: Rig["timers"] = [];
+  const awaited: { readonly ms: number; readonly come: (timer: Rig["timers"][number]) => void }[] = [];
   const keys = await receiverKeys();
   const state = { status: 201 };
   const post: PushFetch = async (url, init) => {
@@ -163,6 +166,7 @@ export async function rig(): Promise<Rig> {
     schedule: (step, ms) => {
       const timer = { ms, step };
       timers.push(timer);
+      for (const each of awaited) if (ms < each.ms) each.come(timer);
       return () => {
         const at = timers.indexOf(timer);
         if (at !== -1) timers.splice(at, 1);
@@ -180,6 +184,12 @@ export async function rig(): Promise<Rig> {
     logs,
     counted,
     timers,
+    timerUnder: (ms) =>
+      new Promise((come) => {
+        const there = timers.find((timer) => timer.ms < ms);
+        if (there === undefined) awaited.push({ ms, come });
+        else come(there);
+      }),
     get status() {
       return state.status;
     },

@@ -2,12 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { HcRpcError, type JsonObject, type MachineView, type Terminal } from "@doriface/protocol";
 import { docSpaces, type DocEdit } from "@doriface/protocol/layout";
 import { spaceKey } from "../layout/view.ts";
-import { layoutSpaces, type ListedSpace } from "./model.ts";
+import { layoutSpaces } from "./model.ts";
+import type { ListedSpace } from "../layout/listed-space.ts";
 import { phoneSpaces } from "./phone-space-rows.ts";
 import type { SessionCalls } from "./session-actions.ts";
 import { closeCounts, closeRefusal, closeSpace, spaceWaiting } from "./space-close.ts";
 import * as spaceCloseModule from "./space-close.ts";
-import { LAYOUT_LOADING, type MachineLayout } from "./use-layout-docs.ts";
+import { LAYOUT_LOADING, type MachineLayout } from "../layout/use-layout-docs.ts";
 
 const SPACE_NOT_TOLD_APART: string = spaceCloseModule.SPACE_NOT_TOLD_APART;
 

@@ -38,6 +38,19 @@ test("select marks whole lines in the viewer's props, and copy returns them read
   expect((await viewer.state(code.pane)).props["selection"]).toBeUndefined();
 });
 
+test("a fractional or unsafe range is refused before anything is written", async () => {
+  const viewer = window();
+  const code = await viewer.open("/srv/a.txt");
+  for (const range of [
+    { startLine: 1.5, endLine: 2 },
+    { startLine: 1, endLine: Number.MAX_SAFE_INTEGER + 2 },
+    { startLine: Number.NaN, endLine: 2 },
+  ]) {
+    await expect(viewer.select(code.pane, range)).rejects.toMatchObject({ code: "usage" });
+  }
+  expect((await viewer.state(code.pane)).props["selection"]).toBeUndefined();
+});
+
 test("a backwards or zero range, or an image, is refused", async () => {
   const viewer = window();
   const code = await viewer.open("/srv/a.txt");

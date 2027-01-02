@@ -1,6 +1,6 @@
 import type { Terminal } from "@doriface/protocol";
 import { describe, expect, test } from "bun:test";
-import type { ListedSpace } from "./model.ts";
+import type { ListedSpace } from "../layout/listed-space.ts";
 import {
   needsYouRowCount,
   nextAfterClosing,

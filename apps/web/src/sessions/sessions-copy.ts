@@ -1,4 +1,4 @@
-import { formatAge } from "../workspace/model.ts";
+import { formatAge } from "@doriface/ui";
 
 export function restartedAgo(sinceMs: number, nowMs: number): string {
   const age = formatAge(sinceMs, nowMs);

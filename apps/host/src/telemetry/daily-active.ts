@@ -1,3 +1,4 @@
+import { field } from "../rpc-lines.ts";
 import type { TrackResult } from "@doriface/telemetry";
 import { TELEMETRY_SUBDIR } from "@doriface/telemetry/node";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -39,7 +40,7 @@ export class DayMarker {
     } catch {
       return undefined;
     }
-    const day: unknown = typeof saved === "object" && saved !== null ? Reflect.get(saved, "day") : undefined;
+    const day: unknown = field(saved, "day");
     return typeof day === "string" ? day : undefined;
   }
 

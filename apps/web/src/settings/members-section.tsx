@@ -1,9 +1,8 @@
-import { Button, Notice, SettingRow, TechnicalDetails, cn } from "@doriface/ui";
+import { Button, Notice, SettingRow, TechnicalDetails, cn, RetryButton } from "@doriface/ui";
 import { Monitor, Server } from "lucide-react";
 import type { ReactNode } from "react";
 import type { MemberEntry } from "../connection/mesh-connections.ts";
 import { connectionStore, useConnectionSettings, useMeshMembers } from "../connection/store.ts";
-import { RetryButton } from "../workspace/retry-button.tsx";
 import { rowAction, summarizeMembers, memberProblem } from "./member-row.ts";
 import { ResumeReason } from "./resume-reason.tsx";
 import { showMachine } from "../mesh/membership-state.ts";

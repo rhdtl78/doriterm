@@ -1,6 +1,6 @@
 import { handoverIn, readHandover, readUiDoc, withReturn } from "@doriface/protocol/panels";
 import { useEffect } from "react";
-import type { MachineLayout } from "./use-layout-docs.ts";
+import type { MachineLayout } from "../layout/use-layout-docs.ts";
 import { desktopBrowser } from "../browser/browser-bridge.ts";
 
 /**

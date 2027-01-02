@@ -6,6 +6,8 @@ import { HELLO } from "./hc-session.ts";
 export class FakeCore implements Link {
   readonly sent: Uint8Array[] = [];
   #handler: DataHandler | undefined;
+  #ended: (() => void) | undefined;
+  closed = false;
 
   send(bytes: Uint8Array): Promise<void> {
     this.sent.push(bytes.slice());
@@ -16,9 +18,18 @@ export class FakeCore implements Link {
     this.#handler = handler;
   }
 
-  onClose(): void {}
+  onClose(handler: () => void): void {
+    this.#ended = handler;
+  }
 
-  close(): void {}
+  close(): void {
+    this.closed = true;
+  }
+
+  /** The core goes away by itself. */
+  end(): void {
+    this.#ended?.();
+  }
 
   async reply(bytes: Uint8Array): Promise<void> {
     await this.#handler?.(bytes);

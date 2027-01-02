@@ -1,4 +1,4 @@
-import { setSystemTime, expect } from "bun:test";
+import { expect, setSystemTime, test } from "bun:test";
 import type { VaultContext } from "./context.ts";
 import { EMPTY_VAULT, type VaultDoc } from "./doc.ts";
 import { openEvery } from "./entries.ts";
@@ -49,11 +49,12 @@ export async function readAll(doc: VaultDoc, acts: readonly Act[]): Promise<read
   for (const act of acts) out.push(await read(doc, act));
   return out;
 }
-/** Each case draws new record ids, so that none of them settles it by luck. */
-export async function often(once: () => Promise<void>): Promise<void> {
-  // oxlint-disable-next-line no-await-in-loop -- as above
-  for (let attempt = 0; attempt < 4; attempt += 1) await once();
-}
+/**
+ * Each case draws new record ids, so it runs four times: none of them settles it by luck. Each run is a test of its own,
+ * with the whole time a test has.
+ */
+export const testOften = (name: string, once: () => Promise<void>): void =>
+  test.each([1, 2, 3, 4])(`${name} (draw %d)`, once);
 export const vaults = (doc: VaultDoc): number => Object.keys(doc.tiers).length;
 
 /** A vault that three devices open, saved at the given hour, and what each of the two that stay does later. */

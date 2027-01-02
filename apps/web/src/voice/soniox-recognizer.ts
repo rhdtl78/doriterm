@@ -1,5 +1,6 @@
 import type { SonioxKey } from "../vault/mesh-vault.ts";
 import type { Recognizer, RecognizerClass } from "./recognizer.ts";
+import { emit } from "./emit.ts";
 
 export interface SonioxSocket extends EventTarget {
   send(data: string | ArrayBuffer): void;
@@ -43,10 +44,6 @@ export function sonioxSocketUrl(baseUrl: string): string {
 const CONTROL = /^<\w+>$/;
 /** The token endpoint detection sends when the speaker stopped. */
 const ENDPOINT = "<end>";
-
-const emit = (target: EventTarget, type: string, fields: Record<string, unknown> = {}): void => {
-  target.dispatchEvent(Object.assign(new Event(type), fields));
-};
 
 /** A Soniox error type as the Web Speech API's code, which `errorFor` turns into the strip's reason. */
 function codeFor(errorType: unknown): string {

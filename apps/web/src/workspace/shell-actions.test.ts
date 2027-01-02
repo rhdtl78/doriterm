@@ -3,7 +3,7 @@ import { terminalConfigStore } from "../ghostty/config-store.ts";
 import { actionFor } from "../keys/actions.ts";
 import { availableActions, type Shell } from "./shell-actions.ts";
 import { desktopActions, phoneActions } from "./use-app-actions.ts";
-import type { LayoutTab } from "./layout-model.ts";
+import type { LayoutTab } from "../layout/layout-model.ts";
 import { layout, noop, spaces, tab, terminal } from "./shell-actions.fixture.ts";
 
 const handlers = {

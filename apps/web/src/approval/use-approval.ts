@@ -1,3 +1,4 @@
+import type { Session } from "../roster/session.ts";
 import type { HcConnection } from "@doriface/client";
 import {
   type AnswerResult,
@@ -15,7 +16,6 @@ import { type ApprovalBannerState, useCommittedRef } from "@doriface/ui";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { trackFeatureUsed, trackPromptAnswered } from "../telemetry/track.ts";
 import { mirroredScreen, onMirroredScreen } from "../terminal/mirrored-screens.ts";
-import type { Session } from "../workspace/model.ts";
 import { approvalCore } from "./approval-core.ts";
 import { showsPrompt, stateAfterAnswer, stateAfterPrompt } from "./approval-view.ts";
 import { answersFromAnotherMachine, thisAnswerer } from "./answerer.ts";

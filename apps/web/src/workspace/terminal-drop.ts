@@ -18,7 +18,7 @@ import {
   type Node,
 } from "@doriface/protocol/layout";
 import type { Zone } from "../layout/drop-zone.ts";
-import { shownIn } from "./adoption.ts";
+import { shownIn } from "../layout/adoption.ts";
 
 /** A terminal dropped on pane `target` of tab `tab`, in the zone the drop was in. */
 export interface TerminalDrop {

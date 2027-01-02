@@ -5,6 +5,7 @@ import { HcRpcError } from "./jsonrpc.ts";
 import { MemoryApprovalCore } from "./testing/approval-core.ts";
 import {
   CLAUDE_AFTER_SCREEN,
+  CLAUDE_PROMPT_ON_SECOND,
   CLAUDE_PROMPT_SCREEN,
   CLAUDE_SECOND_PROMPT_SCREEN,
   CODEX_PROMPT_SCREEN,
@@ -143,8 +144,9 @@ describe("a claim is only as true as what happened after it", () => {
     expect((await readApprovalRecord(core, mark))?.outcome).toBe("claimed");
     expect(await answerApproval(core, mark, ALLOW, phone, 2, { clock })).toMatchObject({ kind: "lost" });
     now = CLAIM_TTL_MS;
+    core.showAfterKeys(CLAUDE_PROMPT_ON_SECOND);
     expect(await answerApproval(core, mark, ALLOW, phone, 3, { clock })).toEqual({ kind: "sent" });
-    expect(core.pressed).toHaveLength(1);
+    expect(core.pressed.map(({ keys }) => keys)).toEqual([["down"], ["1"]]);
   });
 
   test("a client that saw its own answer fail takes over exactly that claim at once, and nothing else does", async () => {
@@ -184,8 +186,10 @@ describe("a claim is only as true as what happened after it", () => {
     now = CLAIM_TTL_MS - 1;
     expect(await answerApproval(core, mark, DENY, laptop, 0, { clock })).toMatchObject({ kind: "lost" });
     now = CLAIM_TTL_MS;
+    // Its owner may have pressed the key without writing that down: an arrow is seen to work first.
+    core.showAfterKeys(CLAUDE_PROMPT_ON_SECOND);
     expect(await answerApproval(core, mark, DENY, laptop, 0, { clock })).toEqual({ kind: "sent" });
-    expect(core.pressed).toEqual([{ address: "t3", keys: ["esc"] }]);
+    expect(core.pressed.map(({ keys }) => keys)).toEqual([["down"], ["esc"]]);
     expect(await readApprovalRecord(core, mark)).toMatchObject({ by: laptop.by, answer: "deny", outcome: "sent" });
   });
 });

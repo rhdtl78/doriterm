@@ -5,6 +5,7 @@ import {
   type NoticeContext,
   noticeContextOf,
   type NoticeHit,
+  whenDrawn,
 } from "@doriface/protocol";
 import { hostname } from "node:os";
 
@@ -29,10 +30,10 @@ export interface NoticeReadOptions {
 }
 
 /**
- * One read of the terminal, made when the notice is: a permission or a question (an `input` notice) is marked as it
+ * The terminal as it is read when the notice is: a permission or a question (an `input` notice) is marked as it
  * stands now, so its answer is checked against it, and the same record names it for a device that asks over the push
- * stream (#1908). A terminal the core cannot read within {@link NOTICE_READ_TIMEOUT_MS} is named by its machine alone
- * and carries no mark (#1929).
+ * stream (#1908). A dialog that has not drawn what it asks about yet is read again a moment later. A terminal the core
+ * cannot read within {@link NOTICE_READ_TIMEOUT_MS} is named by its machine alone and carries no mark (#1929).
  */
 export async function readNotice(
   core: Pick<ApprovalCore, "terminal" | "screen"> | undefined,
@@ -43,9 +44,17 @@ export async function readNotice(
   const unread = { mark: undefined, context: { machine } };
   if (core === undefined) return unread;
   const asks = hit.kind === "permission" || hit.kind === "input";
-  const read = Promise.all([core.terminal(hit.terminal), asks ? core.screen(hit.terminal) : undefined]);
+  const schedule = options.schedule ?? timers;
+  const wait = (ms: number) => new Promise<void>((resolve) => void schedule(resolve, ms));
+  const read = whenDrawn(async () => {
+    const [terminal, screen] = await Promise.all([
+      core.terminal(hit.terminal),
+      asks ? core.screen(hit.terminal) : undefined,
+    ]);
+    return { terminal, screen };
+  }, wait);
   const late = Promise.withResolvers<undefined>();
-  const cancel = (options.schedule ?? timers)(() => late.resolve(undefined), NOTICE_READ_TIMEOUT_MS);
+  const cancel = schedule(() => late.resolve(undefined), NOTICE_READ_TIMEOUT_MS);
   try {
     const answer = await Promise.race([read, late.promise]);
     if (answer === undefined) {
@@ -54,7 +63,7 @@ export async function readNotice(
       );
       return unread;
     }
-    const [terminal, screen] = answer;
+    const { terminal, screen } = answer;
     const mark = screen === undefined ? undefined : markApproval(terminal, screen);
     return { mark, context: noticeContextOf(terminal, machine, mark?.prompt) };
   } catch (error) {

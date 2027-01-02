@@ -1,6 +1,5 @@
-import { type Terminal, terminalSpaceName } from "@doriface/protocol";
+import { machineOf, type Terminal, terminalSpaceName } from "@doriface/protocol";
 import { homePath } from "../sessions/home-path.ts";
-import { machineOf } from "./model.ts";
 
 /**
  * Where a palette agent lives, for the line under the list (#1465): its place, the machine (this one named as the host)

@@ -2,9 +2,10 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import type { JsonObject, Terminal } from "@doriface/protocol";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { newTabWrite, terminalRow } from "./pane-writes.ts";
-import { type Layout, useLayout } from "./use-layout.ts";
-import type { MachineLayout } from "./use-layout-docs.ts";
+import { newTabWrite, terminalRow } from "../layout/pane-writes.ts";
+import { type Layout } from "./tab-layout.ts";
+import { useLayout } from "./use-layout.ts";
+import type { MachineLayout } from "../layout/use-layout-docs.ts";
 
 // A late split, one whose start answered after the person picked another tab, places its pane in its own tab without
 // showing it (#1539). It must not claim the keyboard for that pane either: the tab in view keeps the claim (#3970).

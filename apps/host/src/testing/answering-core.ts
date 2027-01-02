@@ -38,6 +38,9 @@ export class AnsweringCore implements ByteLink {
   readonly #close = new Set<(error: Error | undefined) => void>();
   readonly #hello = new LineDecoder();
   readonly #frames = new FrameDecoder();
+  readonly #closeWaiters = new Map<number, () => void>();
+  /** The channels the client closed, in order. */
+  readonly closedChannels: number[] = [];
   #framed = false;
 
   constructor(replies: Readonly<Record<string, Reply>> | undefined) {
@@ -75,8 +78,35 @@ export class AnsweringCore implements ByteLink {
     for (const listener of this.#close) listener(undefined);
   }
 
+  /** Sends `bytes` to the client on one of its channels. */
+  emit(channel: number, bytes: Uint8Array): void {
+    this.#deliver(encodeFrame(channel, FrameKind.Data, bytes));
+  }
+
+  /** Tells of an event on the channel the reply to `events.subscribe` named. */
+  emitEvent(params: object): void {
+    const subscribed = this.#replies?.["events.subscribe"];
+    const channel: unknown = Reflect.get(Object(subscribed), "channel");
+    if (typeof channel !== "number") throw new Error("this core names no channel for events");
+    this.emit(channel, encoder.encode(`${JSON.stringify({ jsonrpc: "2.0", method: "event", params })}\n`));
+  }
+
+  /** Settles once the client has closed `channel`. */
+  waitChannelClosed(channel: number): Promise<void> {
+    if (this.closedChannels.includes(channel)) return Promise.resolve();
+    const closed = Promise.withResolvers<void>();
+    this.#closeWaiters.set(channel, closed.resolve);
+    return closed.promise;
+  }
+
   /** Answers one request frame with the reply its method names, under the request's id. */
   #answer(frame: Frame): void {
+    if (frame.kind === FrameKind.Close) {
+      this.closedChannels.push(frame.channel);
+      this.#closeWaiters.get(frame.channel)?.();
+      this.#closeWaiters.delete(frame.channel);
+      return;
+    }
     if (frame.channel !== RPC_CHANNEL || frame.kind !== FrameKind.Data) return;
     const request = parseJsonRpc(new TextDecoder().decode(frame.payload));
     if (request.kind !== "request" || this.#replies === undefined) return;

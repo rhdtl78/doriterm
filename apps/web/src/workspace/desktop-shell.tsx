@@ -1,3 +1,4 @@
+import { machineOf } from "@doriface/protocol";
 import { useMachineName } from "../connection/attached-name.ts";
 import type { HcConnection } from "@doriface/client";
 import {
@@ -9,6 +10,7 @@ import {
   useToastManager,
   type WorkspaceTab,
   type Waiting,
+  focusInPlace,
 } from "@doriface/ui";
 import { Columns2, PanelLeft, PanelRight, Rows2 } from "lucide-react";
 import { registerChangesTab } from "../changes/register.tsx";
@@ -25,13 +27,14 @@ import { TOGGLE_INSPECTOR, useInspector } from "../inspector/use-inspector.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { actionChosen, runAction } from "../keys/dispatcher.ts";
 import { useActionKeys } from "../keys/use-action-keys.ts";
-import { useCoarsePointer, useWidthTier } from "../layout/width-tier.ts";
+import { useCoarsePointer, useWidthTier } from "../device/width-tier.ts";
 import { WORKTREES_TAB } from "../worktrees/worktrees-tab.tsx";
 import { DictateButton } from "../voice/dictate-button.tsx";
 import { useDictation } from "../voice/use-dictation.ts";
 import { VoiceDock } from "../voice/voice-dock.tsx";
 import { nextNeedingYou, waitingBesides } from "./attention.ts";
-import { machineOf, type ListedSpace, type Session, tabTitleKey } from "./model.ts";
+import { type Session, tabTitleKey } from "./model.ts";
+import type { ListedSpace } from "../layout/listed-space.ts";
 import { NewTabMenu } from "./new-tab-menu.tsx";
 import { FirstRunGuideCard } from "../pair/first-run-guide-card.tsx";
 import { guideStore } from "../pair/first-run-guide.ts";
@@ -61,14 +64,14 @@ import { tabEntry } from "./tab-entry.ts";
 import { useAppActions, type SessionVerb } from "./use-app-actions.ts";
 import { useArrivalReady, workspaceSettled } from "./use-arrival-ready.ts";
 import { behindModal, useFocusSidebar } from "./use-focus-sidebar.ts";
-import { focusInPlace, SIDEBAR_TARGET, TERMINAL_TARGET } from "./focus-targets.ts";
+import { SIDEBAR_TARGET, TERMINAL_TARGET } from "./focus-targets.ts";
 import { useSidebarShown, useSidebarSize } from "./layout-store.ts";
-import { findTerminal, tabInstance } from "./layout-model.ts";
-import type { MachineIds } from "../layout/tab-keys.ts";
+import { findTerminal, tabInstance } from "../layout/find-tab.ts";
+import type { MachineIds } from "../roster/tab-keys.ts";
 import { readDisplay } from "../terminal/display.ts";
 import { attachAhead, openingCallsOf } from "../terminal/opening-attach.ts";
 import type { Axis } from "@doriface/protocol/layout";
-import type { Layout, PaneTarget } from "./use-layout.ts";
+import type { Layout, PaneTarget } from "./tab-layout.ts";
 import type { TerminalEnd, TerminalEndFacts } from "../terminal/terminal-end.ts";
 import { SpaceDragProvider } from "./space-drop.tsx";
 import { TerminalDragProvider } from "./terminal-drag.tsx";

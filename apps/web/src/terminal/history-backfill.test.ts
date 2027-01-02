@@ -76,6 +76,26 @@ function core(history: readonly string[], screen: readonly string[], dropped = f
   };
 }
 
+/**
+ * A core whose program has printed the lines l-1 to l-6, of which the last two are its screen, and prints one more
+ * between the two reads of each of the first `moves` looks.
+ */
+function printing(moves: number) {
+  let printed = 6;
+  let looks = 0;
+  return {
+    looks: () => looks,
+    call: async (_method: "terminal.read", params: { readonly lines: number }) => {
+      if (params.lines > 0) looks += 1;
+      else if (looks <= moves) printed += 1;
+      // A reader that never gives up ends here instead of holding the test.
+      if (looks > 10) throw new Error("looked too often");
+      const from = params.lines > 0 ? 1 : printed - 1;
+      return { text: numbered("l", from, printed).join("\n"), complete: true, how: "history" };
+    },
+  };
+}
+
 /** Where a view with these history lines left off; its screen counts only for one without any. */
 const past = (history: readonly string[]) => ({ history, screen: [] });
 
@@ -280,6 +300,21 @@ describe("catchUp", () => {
         lines: history.slice(1),
       });
     });
+  });
+
+  test("output between the two reads: they are asked again, and the lines are those of one screen", async () => {
+    const reads = printing(1);
+    expect(await catchUp(reads as never, "t1", past(numbered("l", 1, 3)))).toEqual({
+      kind: "recovered",
+      lines: ["l-4", "l-5"],
+    });
+    expect(reads.looks()).toBe(2);
+  });
+
+  test("a core that prints through every look is a gap with nothing added, after three", async () => {
+    const reads = printing(Number.POSITIVE_INFINITY);
+    expect(await catchUp(reads as never, "t1", past(numbered("l", 1, 3)))).toEqual({ kind: "gap", lines: [] });
+    expect(reads.looks()).toBe(3);
   });
 
   test("is a gap with nothing added when the core cannot be read", async () => {

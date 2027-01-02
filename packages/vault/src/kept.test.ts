@@ -9,7 +9,7 @@ import {
   contextAt,
   damaged,
   heldIn,
-  often,
+  testOften,
   read,
   readAll,
   save,
@@ -89,18 +89,18 @@ describe("a new generation leaves no key behind", () => {
 
 describe("a vault started while the one with the key was out of reach", () => {
   for (const who of ["the device that started the first one", "another device"] as const)
-    test(`by ${who}: the key is in use again once a machine brings the first one back`, () =>
-      often(async () => {
-        const { laptop, phone, doc: start, among } = await shared();
-        const starter = who === "another device" ? phone : laptop;
-        const opened = await upkeep(EMPTY_VAULT, among(starter, 1));
-        const acts = [among(starter, 2), among(starter === phone ? laptop : phone, 2)];
-        const doc = await settle(mergeVaults(start, opened, MESH), acts);
-        expect(await readAll(doc, acts)).toEqual(["sk-live", "sk-live"]);
-      }));
+    testOften(`by ${who}: the key is in use again once a machine brings the first one back`, async () => {
+      const { laptop, phone, doc: start, among } = await shared();
+      const starter = who === "another device" ? phone : laptop;
+      const opened = await upkeep(EMPTY_VAULT, among(starter, 1));
+      const acts = [among(starter, 2), among(starter === phone ? laptop : phone, 2)];
+      const doc = await settle(mergeVaults(start, opened, MESH), acts);
+      expect(await readAll(doc, acts)).toEqual(["sk-live", "sk-live"]);
+    });
 
-  test("another name comes in marked for replacement when a removed device could write it; the same name stays as it is", () =>
-    often(async () => {
+  testOften(
+    "another name comes in marked for replacement when a removed device could write it; the same name stays as it is",
+    async () => {
       const { laptop, third, doc: start, among, act } = await shared();
       const written = await save(
         await save(start, among(third, 1), "sk-other", "other"),
@@ -112,7 +112,8 @@ describe("a vault started while the one with the key was out of reach", () => {
       expect(await read(doc, act(laptop, 2))).toBe("sk-current");
       const other = await readEntry(doc, contextAt(act(laptop, 2)), "other");
       expect(other.kind === "open" && other.payload.needsRotation).toBe(true);
-    }));
+    },
+  );
 
   test("of any number of vaults one signer fills, a merge keeps a fixed few, the same in any order", async () => {
     const laptop = await testDevice();

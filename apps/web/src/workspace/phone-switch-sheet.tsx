@@ -1,12 +1,21 @@
 import { useLines } from "../roster/line-wait.ts";
-import { AgentRow, Button, IconButton, SegmentedControl, Sheet, type SheetProps, SidebarSection } from "@doriface/ui";
+import {
+  AgentRow,
+  Button,
+  IconButton,
+  SegmentedControl,
+  Sheet,
+  type SheetProps,
+  SidebarSection,
+  useNow,
+} from "@doriface/ui";
 import { Plus, X } from "lucide-react";
 import { type ReactElement, type ReactNode, useState } from "react";
-import { type ListedSpace, type Session, spaceOfAddress, toAgent } from "./model.ts";
+import { type Session, spaceOfAddress, toAgent } from "./model.ts";
+import type { ListedSpace } from "../layout/listed-space.ts";
 import { useShown } from "./use-shown.ts";
 import { needsYouRowCount, rowDetail, switchTabRows } from "./phone-space-rows.ts";
-import { useSpaceSelection } from "./space-selection.ts";
-import { useNow } from "./use-now.ts";
+import { useSpaceSelection } from "../layout/space-selection.ts";
 
 /** What the switch sheet lists: the open terminal's space, every tab that needs the person, or every space. */
 type Shown = "space" | "needs" | "all";

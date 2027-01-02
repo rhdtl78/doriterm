@@ -40,6 +40,8 @@ export class RosterFeed {
   #loaded = false;
   #feed: Promise<FeedLink> | undefined;
   #closed = false;
+  /** The stream events arrive on now; one that replaces it takes over only once it is open itself. */
+  #heard: Promise<FeedLink> | undefined;
   #reopens = 0;
   #pendingReopen: (() => void) | undefined;
 
@@ -54,6 +56,11 @@ export class RosterFeed {
     this.#map = known;
   }
 
+  /** Whether events arrive now. */
+  get open(): boolean {
+    return this.#heard !== undefined;
+  }
+
   /** Asks the core for the first picture and the stream; a first answer that failed is asked again by `start`. */
   start(): void {
     if (this.#closed || this.#connection.closed) return;
@@ -64,6 +71,8 @@ export class RosterFeed {
       this.#machines = machineCount(list);
       if (this.#map.size === 0) this.#map = new Map(list.terminals.map((terminal) => [terminal.address, terminal]));
       this.#publish();
+      // The stream asked for beside it failed first, when there was no picture to keep fresh yet.
+      if (this.#feed === undefined && this.#pendingReopen === undefined) this.#reopen();
       return list;
     }, this.#fail);
     const feed = this.#connection.subscribe();
@@ -75,6 +84,7 @@ export class RosterFeed {
           return subscribed;
         }
         this.#reopens = 0;
+        this.#heard = feed;
         this.#map = fromSnapshot(subscribed.snapshot);
         this.#publish();
         this.#sink.gap();
@@ -91,6 +101,7 @@ export class RosterFeed {
           this.#publish();
         });
         subscribed.onClose((info) => {
+          if (this.#heard === feed) this.#heard = undefined;
           if (this.#closed || this.#feed !== feed || info.reason === "detached") return;
           this.#feed = undefined;
           this.#reopen();
@@ -99,10 +110,10 @@ export class RosterFeed {
       },
       (cause: unknown) => {
         this.#fail(cause);
-        // A reopen that fails is tried again, backing off as a close does; only the first open waits for Try again (#819).
-        if (this.#closed || this.#feed !== feed || !this.#loaded) return;
+        if (this.#closed || this.#feed !== feed) return;
         this.#feed = undefined;
-        this.#reopen();
+        // A stream for a picture that is in is tried again, backing off as a close does; without one, Try again asks (#819).
+        if (this.#loaded) this.#reopen();
       },
     );
   }

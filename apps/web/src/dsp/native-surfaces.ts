@@ -1,6 +1,4 @@
-import { useSyncExternalStore } from "react";
-import { guardedLocalStorage } from "../storage/guarded.ts";
-import { Listeners } from "../storage/listeners.ts";
+import { StoredValue, useValue } from "../storage/value-store.ts";
 
 const KEY = "doriface.terminal.native-surfaces";
 
@@ -8,22 +6,10 @@ const KEY = "doriface.terminal.native-surfaces";
  * Whether a program's surfaces (the Doriterm Surface Protocol) are drawn natively: off unless this device stored `on`,
  * because answering a program's hello hands its screen to the surface it opens.
  */
-class NativeSurfacesStore {
-  #value = guardedLocalStorage().getItem(KEY) === "on";
-  readonly #listeners = new Listeners();
-  get value(): boolean {
-    return this.#value;
-  }
-  readonly subscribe = this.#listeners.subscribe;
-  set(value: boolean): void {
-    this.#value = value;
-    guardedLocalStorage().setItem(KEY, value ? "on" : "off");
-    this.#listeners.notify();
-  }
-}
+export const nativeSurfacesStore = new StoredValue(
+  KEY,
+  (stored) => stored === "on",
+  (on) => (on ? "on" : "off"),
+);
 
-export const nativeSurfacesStore = new NativeSurfacesStore();
-
-export function useNativeSurfaces(): boolean {
-  return useSyncExternalStore(nativeSurfacesStore.subscribe, () => nativeSurfacesStore.value);
-}
+export const useNativeSurfaces = (): boolean => useValue(nativeSurfacesStore);

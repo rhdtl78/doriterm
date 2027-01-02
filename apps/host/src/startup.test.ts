@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { generateToken } from "./auth.ts";
 import { controlSocketPathLimit, controlSocketPathProblem } from "./control-socket-path.ts";
 import { type HostOptions, startHost } from "./host.ts";
-import { LOOPBACK_OWNER, SubscriptionStore } from "./push/subscriptions.ts";
+import { LOOPBACK_OWNER, SubscriptionStore } from "./state/push-subscriptions.ts";
 import { parseStartupErrorLine, STARTUP_EXIT_CODES } from "./startup-error.ts";
 import { createHcSession } from "./testing/hc-session.ts";
 import { silentHc } from "./testing/silent-hc.ts";

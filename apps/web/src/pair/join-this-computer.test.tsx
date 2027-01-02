@@ -3,7 +3,7 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvid
 import { renderToStaticMarkup } from "react-dom/server";
 import { inMeshAlready } from "../../../host/src/mesh/join-dial.ts";
 import { admitMembers, ownOf, removeSides, side } from "../../../host/src/testing/join-harness.ts";
-import { joinShown } from "../workspace/join-command.ts";
+import { joinShown } from "../mesh/join-command.ts";
 import type { PairingOffer } from "./fragment.ts";
 import { JoinThisComputer, JoinThisComputerView, type JoinPhase } from "./join-this-computer.tsx";
 

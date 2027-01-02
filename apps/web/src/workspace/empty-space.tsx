@@ -1,7 +1,7 @@
 import { Button, EmptyState } from "@doriface/ui";
 import { SquareTerminal } from "lucide-react";
 import { notNowText } from "./connection-notices.ts";
-import type { ListedSpace } from "./model.ts";
+import type { ListedSpace } from "../layout/listed-space.ts";
 import { useSpaceClosing } from "./space-close-context.ts";
 import { useLines } from "../roster/line-wait.ts";
 

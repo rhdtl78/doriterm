@@ -1,6 +1,6 @@
 import { type View } from "@doriface/mesh";
-import { AuthorizeIndex, indexOf } from "../mesh/authorize-index.ts";
-import { SubscriptionStore } from "../push/subscriptions.ts";
+import { AuthorizeIndex, indexOf } from "./authorize-index.ts";
+import { SubscriptionStore } from "./push-subscriptions.ts";
 import { DeviceStore } from "./devices.ts";
 import { KnownHosts } from "./known-hosts.ts";
 import { fileVersionOf, type MeshFile } from "./mesh-file.ts";

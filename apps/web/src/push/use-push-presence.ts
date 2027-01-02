@@ -1,5 +1,5 @@
 import { useContext, useEffect } from "react";
-import { ActionsPaused } from "../keys/dispatcher.ts";
+import { ActionsPaused } from "../device/actions-paused.ts";
 import { desktopNotices } from "./desktop-notices.ts";
 import { pushChannel } from "./push-channel.ts";
 

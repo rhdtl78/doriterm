@@ -136,7 +136,7 @@ export const downloaded = () => {
   stallArmed = false;
   if (status === 4 || verifying > 0) return;
   if (dropped || stray()) checkChosen();
-  else verifying = 1;
+  else verifying += 1;
 };
 // While a check is out the error of a late transfer changes nothing: the check's own promise says how that one ended.
 export const downloadError = () => {

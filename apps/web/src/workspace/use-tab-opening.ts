@@ -1,14 +1,16 @@
+import { localOf, machineOf } from "@doriface/protocol";
+import { useStableCallback } from "@doriface/ui";
 import type { JsonObject, Terminal } from "@doriface/protocol";
 import { docSpaces, freshId, type NewSpace } from "@doriface/protocol/layout";
 import { type SetStateAction, useCallback } from "react";
 import { spaceKey, tabKey } from "../layout/view.ts";
-import { findTerminal, keepTransient, localOf, type LayoutTab } from "./layout-model.ts";
-import { machineOf } from "./model.ts";
-import { apartWrite, newTabWrite, type PaneAt, terminalRow, written } from "./pane-writes.ts";
-import { guessedSpace, placeOf } from "./placement.ts";
+import { findTerminal } from "../layout/find-tab.ts";
+import { keepTransient } from "../layout/pick-tab.ts";
+import { type LayoutTab } from "../layout/layout-model.ts";
+import { apartWrite, newTabWrite, type PaneAt, terminalRow, written } from "../layout/pane-writes.ts";
+import { guessedSpace, placeOf } from "../layout/placement.ts";
 import { PICKED, type Showing } from "./showing.ts";
-import type { MachineLayout } from "./use-layout-docs.ts";
-import { useStableCallback } from "./use-stable-callback.ts";
+import type { MachineLayout } from "../layout/use-layout-docs.ts";
 
 /** What useLayout hands the tab-opening callbacks: its view of the layouts and how it shows a pane. */
 export interface TabOpeningDeps {

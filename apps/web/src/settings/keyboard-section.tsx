@@ -11,7 +11,7 @@ import { CustomKeySheet } from "./custom-key-sheet.tsx";
 import { KeyBarHero } from "./key-bar-hero.tsx";
 import { KeyBarList } from "./key-bar-list.tsx";
 import { PacksSheet } from "./packs-sheet.tsx";
-import { captionClass, sectionStackClass } from "./row-classes.ts";
+import { captionClass, sectionStackClass } from "../appearance/row-classes.ts";
 import { LinkRow, SettingsCard } from "./settings-layout.tsx";
 
 type SheetId = "packs" | "custom" | null;

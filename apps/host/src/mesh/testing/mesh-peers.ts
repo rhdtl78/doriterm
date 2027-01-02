@@ -13,7 +13,7 @@ import {
   noiseOf,
   signPubOf,
 } from "../../testing/mesh-history.ts";
-import type { MemberEntry } from "../authorize-index.ts";
+import type { MemberEntry } from "../../state/authorize-index.ts";
 
 const ROOT = mkdtempSync(join(tmpdir(), "mesh-peers-"));
 process.once("exit", () => rmSync(ROOT, { recursive: true, force: true }));

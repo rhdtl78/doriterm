@@ -69,8 +69,9 @@ const refused = (): Promise<void> =>
   expect
     .poll(() => readFileSync(join(folder, "host.log"), "utf8"), { timeout: 15_000 })
     .toMatch(/terminal input refused: 1\d s old/);
-const mayBeLate = (page: Page): Promise<void> =>
-  expect(page.locator("[data-unsent-input]")).toContainText("Typed input may have arrived late", { timeout: 30_000 });
+/** Told while the line is still silent, so before anybody can know that the command came late (#5149). */
+const inDoubt = (page: Page): Promise<void> =>
+  expect(notice(page)).toContainText("Typed input may not have arrived", { timeout: 30_000 });
 
 const run = async (page: Page, command: string): Promise<void> => {
   await page.keyboard.type(command);
@@ -162,6 +163,8 @@ async function pasteIntoSilence(page: Page, wire: RelayLine, file: string): Prom
   await terminal.getByRole("textbox").focus();
   await run(page, `stty raw -echo; echo ready-$((40+2)); head -c ${PASTED.length} > ${file}; stty sane`);
   await expect(terminal).toContainText("ready-42");
+  // The paste alone is on the silent line: a key there is told after 10 s.
+  await lastKeyAnswered(page);
   wire.silence();
   await terminal.getByRole("textbox").evaluate((field, pasted) => {
     const clipboard = new DataTransfer();
@@ -222,7 +225,7 @@ for (const which of HOSTS)
     wire.goOn();
     if (which !== JUDGES) {
       await expect.poll(() => existsSync(file), { timeout: 15_000 }).toBe(true);
-      return mayBeLate(page);
+      return inDoubt(page);
     }
     await expect(notice(page)).toContainText("Not sent: your last typing", { timeout: 15_000 });
     await refused();
@@ -270,7 +273,7 @@ for (const which of HOSTS)
     wire.goOn();
     if (which !== JUDGES) {
       await expect.poll(() => existsSync(file), { timeout: 15_000 }).toBe(true);
-      return mayBeLate(page);
+      return inDoubt(page);
     }
     await expect(notice(page)).toContainText("Not sent: your last typing", { timeout: 30_000 });
     await refused();
@@ -300,7 +303,7 @@ for (const which of HOSTS)
     const got = (): number => (existsSync(file) ? readFileSync(file).length : 0);
     if (which !== JUDGES) {
       await expect.poll(got, { timeout: 20_000 }).toBe(PASTED.length + 1);
-      return mayBeLate(page);
+      return inDoubt(page);
     }
     // The paste may come late, the Enter may not run (#5183).
     await expect(notice(page)).toContainText("Not sent: your last typing", { timeout: 20_000 });

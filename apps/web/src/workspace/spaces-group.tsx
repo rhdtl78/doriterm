@@ -1,21 +1,11 @@
-import {
-  IconButton,
-  MachineHeader,
-  RowWithActions,
-  SidebarSection,
-  SpaceRow,
-  cn,
-  type Space,
-  type Waiting,
-  waitingProps,
-} from "@doriface/ui";
-import { Plus } from "lucide-react";
+import { MachineHeader, RowWithActions, SidebarSection, SpaceRow, cn, type Space } from "@doriface/ui";
 import { use, useMemo, useRef, useState } from "react";
 import { CountsReadContext } from "../devices/use-machine-counts.ts";
 import { desktopBridge } from "../desktop/bridge.ts";
 import { useConnectionSettings } from "../connection/store.ts";
 import { SpaceActions, SpaceMenuItems } from "./space-actions.tsx";
 import { type HeaderButton, MachineGroup } from "./machine-group.tsx";
+import { ComingNote, ComingRow } from "./coming-machine.tsx";
 import { MachineNotice } from "./machine-notice.tsx";
 import { stateLabel, type MachineEntry } from "../roster/machine-entries.ts";
 import { MachinesListError } from "./machines-list-error.tsx";
@@ -23,14 +13,15 @@ import { removable } from "./machine-removal.ts";
 import { SpaceList, type SpaceReorder } from "./space-list.tsx";
 import { SpaceNameInput } from "./space-name-input.tsx";
 import { filterMachineGroups, filterSpaces } from "./sidebar-filter.ts";
-import { FilterButton } from "./sidebar-filter-field.tsx";
 import { machineGroups } from "./sidebar-model.ts";
 import { useCollapsed, useSpaceColors } from "./sidebar-prefs.ts";
 import { RAIL_GROUP_GAP } from "./sidebar-split.tsx";
 import { useMachineReorder } from "./use-machine-reorder.tsx";
-import { useSpaceSelection } from "./space-selection.ts";
+import { useSpaceSelection } from "../layout/space-selection.ts";
 import { useMachinesContext } from "../roster/use-machines.ts";
 import { useCutOff, useLines } from "../roster/line-wait.ts";
+import { NewSpaceThere } from "./new-space-there.tsx";
+import { sectionHeading } from "./section-heading.tsx";
 
 export interface SpacesGroupProps {
   /** Opens a machine's first terminal, from its header. */
@@ -45,28 +36,7 @@ export interface SpacesGroupProps {
 }
 
 const ALARM = new Set(["unreachable", "needs_login"]);
-
-/**
- * herdr-app's row under a machine with no spaces yet: starts the first one there. It is a ghost Button's inks, so its
- * disabled state dims with them, never a fade over its label (#1243).
- */
-function NewSpaceThere({ waiting, onClick }: { readonly waiting: Waiting | null; readonly onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      {...waitingProps(waiting)}
-      onClick={onClick}
-      className={cn(
-        "flex h-(--row) min-w-0 items-center gap-2 rounded-md px-2 text-left text-sm text-foreground/85 outline-none",
-        "not-data-disabled:hover:bg-hover not-data-disabled:hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring",
-        "data-disabled:text-disabled-ink data-disabled:[&_svg]:text-disabled-glyph",
-      )}
-    >
-      <Plus aria-hidden className="size-4 shrink-0" />
-      <span className="truncate">New space there</span>
-    </button>
-  );
-}
+const COMING_STATES = new Set(["connecting", "unreachable"]);
 
 /**
  * The spaces. With one machine they are one list whose header starts a new space; once more than one machine is
@@ -193,6 +163,12 @@ function SpacesLists({
   const linkDown = useCutOff() !== null;
   const unreadableOf = use(CountsReadContext).unreadable;
   const whatOf = (machine: MachineEntry): string | undefined => unreadableOf?.(machine.local ? null : machine.name);
+  // One that dropped a moment ago reads reconnecting, as after any blip (#904): the sentence is for a longer wait.
+  const comes = ({ local: here, name, state }: MachineEntry): boolean =>
+    !here && COMING_STATES.has(state) && machines.coming.some((one) => one.listed && one.name === name);
+  const unlisted = filtering || linkDown ? [] : machines.coming.filter((one) => !one.listed);
+  const noteOf = (machine: MachineEntry) =>
+    comes(machine) ? <ComingNote name={machine.name} /> : <MachineNotice name={machine.name} />;
   const header = (machine: MachineEntry, tabs: number | undefined, button: HeaderButton | undefined) => {
     const unreadable = whatOf(machine);
     return (
@@ -207,9 +183,11 @@ function SpacesLists({
               ? `layout unreadable: ${unreadable}`
               : machine.local && ownComputer
                 ? "this machine"
-                : stateLabel(machine.state)
+                : comes(machine)
+                  ? "connecting"
+                  : stateLabel(machine.state)
         }
-        alarm={!linkDown && (unreadable !== undefined || ALARM.has(machine.state))}
+        alarm={!linkDown && (unreadable !== undefined || (ALARM.has(machine.state) && !comes(machine)))}
         tabs={tabs}
         connected={!linkDown && unreadable === undefined && machine.state === "connected"}
         rail={rail}
@@ -270,45 +248,22 @@ function SpacesLists({
                   {/* On the desktop, the space on screen already shows this machine's offline pane, which says it and
                       offers Reconnect; the header keeps its quiet offline state and the callout waits until another
                       machine's space is shown (#3195). The phone's list is its own screen, so it keeps the callout. */}
-                  {machine.local || rail || (!phone && own.some((space) => space.id === selected)) ? null : (
-                    <MachineNotice name={machine.name} />
-                  )}
+                  {machine.local || rail || (!phone && own.some((space) => space.id === selected))
+                    ? null
+                    : noteOf(machine)}
                 </>
               )}
             </MachineGroup>
           ))}
         </div>
       )}
+      {unlisted.length === 0 ? null : (
+        <div className="mt-2 flex flex-col">
+          {unlisted.map((machine) => (
+            <ComingRow key={machine.hostId} machine={machine} rail={rail} />
+          ))}
+        </div>
+      )}
     </SidebarSection>
   );
-}
-
-/** A grouped list has per-machine counts and actions. The phone and rail already have their own controls. */
-function sectionHeading({
-  count,
-  local,
-  rail,
-  phone,
-  filterable,
-  start,
-  waiting,
-}: Pick<SpacesGroupProps, "rail" | "phone" | "filterable"> & {
-  readonly count: number | undefined;
-  readonly local: MachineEntry | undefined;
-  readonly start: () => void;
-  readonly waiting: Waiting | null;
-}) {
-  const label = count === undefined ? {} : { count };
-  const showFilter = filterable && !rail;
-  const showNew = count !== undefined && local !== undefined && !rail && !phone;
-  if (!showFilter && !showNew) return label;
-  return {
-    ...label,
-    action: (
-      <span className="-mr-1 flex items-center gap-0.5">
-        {showFilter ? <FilterButton /> : null}
-        {showNew ? <IconButton label="New space" icon={<Plus />} waiting={waiting} onClick={start} /> : null}
-      </span>
-    ),
-  };
 }

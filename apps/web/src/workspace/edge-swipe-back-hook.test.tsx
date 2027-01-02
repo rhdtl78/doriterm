@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { useEdgeSwipeBack } from "./edge-swipe-back.ts";
-import { type PeekBack, PeekContext } from "./peek-back.ts";
+import { useEdgeSwipeBack } from "../transitions/edge-swipe-back.ts";
+import { type PeekBack, PeekContext } from "../transitions/peek-back.ts";
 
 function NoFrame(): void {}
 

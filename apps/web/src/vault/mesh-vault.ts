@@ -1,3 +1,4 @@
+import type { VaultVouch } from "../desktop/bridge.ts";
 import { Listeners } from "../storage/listeners.ts";
 import {
   type EntryRead,
@@ -57,14 +58,6 @@ export interface MeshVaultDeps {
    * main process, #2828); absent where the keyholder trusts the page.
    */
   readonly vouch?: (input: VaultVouch) => Promise<void>;
-}
-
-/** What the desktop keyholder checks before a round: the mesh, this member, its signed records and the merged document. */
-export interface VaultVouch {
-  readonly mesh: string;
-  readonly self: string;
-  readonly records: readonly unknown[];
-  readonly doc: VaultDoc;
 }
 
 /** What Settings shows about the Soniox key: never the key itself. */

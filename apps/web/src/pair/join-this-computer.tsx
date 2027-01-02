@@ -4,7 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { connectionStore } from "../connection/store.ts";
 import { desktopBridge } from "../desktop/bridge.ts";
-import { startThisComputer } from "../desktop/local-host.ts";
+import { startThisComputer } from "../connection/local-host.ts";
 import {
   ADDS_THIS_COMPUTER,
   type DesktopMeshJoin,

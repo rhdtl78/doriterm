@@ -78,7 +78,7 @@ test("the one tool runs real hc commands on the host's session: ls, exec, and a 
   expect(await run(10, ["kill", "asks"])).toMatchObject({ exitCode: 0 });
   // Its exact label does, where an agent opened the terminal: here by a name this tool gave it.
   const agent = join(import.meta.dir, "../testing/trust-agent.ts");
-  const own = await run(11, ["run", "--bg", process.execPath, agent]);
+  const own = await run(11, ["run", "--bg", process.execPath, agent, "settles", "redraws"]);
   const terminal = String(Reflect.get(Object(JSON.parse(String(Reflect.get(Object(own), "stdout")))), "address"));
   await run(12, ["run", "--bg", "--name", "opened-0a1b", "--", process.execPath, agent]);
   await run(13, ["wait", terminal, "--timeout", "10"]);
@@ -95,6 +95,10 @@ test("the one tool runs real hc commands on the host's session: ls, exec, and a 
     labels: ["Yes, I trust this folder"],
   });
   expect(await screen(20, terminal)).toContain("● Trusted");
+  const next = await run(21, ["run", "--bg", process.execPath, agent, "settles"]);
+  const declined = String(Reflect.get(Object(JSON.parse(String(Reflect.get(Object(next), "stdout")))), "address"));
+  await run(22, ["wait", declined, "--timeout", "10"]);
+  expect(await run(23, ["accept", declined, "No, exit"])).toEqual({ terminal: declined, labels: ["No, exit"] });
   onClose?.();
 });
 

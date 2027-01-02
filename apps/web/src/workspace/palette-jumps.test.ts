@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { resolveKeymap } from "../keys/keymap.ts";
 import { SECTIONS } from "../settings/settings-sections.tsx";
-import type { ListedSpace } from "./model.ts";
+import type { ListedSpace } from "../layout/listed-space.ts";
 import { choiceOf, paletteCommands } from "./palette-commands.ts";
 import { jumpCommands, jumpOf } from "./palette-jumps.ts";
 

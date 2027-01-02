@@ -66,8 +66,9 @@ export function liveForRetention(record: ApprovalRecord, clock: ApprovalClock): 
 export function holds(record: ApprovalRecord, clock: ApprovalClock, retake?: string, client?: string): boolean {
   switch (record.outcome) {
     case "sent":
-    case "stale":
     case "unknown":
+      return record.stood !== true;
+    case "stale":
       return true;
     case "failed":
       return false;

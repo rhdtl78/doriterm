@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cardBody } from "../state/mesh.ts";
 import { deviceOf, machine, MeshFixture, noiseOf, signPubOf } from "../testing/mesh-history.ts";
-import { AuthorizeIndex, INDEX_RULES } from "./authorize-index.ts";
+import { AuthorizeIndex, INDEX_RULES } from "../state/authorize-index.ts";
 
 const dirs: string[] = [];
 afterEach(() => {

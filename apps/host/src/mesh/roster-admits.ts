@@ -1,3 +1,4 @@
+import { messageOf } from "@doriface/protocol";
 import { base64urlEncode } from "@doriface/crypto";
 import { MAX_REVOKE_SUBJECTS } from "@doriface/mesh";
 import { existsSync } from "node:fs";
@@ -91,6 +92,6 @@ export function sweepRoster(deps: RosterDeps): void {
     });
     if (changed === true) announceChange(deps);
   } catch (error) {
-    deps.log(`mesh: roster sweep stopped: ${error instanceof Error ? error.message : String(error)}`);
+    deps.log(`mesh: roster sweep stopped: ${messageOf(error)}`);
   }
 }

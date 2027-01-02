@@ -1,8 +1,8 @@
-import { cn, fieldLabelClass, IconButton, Input } from "@doriface/ui";
+import { cn, fieldLabelClass, IconButton, Input, focusInPlace } from "@doriface/ui";
 import { ListFilter, Search } from "lucide-react";
 import { useEffect, useId, useRef } from "react";
 import { useActionKeys } from "../keys/use-action-keys.ts";
-import { focusInPlace, terminalInput } from "./focus-targets.ts";
+import { terminalInput } from "./focus-targets.ts";
 import { sidebarFilter, useSidebarFilter } from "./sidebar-filter-store.ts";
 
 /**

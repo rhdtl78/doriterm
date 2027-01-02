@@ -1,6 +1,6 @@
+import type { Session } from "../roster/session.ts";
 import { useEffect, useReducer, useLayoutEffect, useRef } from "react";
 import { type AgentPlaces, placeAgents } from "./agent-places.ts";
-import type { Session } from "./attention.ts";
 
 /**
  * The agents' places for the status groups (`placeAgents`), kept across renders and placed again when a pending move

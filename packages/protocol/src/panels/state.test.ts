@@ -100,3 +100,27 @@ describe("readFilesState places (#3421)", () => {
     expect(readFilesState({ folder: "~/w", places: { "": "" } })).toEqual({ folder: "~/w" });
   });
 });
+
+test("a text viewer keeps its selection of whole lines, and reads a bad one as no selection", () => {
+  expect(readViewerState({ path: "/a.ts", selection: { startLine: 2, endLine: 4 } })).toEqual({
+    path: "/a.ts",
+    selection: { startLine: 2, endLine: 4 },
+  });
+  expect(readViewerState({ path: "/a.ts", selection: { startLine: 3, endLine: 3 } })?.selection).toEqual({
+    startLine: 3,
+    endLine: 3,
+  });
+  for (const selection of [
+    { startLine: 4, endLine: 2 },
+    { startLine: 0, endLine: 2 },
+    { startLine: 1.5, endLine: 2 },
+    { startLine: 1, endLine: 2.5 },
+    { startLine: 1 },
+    { startLine: "1", endLine: "2" },
+    { startLine: 1, endLine: Number.MAX_SAFE_INTEGER + 2 },
+    "1-2",
+    null,
+  ]) {
+    expect(readViewerState({ path: "/a.ts", selection })).toEqual({ path: "/a.ts" });
+  }
+});

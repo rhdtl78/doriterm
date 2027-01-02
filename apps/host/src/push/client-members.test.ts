@@ -8,7 +8,7 @@ import { createHcSession } from "../testing/hc-session.ts";
 import { ownOf, removeSides, side } from "../testing/join-harness.ts";
 import { noiseOf, signPubOf } from "../testing/mesh-history.ts";
 import { startHostPush } from "./host-push.ts";
-import { SubscriptionStore } from "./subscriptions.ts";
+import { SubscriptionStore } from "../state/push-subscriptions.ts";
 
 afterEach(removeSides);
 const keys = { endpoint: "https://fcm.googleapis.com/browser", p256dh: "B".repeat(87), auth: "C".repeat(22) };

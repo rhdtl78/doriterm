@@ -7,9 +7,6 @@ import { appDir } from "./launch.ts";
 import { pairAnswer } from "./rig-answer.ts";
 import { RUN_DIR } from "./run-dir.ts";
 
-/** The relay a release build dials; the page's sockets on it are carried to the test relay. */
-export const PAIR_RELAY = "wss://relay-doriface.omo.dev";
-
 const HOST_CLI = join(appDir, "..", "host", "src", "cli.ts");
 const RIG = join(appDir, "e2e", "pair-rig.ts");
 const BROWSER_APP = join(appDir, "e2e", "browser-window.cjs");

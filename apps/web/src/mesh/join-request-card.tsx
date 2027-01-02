@@ -1,13 +1,11 @@
 import type { MeshStatus } from "@doriface/protocol";
 import { useMachineName } from "../connection/attached-name.ts";
 import type { HcConnection } from "@doriface/client";
-import { Button, IconButton, cn } from "@doriface/ui";
+import { Button, IconButton, cn, formatAge, useNow } from "@doriface/ui";
 import { Bot, Monitor, Smartphone, X } from "lucide-react";
 import { useRouterState } from "@tanstack/react-router";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
-import { useWidthTier } from "../layout/width-tier.ts";
-import { formatAge } from "../workspace/model.ts";
-import { useNow } from "../workspace/use-now.ts";
+import { useWidthTier } from "../device/width-tier.ts";
 import { refusalText, settledText } from "./join-answer-text.ts";
 import { actMeans, agentGrant, asksForDigits, pendingAnswer, typedQuestion } from "./groups.ts";
 import { holderOf, type JoinRequest } from "./mesh-reader.ts";

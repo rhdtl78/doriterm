@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { base64urlEncode } from "@doriface/crypto";
-import { INDEX_RULES } from "../mesh/authorize-index.ts";
+import { INDEX_RULES } from "./authorize-index.ts";
 import { meshFileJson, newMeshFile, parseMeshFile, RESTORE_FORMAT } from "./mesh-file.ts";
 
 const record = { body: "body", sig: "sig" };

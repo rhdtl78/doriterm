@@ -60,6 +60,8 @@ export type ChangesSummary = {
 export type ViewerZoom = number | "fit" | "actual";
 export type ViewerScroll = { readonly line: number } | { readonly x: number; readonly y: number };
 
+export type ViewerSelection = { readonly startLine: number; readonly endLine: number };
+
 export type ViewerState = Target & {
   readonly path: string;
   readonly zoom?: ViewerZoom;
@@ -71,6 +73,8 @@ export type ViewerState = Target & {
   readonly fullWidth?: boolean;
   /** Text to find in a text file: its matches are marked and the first is brought into view. */
   readonly find?: string;
+  /** Whole lines to mark, from 1 and both included: the mark stays until the selection is cleared (#5172). */
+  readonly selection?: ViewerSelection;
   readonly rotate?: 0 | 90 | 180 | 270;
   /** The space folder `path` is shown relative to in the viewer's header (#3124, contract decision 2026-12-01). */
   readonly root?: string;
@@ -175,6 +179,20 @@ const scrollOf = (props: JsonObject): ViewerScroll | undefined => {
   return x === undefined || y === undefined ? undefined : { x, y };
 };
 
+/**
+ * Whole lines from 1 with `endLine` not before `startLine`; anything else reads as no selection. A range past the
+ * file's end is kept here and clipped where it is drawn.
+ */
+const selectionOf = (props: JsonObject): ViewerSelection | undefined => {
+  const value = props["selection"];
+  if (!isJsonObject(value)) return undefined;
+  const startLine = count(value, "startLine", 1);
+  const endLine = count(value, "endLine", 1);
+  if (startLine === undefined || endLine === undefined) return undefined;
+  if (!Number.isSafeInteger(startLine) || !Number.isSafeInteger(endLine) || endLine < startLine) return undefined;
+  return { startLine, endLine };
+};
+
 const ROTATIONS = [0, 90, 180, 270] as const;
 const rotateOf = (props: JsonObject): ViewerState["rotate"] => ROTATIONS.find((each) => each === props["rotate"]);
 
@@ -192,6 +210,7 @@ export function readViewerState(props: JsonValue | null | undefined): ViewerStat
       wrap: flag(props, "wrap"),
       fullWidth: flag(props, "fullWidth"),
       find: text(props, "find"),
+      selection: selectionOf(props),
       rotate: rotateOf(props),
       root: text(props, "root"),
       git: STATUSES.find((each) => each === props["git"]),

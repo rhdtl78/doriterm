@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures.ts";
+import { WIRE_TERMS } from "./wire-terms.ts";
 
 const HC_SOCKET = /\/v1\/hc$/;
-const WIRE_TERMS = /\(\d{4}\)|socket|handshake|relay|closed with/i;
 
 test.describe("the screen shown while this device cannot reach its host", () => {
   for (const [code, reason, words] of [

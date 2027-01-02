@@ -1,5 +1,6 @@
+import { focusInPlace } from "@doriface/ui";
 import type { MouseEvent } from "react";
-import { focusInPlace, SIDEBAR_TARGET, TERMINAL_TARGET, terminalInput } from "./focus-targets.ts";
+import { SIDEBAR_TARGET, TERMINAL_TARGET, terminalInput } from "./focus-targets.ts";
 
 const LINK =
   "sr-only rounded-md bg-popover px-3 py-1.5 text-sm text-foreground shadow-(--overlay-shadow) focus-visible:not-sr-only focus-visible:absolute focus-visible:top-[calc(var(--safe-top)+0.5rem)] focus-visible:left-[calc(var(--safe-left)+var(--titlebar-inset-start,0.5rem))] focus-visible:z-50 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring";

@@ -1,6 +1,6 @@
 import type { Command } from "@doriface/ui";
 import { SECTIONS } from "../settings/settings-sections.tsx";
-import type { ListedSpace } from "./model.ts";
+import type { ListedSpace } from "../layout/listed-space.ts";
 import type { PaletteChoice } from "./palette-commands.ts";
 
 const SPACE = "space:";

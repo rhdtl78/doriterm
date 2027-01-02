@@ -36,7 +36,7 @@
     {
       "id": "layout-edit-replay",
       "spec": "specs/tla/layout-edit-replay.tla.ts",
-      "watch": ["apps/web/src/workspace/use-layout.ts"],
+      "watch": ["apps/web/src/workspace/use-layout-edits.ts"],
       "description": "A layout edit caught by a lost link is applied once, whether its session resumes or a new one opens"
     },
     {
@@ -154,6 +154,12 @@
       "description": "After a restart, a machine refreshes its membership records before it accepts sessions of members"
     },
     {
+      "id": "mesh-leave-join",
+      "spec": "specs/tla/mesh-leave-join.tla.ts",
+      "watch": ["apps/host/src/mesh/host-sync.ts", "apps/host/src/mesh/sync-hooks.ts"],
+      "description": "A join after or during a leave runs the new mesh, and the old mesh's removal never touches it"
+    },
+    {
       "id": "mesh-stop-retry",
       "spec": "specs/tla/mesh-stop-retry.tla.ts",
       "watch": ["apps/host/src/mesh/reconciler.ts", "apps/host/src/mesh/runtime.ts"],
@@ -166,10 +172,34 @@
       "description": "Only the latest attach of a mounted view holds a viewer and draws, however late an earlier one is answered"
     },
     {
-      "id": "relay-attach-lifecycle",
-      "spec": "specs/tla/relay-attach-lifecycle.tla.ts",
-      "watch": ["packages/relay-client/**/*.ts", "packages/mesh/**/*.ts"],
-      "description": "Single-owner attach/detach epoch fence for relay viewer lifecycle"
+      "id": "own-line-silent",
+      "spec": "specs/tla/own-line-silent.tla.ts",
+      "watch": ["apps/web/src/terminal/marked-input.ts", "apps/web/src/connection/input-answers.ts"],
+      "description": "Behind a silence of the page's own line no key runs over a gap nobody knows of, and every old or dropped key is told"
+    },
+    {
+      "id": "relay-uplink",
+      "spec": "specs/tla/relay-uplink.tla.ts",
+      "watch": ["packages/relay-client/src/uplink.ts"],
+      "description": "A host's relay connection comes back after every loss with one socket at a time, and a stopped one neither redials nor answers"
+    },
+    {
+      "id": "status-writes",
+      "spec": "specs/tla/status-writes.tla.ts",
+      "watch": ["apps/host/src/mesh/status-publisher.ts"],
+      "description": "However often others write or the core goes away, a host writes its status a bounded number of times per tick, and never once stopped"
+    },
+    {
+      "id": "mesh-reread",
+      "spec": "specs/tla/mesh-reread.tla.ts",
+      "watch": ["apps/web/src/mesh/mesh-reader.ts", "apps/web/src/mesh/use-mesh.ts"],
+      "description": "Changes of the mesh cost one read per window, each is read, and nothing is read once the view is gone"
+    },
+    {
+      "id": "roster-feed",
+      "spec": "specs/tla/roster-feed.tla.ts",
+      "watch": ["apps/web/src/roster/feed.ts"],
+      "description": "A roster that shows terminals always has a stream or the next try for one, with growing waits, and none once closed"
     },
     {
       "id": "session-resumer",
@@ -184,9 +214,15 @@
       "description": "Once every window write has ended, a lane's labels name the place it is shown in"
     },
     {
+      "id": "output-delivery",
+      "spec": "specs/tla/output-delivery.tla.ts",
+      "watch": ["apps/web/src/terminal/output-delivery.ts", "apps/web/src/terminal/use-terminal-attach.ts"],
+      "description": "A reattach draws its history, repaint, size notices and live output in order, and returns each byte's credit once"
+    },
+    {
       "id": "output-pacer-credit",
       "spec": "specs/tla/output-pacer-credit.tla.ts",
-      "watch": ["apps/web/src/terminal/output-pacer.ts"],
+      "watch": ["apps/web/src/terminal/output-pacer.ts", "apps/web/src/terminal/catch-up.ts"],
       "description": "Ordinary PTY output stays ordered across frames, visibility changes and drains, with credit only for written bytes"
     },
     {
@@ -214,7 +250,11 @@
     {
       "id": "remote-copy",
       "spec": "specs/tla/remote-copy.tla.ts",
-      "watch": ["apps/web/src/terminal/remote-copy.ts", "apps/web/src/terminal/use-terminal-attach.ts"],
+      "watch": [
+        "apps/web/src/terminal/remote-copy.ts",
+        "apps/web/src/terminal/output-delivery.ts",
+        "apps/web/src/terminal/use-terminal-attach.ts"
+      ],
       "description": "Only a requesting viewer may accept a live OSC 52 write, once per gesture"
     },
     {
@@ -222,6 +262,17 @@
       "spec": "specs/tla/review-evidence-runner.tla.ts",
       "watch": ["scripts/ci/review-evidence.mjs", "scripts/ci/review-evidence-worker.mjs"],
       "description": "Every TLA-ts run ends with one outcome per model, a time-out blamed on the model that was running"
+    },
+    {
+      "id": "approval-again",
+      "spec": "specs/tla/approval-again.tla.ts",
+      "watch": [
+        "packages/protocol/src/approval-answer.ts",
+        "packages/protocol/src/approval-close.ts",
+        "packages/protocol/src/approval-probe.ts",
+        "packages/protocol/src/approval-settle.ts"
+      ],
+      "description": "A prompt that still stood after an answer takes another one only once its program was seen to read on: a slow program never gets a second answer, and one arrow at most is on its way"
     },
     {
       "id": "approval-claim",
@@ -312,8 +363,13 @@
     {
       "id": "skill-agent-answer",
       "spec": "specs/tla/skill-agent-answer.tla.ts",
-      "watch": ["packages/protocol/src/approval-accept.ts", "packages/protocol/src/terminal-opener.ts"],
-      "description": "An option accepted by its label is pressed only in a terminal an agent opened, never on a sign-in, only on the prompt that was read, once across every client, and never reported accepted while that prompt stands"
+      "watch": [
+        "packages/protocol/src/approval-accept.ts",
+        "packages/protocol/src/approval-close.ts",
+        "packages/protocol/src/approval-cursor.ts",
+        "packages/protocol/src/terminal-opener.ts"
+      ],
+      "description": "An option accepted by its label is pressed only in a terminal an agent opened, never on a sign-in, only on the prompt that was read, once across every client, on no other row than the one named, and never reported accepted while that prompt stands or its program ended"
     },
     {
       "id": "skill-ask-person",

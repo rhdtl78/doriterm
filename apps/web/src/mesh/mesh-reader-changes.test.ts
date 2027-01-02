@@ -35,7 +35,7 @@ function reading() {
     (read) => read,
     (run) => {
       windows.push(run);
-      return () => undefined;
+      return () => void windows.splice(windows.indexOf(run), 1);
     },
   );
   return { reader, asked, windows, connected };
@@ -76,6 +76,16 @@ test("a burst of changes is read once when it starts and once at the end of the 
   expect(asked).toEqual(["a", "a"]);
 
   windows.shift()?.();
+  expect(windows).toEqual([]);
+});
+
+test("a view that closes leaves no window waiting (#5583)", async () => {
+  const { reader, windows } = reading();
+  const close = reader.subscribe(() => undefined);
+  reader.changed("a");
+  reader.changed("a");
+  await flush();
+  close();
   expect(windows).toEqual([]);
 });
 

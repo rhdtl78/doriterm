@@ -1,11 +1,7 @@
+import type { Holder } from "../desktop/local-files.ts";
+
 /** The most raw bytes one `terminal.put` takes (herdr-core's `put::MAX_BYTES`, 8 MiB): all a browser can send. */
 export const MAX_PUT_BYTES = 8 << 20;
-
-/** A file the desktop app found on this computer's disk, and the hc core that runs here. */
-export interface Holder {
-  readonly path: string;
-  readonly core: string;
-}
 
 /** The machines a paste can reach, by permanent core id. */
 export interface Reach {

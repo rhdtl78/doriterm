@@ -13,8 +13,9 @@ import type { Waiting } from "@doriface/ui";
 import { useCallback, useMemo } from "react";
 import { useActionHandler } from "../keys/dispatcher.ts";
 import { useLines } from "../roster/line-wait.ts";
-import type { Layout } from "../workspace/use-layout.ts";
-import { LAYOUT_LOADING, type MachineLayout } from "../workspace/use-layout-docs.ts";
+import type { LayoutTab } from "../layout/layout-model.ts";
+import type { Panels } from "../panels/use-panels.ts";
+import { LAYOUT_LOADING, type MachineLayout } from "../layout/use-layout-docs.ts";
 import { inspectorTabs, type InspectorContext, type InspectorTabSpec } from "./inspector-registry.ts";
 
 /** The inspector column of the space in view: its registered tabs, its state, and how to change it (#3130). */
@@ -39,7 +40,11 @@ export interface Inspector {
 export const TOGGLE_INSPECTOR = "layout.toggle:inspector";
 
 export interface InspectorDeps {
-  readonly layout: Pick<Layout, "active" | "layoutOf" | "openPanel">;
+  readonly layout: {
+    readonly active: LayoutTab | null;
+    readonly layoutOf: (machine: string | null) => MachineLayout | undefined;
+    readonly openPanel: Panels["openPanel"];
+  };
   readonly connection: HcConnection;
   /** The focused pane's folder, null while it is unknown. */
   readonly folder: string | null;

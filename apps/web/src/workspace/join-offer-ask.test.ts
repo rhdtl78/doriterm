@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { DEFAULT_PAIRING_WEB_ORIGIN } from "@doriface/crypto";
 import { HcRpcError } from "@doriface/protocol";
-import { askOnce, webInviteLink } from "./join-command.ts";
+import { askOnce, webInviteLink } from "../mesh/join-command.ts";
 
 const conflict = (): HcRpcError =>
   new HcRpcError({ code: -32000, message: "document is at version 2, not 1", data: { kind: "conflict" } });

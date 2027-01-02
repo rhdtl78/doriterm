@@ -1,8 +1,7 @@
-import { Notice } from "@doriface/ui";
+import { Notice, RetryButton } from "@doriface/ui";
 import { machineCause } from "../roster/machine-cause.ts";
 import { RemoveMachineButton } from "./remove-machine.tsx";
 import { removable } from "./machine-removal.ts";
-import { RetryButton } from "./retry-button.tsx";
 import { useMachinesContext } from "../roster/use-machines.ts";
 
 /**

@@ -47,6 +47,8 @@ export function stateAfterAnswer(
 
 /** Another client holds the prompt: answered only once its record says the key was delivered. */
 function stateAfterLoss(record: ApprovalRecord, self: Answerer): ApprovalBannerState {
+  // It was delivered and not seen to be taken: nobody answered yet.
+  if (record.stood === true) return { kind: "unknown" };
   switch (record.outcome) {
     case "sent":
       return answeredBy(record, self);
@@ -69,10 +71,10 @@ function stateAfterLoss(record: ApprovalRecord, self: Answerer): ApprovalBannerS
 /**
  * The banner once the agent moved past the prompt this client was showing: answered, with who answered it, when a client
  * recorded a delivered key; nothing otherwise (it was answered or cancelled in the terminal, which shows that itself; a
- * claim that never delivered a key is not an answer).
+ * claim that never delivered a key, or one whose prompt was still seen after it, is not an answer).
  */
 export function stateAfterPrompt(record: ApprovalRecord | undefined, self: Answerer): ApprovalBannerState | undefined {
-  if (record?.outcome !== "sent") return undefined;
+  if (record?.outcome !== "sent" || record.stood === true) return undefined;
   return answeredBy(record, self);
 }
 

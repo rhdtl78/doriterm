@@ -1,3 +1,4 @@
+import type { TelemetryBackend } from "../device/telemetry-backend.ts";
 import { type HttpFetch, TelemetryClient, type TelemetryEnv, type TelemetryOsType } from "@doriface/telemetry";
 import type { StorageLike } from "../storage/guarded.ts";
 import {
@@ -8,7 +9,6 @@ import {
   TELEMETRY_PREFERENCES_KEY,
   TELEMETRY_QUEUE_KEY,
 } from "./browser-stores.ts";
-import type { TelemetryBackend } from "./consent.ts";
 import { originLock } from "./daily-once.ts";
 
 const FLUSH_DELAY_MS = 2_000;

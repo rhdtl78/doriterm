@@ -1,13 +1,13 @@
 import type { HcConnection } from "@doriface/client";
-import { terminalSpaceName } from "@doriface/protocol";
+import { machineOf, terminalSpaceName } from "@doriface/protocol";
 import { Button, NeedsYouPill, StatusChip, StatusIndicator } from "@doriface/ui";
 import { ChevronLeft } from "lucide-react";
 import { type ReactNode, useRef } from "react";
 import { useFitsWithin, useFittedLines } from "./fit-lines.ts";
 import { agentStatus, nextNeedingYou, waitingBesides } from "./attention.ts";
-import { machineOf, type Session, spaceOfAddress, terminalTitle } from "./model.ts";
+import { type Session, spaceOfAddress, terminalTitle } from "./model.ts";
 import { useShown } from "./use-shown.ts";
-import { useSpaceSelection } from "./space-selection.ts";
+import { useSpaceSelection } from "../layout/space-selection.ts";
 import { PhoneSessionSheet } from "./phone-session-sheet.tsx";
 import { readoutText, usePinchReadout } from "../terminal/pinch-readout.ts";
 import { PhoneTerminalLine } from "./phone-terminal-line.tsx";

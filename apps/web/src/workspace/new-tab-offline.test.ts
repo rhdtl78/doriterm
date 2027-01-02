@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { DocState } from "@doriface/protocol/layout";
 import { OWN_LINE, waitOn } from "../roster/line-wait.ts";
 import { availableActions } from "./shell-actions.ts";
-import { LAYOUT_LOADING, layoutFreeze } from "./use-layout-docs.ts";
+import { LAYOUT_LOADING, layoutFreeze } from "../layout/use-layout-docs.ts";
 
 // New tab on a reachable machine whose layout takes no edits starts its terminal all the same: the terminal is kept on
 // this screen (keepHere) until the layout takes it. Only a line that is down holds New tab, whatever its layout last said

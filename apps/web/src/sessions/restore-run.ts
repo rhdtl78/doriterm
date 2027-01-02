@@ -1,5 +1,5 @@
+import { localOf } from "@doriface/protocol";
 import type { JsonObject, Terminal, TerminalRunParams } from "@doriface/protocol";
-import { localOf } from "../workspace/layout-model.ts";
 import type { Restorable } from "./restorable.ts";
 import { restoreInPlace } from "./restore-place.ts";
 import { restorePlan } from "./restore-plan.ts";

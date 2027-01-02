@@ -1,8 +1,7 @@
 import { chmod, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { SkillFile } from "./bundle-macro.ts";
-
-const errorCode = (error: unknown): unknown => (error instanceof Error && "code" in error ? error.code : undefined);
+import { errorCode } from "../state/lock.ts";
 
 const alive = (pid: number): boolean => {
   try {

@@ -2,7 +2,7 @@ import { type DirEntry, markAt } from "@doriface/protocol";
 import type { ChangeStatus } from "@doriface/protocol/panels";
 import { Button, cn, IconButton, Spinner, TechnicalDetails } from "@doriface/ui";
 import { File, FileText, Folder, Image, Search } from "lucide-react";
-import { PhoneNavBar } from "../workspace/phone-nav-bar.tsx";
+import { PhoneNavBar } from "../transitions/phone-nav-bar.tsx";
 import type { FileTree } from "./use-file-tree.ts";
 
 /** The last file opened on any device, shown under the list (design, screen 9). */

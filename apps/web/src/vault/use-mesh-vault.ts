@@ -8,7 +8,8 @@ import { slotKeys } from "../mesh/identity-slots.ts";
 import { selectedContext, useSelectedMesh } from "../mesh/membership-state.ts";
 import { deviceStore } from "../storage/idb.ts";
 import { openVaultWorker } from "./app-vault-key.ts";
-import { MeshVault, type MeshVaultSnapshot, type VaultScope, type VaultVouch } from "./mesh-vault.ts";
+import type { VaultVouch } from "../desktop/bridge.ts";
+import { MeshVault, type MeshVaultSnapshot, type VaultScope } from "./mesh-vault.ts";
 import { vaultScope } from "./vault-scope.ts";
 
 /**

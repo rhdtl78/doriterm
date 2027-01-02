@@ -1,6 +1,8 @@
+import { localOf } from "@doriface/protocol";
 import { parsePanelAddress, type FocusRequest } from "@doriface/protocol/panels";
 import { tabKey } from "../layout/view.ts";
-import { localOf, type LayoutTab } from "./layout-model.ts";
+import { type LayoutTab } from "../layout/layout-model.ts";
+import { fileName } from "../viewer/viewer-kind.ts";
 
 /** A person who typed or clicked this recently is not moved: the agent's pane is offered with Go instead. */
 export const RECENT_INPUT_MS = 3000;
@@ -29,8 +31,6 @@ export interface FocusInput {
   readonly lastInput: number | null;
   readonly now: number;
 }
-
-const fileName = (path: string): string => path.slice(path.lastIndexOf("/") + 1) || path;
 
 function targetOf(request: FocusRequest, machineId: string | null, tabs: readonly LayoutTab[]): FocusTarget | null {
   const parsed = parsePanelAddress(request.pane);

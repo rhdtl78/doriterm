@@ -1,6 +1,7 @@
 import { statusRank, type Agent } from "@doriface/ui";
 import { agentStatus } from "./attention.ts";
-import { type ListedSpace, liveAddresses, liveTabsOf, type Session, terminalTitle, toAgent } from "./model.ts";
+import { liveAddresses, liveTabsOf, type Session, terminalTitle, toAgent } from "./model.ts";
+import type { ListedSpace } from "../layout/listed-space.ts";
 
 /** A tab as a phone names it: its own name, else the terminal it shows; never its place among its space's tabs. */
 export const tabLabel = (name: string, terminal: Session): string => (name === "" ? terminalTitle(terminal) : name);

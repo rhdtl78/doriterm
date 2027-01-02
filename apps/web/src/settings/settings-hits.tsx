@@ -1,7 +1,7 @@
 import { Button, cn } from "@doriface/ui";
 import { type KeyboardEvent, useEffect } from "react";
 import type { SettingHit } from "./setting-rows.ts";
-import { rowDetailClass, rowValueClass } from "./row-classes.ts";
+import { rowDetailClass, rowValueClass } from "../appearance/row-classes.ts";
 import { SectionHeader, SettingsCard } from "./settings-layout.tsx";
 import { SECTIONS } from "./settings-sections.tsx";
 

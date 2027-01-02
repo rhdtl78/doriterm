@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { createMemoryLinkPair, HcConnection } from "@doriface/client";
 import { encodeFrame, FrameDecoder, FrameKind, LineDecoder, RPC_CHANNEL } from "@doriface/protocol";
 import { startTerminal } from "../workspace/start-on.ts";
-import { docCalls } from "../workspace/use-layout-docs.ts";
+import { docCalls } from "../layout/use-layout-docs.ts";
 import { lineLoadingLimitStore } from "./line-loading-limit.ts";
 import {
   HISTORY_LINES,

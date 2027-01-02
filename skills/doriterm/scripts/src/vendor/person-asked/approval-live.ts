@@ -7,7 +7,7 @@ import {
   waitsOnApproval,
 } from "./approval-prompt.ts";
 import type { ScreenPrompt } from "./approval-rows.ts";
-import { cutShort, readScreenPrompt } from "./approval-screen.ts";
+import { cutShort, notDrawnYet, readScreenPrompt } from "./approval-screen.ts";
 import type { JsonValue } from "./json.ts";
 
 /**
@@ -44,9 +44,30 @@ export async function liveScreen<T extends Pick<Terminal, "state" | "status">>(
   return { terminal: now, screen: whole };
 }
 
-/** The prompt a terminal shows right now, read from the live screen, or nothing. */
-export async function readApproval(core: ApprovalCore, address: string): Promise<ApprovalMark | undefined> {
-  const { terminal, screen } = await liveScreen(core, address);
+/** How long a dialog is given to draw what it asks about, read again after each wait. */
+const DRAWN_WAITS_MS = [20, 50, 100, 200, 400];
+const timer = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** What `read` gives once the dialog on its screen has drawn what it asks about, or after the last wait as it is then. */
+export async function whenDrawn<T extends { readonly screen?: string | undefined }>(
+  read: () => Promise<T>,
+  pause: (ms: number) => Promise<void> = timer,
+  waits: readonly number[] = DRAWN_WAITS_MS,
+): Promise<T> {
+  const live = await read();
+  const [ms, ...later] = waits;
+  if (ms === undefined || live.screen === undefined || !notDrawnYet(live.screen)) return live;
+  await pause(ms);
+  return whenDrawn(read, pause, later);
+}
+
+/** The prompt a terminal shows, read from the live screen once it is drawn, or nothing. */
+export async function readApproval(
+  core: ApprovalCore,
+  address: string,
+  pause?: (ms: number) => Promise<void>,
+): Promise<ApprovalMark | undefined> {
+  const { terminal, screen } = await whenDrawn(() => liveScreen(core, address), pause);
   return markApproval(terminal, screen);
 }
 

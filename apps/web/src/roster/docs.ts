@@ -62,6 +62,11 @@ export class LayoutDocs {
     return this.#live.get(id)?.state;
   }
 
+  /** Every document held now, by machine. */
+  get held(): ReadonlyMap<string | null, LayoutDoc> {
+    return this.#live;
+  }
+
   live(id: string | null): LayoutDoc | undefined {
     return this.#live.get(id);
   }

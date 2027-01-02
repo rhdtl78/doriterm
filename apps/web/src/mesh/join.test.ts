@@ -63,7 +63,14 @@ describe("what a browser may join (#1386, the shared guard)", () => {
   });
 
   test("a link the host refuses stays refused, and a typed code's other refusals keep their words", () => {
-    expect(dialRefusalOf(linkOffer("mesh"), closed(CloseCode.UnknownDevice))).toBeInstanceOf(JoinRefused);
+    // With a newer invite open, an older link fails the handshake instead of being unknown (#5398).
+    for (const code of [CloseCode.UnknownDevice, CloseCode.CryptoFailure]) {
+      const ended = dialRefusalOf(linkOffer("mesh"), closed(code));
+      expect(ended).toBeInstanceOf(JoinRefused);
+      expect(ended?.message).toBe(
+        "The host refused this invite: it was used already or replaced. Run doriface-host mesh pair again.",
+      );
+    }
     const wrong = dialRefusalOf(offerOf("mesh", { mode: "code", code: "7K3M9QXR" }), closed(CloseCode.CryptoFailure));
     expect(wrong).toBeInstanceOf(JoinRefused);
     expect(wrong?.message).toBe("The code doesn't match this host. Check it and try again.");

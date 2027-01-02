@@ -3,6 +3,7 @@
  * itself restarts while the core runs on), the run facts a relaunch repeats, and at most one record, last write wins.
  * Every change is written at once to an owner-only file, as a record is as sensitive as a shell startup file.
  */
+import { isJsonObject } from "@doriface/protocol";
 import { join } from "node:path";
 import { ensureStateDir, readJson, writePrivateJson } from "../state/files.ts";
 import { hasControl } from "./osc7577.ts";
@@ -49,16 +50,14 @@ export interface TerminalEntry extends TrackedTerminal {
 
 export type Accepted = "accepted" | "unknown" | "full";
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 const isStringMap = (value: unknown): value is Record<string, string> =>
-  isObject(value) && Object.values(value).every((item) => typeof item === "string");
+  isJsonObject(value) && Object.values(value).every((item) => typeof item === "string");
 const isNumberMap = (value: unknown): value is Record<string, number> =>
-  isObject(value) && Object.values(value).every((item) => Number.isSafeInteger(item));
+  isJsonObject(value) && Object.values(value).every((item) => Number.isSafeInteger(item));
 const isPositive = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) > 0;
 
 function recordOf(value: unknown): ResumeRecord | undefined {
-  if (!isObject(value)) return undefined;
+  if (!isJsonObject(value)) return undefined;
   const { argv, cwd, cwdReported, pid, started, firstProcess, time, uid } = value;
   if (!Array.isArray(argv) || argv.length === 0 || argv[0] === "") return undefined;
   if (!argv.every((item): item is string => typeof item === "string" && !hasControl(item))) return undefined;
@@ -71,7 +70,7 @@ function recordOf(value: unknown): ResumeRecord | undefined {
 
 /** A stored entry, read back whole or not at all: the file is the host's own, but it is still read from disk. */
 function entryOf(value: unknown): TerminalEntry | undefined {
-  if (!isObject(value)) return undefined;
+  if (!isJsonObject(value)) return undefined;
   const { token, name, env, record, lastTimes, byAgent } = value;
   if (typeof token !== "string" || !TOKEN.test(token)) return undefined;
   if (name !== null && typeof name !== "string") return undefined;
@@ -97,7 +96,7 @@ export class ResumeStore {
     ensureStateDir(dir);
     const stored = readJson(join(dir, FILE));
     const entries = new Map<string, TerminalEntry>();
-    if (isObject(stored) && stored["version"] === VERSION && isObject(stored["terminals"])) {
+    if (isJsonObject(stored) && stored["version"] === VERSION && isJsonObject(stored["terminals"])) {
       for (const [address, value] of Object.entries(stored["terminals"])) {
         const entry = entryOf(value);
         if (entry !== undefined) entries.set(address, entry);

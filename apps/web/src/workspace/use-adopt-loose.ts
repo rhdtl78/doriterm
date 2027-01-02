@@ -1,10 +1,11 @@
+import { machineOf, messageOf } from "@doriface/protocol";
 import type { HcConnection } from "@doriface/client";
 import type { Terminal } from "@doriface/protocol";
 import { useEffect, useRef, useState } from "react";
-import { type Look, looseTerminals, refused, stepAdoption } from "./adoption.ts";
-import { adoptLoose, borrowedAddresses } from "./layout-model.ts";
-import { machineOf } from "./model.ts";
-import type { MachineLayout } from "./use-layout-docs.ts";
+import { type Look, looseTerminals, refused, stepAdoption } from "../layout/adoption.ts";
+import { adoptLoose } from "../layout/build-tabs.ts";
+import { borrowedAddresses } from "../layout/borrowed.ts";
+import type { MachineLayout } from "../layout/use-layout-docs.ts";
 
 /**
  * Adopts the live terminals no tab shows into their machine's layout (#404, see adoptLoose), and keeps doing so while
@@ -54,7 +55,7 @@ export function useAdoptLoose(
         .catch((cause: unknown) => {
           const current = looks.current.get(key);
           if (current !== undefined) looks.current.set(key, refused(current, step.adopt, Date.now()));
-          if (firstTry) failed(cause instanceof Error ? cause.message : String(cause));
+          if (firstTry) failed(messageOf(cause));
           lookAgain((count) => count + 1);
         });
     }

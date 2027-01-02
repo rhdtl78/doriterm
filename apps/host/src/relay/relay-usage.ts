@@ -1,6 +1,6 @@
 import { relayOriginOf } from "@doriface/crypto";
 import type { MeshRelayUsage, MeshUplink, RelayUsageDoc } from "@doriface/protocol";
-import type { AuthorizeIndex } from "../mesh/authorize-index.ts";
+import type { AuthorizeIndex } from "../state/authorize-index.ts";
 import type { DeviceStore } from "../state/devices.ts";
 import { MeteredLink, type RelayLink } from "./usage-link.ts";
 import { type UsagePeer, UsageMeter } from "./usage-meter.ts";

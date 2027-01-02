@@ -1,3 +1,6 @@
+import type { ComingMachine } from "../mesh/coming.ts";
+import type { Session } from "./session.ts";
+import { useSteady } from "@doriface/ui";
 import type { HcConnection } from "@doriface/client";
 import type { MachineView, Terminal, TerminalRunParams } from "@doriface/protocol";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
@@ -6,9 +9,7 @@ import { MACHINE_REFRESH_MS } from "./roster.ts";
 import { useRoster } from "./use-roster.ts";
 import { graceEnds, graceViews } from "./machine-grace.ts";
 import { machineEntries, type MachineEntry } from "./machine-entries.ts";
-import type { Session } from "../workspace/model.ts";
-import { withReach } from "../workspace/reach.ts";
-import { useSteady } from "../workspace/steady.ts";
+import { withReach } from "./reach.ts";
 import { useMachineName } from "../connection/attached-name.ts";
 
 export { MACHINE_REFRESH_MS };
@@ -59,6 +60,8 @@ export interface Machines {
    * resolves true once saved, false when the move no longer applies or was not saved (the person was told why).
    */
   readonly moveMachine: (core: string, to: number) => Promise<boolean>;
+  /** The mesh's computers whose line this core's host is still putting up, listed here or not yet (#5414). */
+  readonly coming: readonly ComingMachine[];
 }
 
 export const MachinesContext = createContext<Machines>({
@@ -79,6 +82,7 @@ export const MachinesContext = createContext<Machines>({
   remove: async () => {},
   refresh: () => {},
   moveMachine: async () => false,
+  coming: [],
 });
 
 export const useMachinesContext = (): Machines => useContext(MachinesContext);

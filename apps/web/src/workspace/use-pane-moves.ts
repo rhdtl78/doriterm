@@ -16,8 +16,8 @@ import { useCallback, useState, type Dispatch, type SetStateAction } from "react
 import { paneMove, type Direction } from "../layout/neighbor.ts";
 import { arrange } from "../layout/rects.ts";
 import type { View } from "../layout/view.ts";
-import type { LayoutPane, LayoutTab } from "./layout-model.ts";
-import type { MachineLayout } from "./use-layout-docs.ts";
+import type { LayoutPane, LayoutTab } from "../layout/layout-model.ts";
+import type { MachineLayout } from "../layout/use-layout-docs.ts";
 
 export interface Bump {
   readonly pane: string;

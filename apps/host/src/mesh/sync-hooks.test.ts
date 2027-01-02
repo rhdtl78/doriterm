@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { viewOf } from "@doriface/mesh";
 import { MeshCommands } from "./commands.ts";
 import { NOT_ASKED, READY } from "./format-readiness.ts";
-import type { MemberEntry } from "./authorize-index.ts";
+import type { MemberEntry } from "../state/authorize-index.ts";
 import { Reconciler } from "./reconciler.ts";
 import { syncHooks } from "./sync-hooks.ts";
 import { NOT_RUNNING } from "./live-facts.ts";
@@ -30,7 +30,7 @@ function threeMembers(closeRevokedOnMerge = false) {
     }
   };
   const [atA, atB, atC] = [a, b, c].map((member) =>
-    net.add(member, records, closeRevokedOnMerge ? closeOnMerge(member.name) : undefined),
+    net.add(member, records, { onView: closeRevokedOnMerge ? closeOnMerge(member.name) : undefined }),
   );
   if (atA === undefined || atB === undefined || atC === undefined) throw new Error("no hosts");
   const sync = {

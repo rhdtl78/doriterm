@@ -1,6 +1,7 @@
+import { machineOf } from "@doriface/protocol";
 import type { Terminal } from "@doriface/protocol";
 import { startedAs } from "../workspace/display-name.ts";
-import { isShell, machineOf } from "../workspace/model.ts";
+import { isShell } from "../workspace/model.ts";
 import { capped, programOf, scriptOf, stripControls, unwrapped } from "./command-label.ts";
 
 /** hc's reason for a terminal nothing ran any more after its machine restarted. */

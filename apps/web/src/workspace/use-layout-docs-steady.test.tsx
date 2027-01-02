@@ -4,7 +4,7 @@ import type { MachineView } from "@doriface/protocol";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { FakeCore, space } from "../roster/fake-core.test-support.ts";
-import { type MachineLayout, useLayoutDocs } from "./use-layout-docs.ts";
+import { type MachineLayout, useLayoutDocs } from "../layout/use-layout-docs.ts";
 
 function NoFrame() {}
 

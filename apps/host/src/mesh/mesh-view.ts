@@ -1,5 +1,5 @@
 import type { Signed, View } from "@doriface/mesh";
-import { type IndexData, indexOf, type MemberEntry } from "./authorize-index.ts";
+import { type IndexData, indexOf, type MemberEntry } from "../state/authorize-index.ts";
 
 /**
  * What sync, the reconciler and the bridge read of a view: each member with its governing card's hostId and core id

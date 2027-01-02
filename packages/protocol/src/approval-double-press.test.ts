@@ -5,7 +5,7 @@ import { describe, expect, test } from "bun:test";
 import { answerApproval, CLAIM_TTL_MS, readApprovalRecord } from "./approval-answer.ts";
 import { markApproval } from "./approval-prompt.ts";
 import { MemoryApprovalCore } from "./testing/approval-core.ts";
-import { CLAUDE_PROMPT_SCREEN } from "./testing/approval-screens.ts";
+import { CLAUDE_PROMPT_ON_SECOND, CLAUDE_PROMPT_SCREEN } from "./testing/approval-screens.ts";
 import { ALLOW, CLAUDE_BLOCKED, DENY, terminalAt } from "./testing/approval-terminal.ts";
 
 const phone = { by: "phone", client: "phone-1" };
@@ -99,8 +99,9 @@ describe("one key press per prompt, whatever the clocks, links and ids", () => {
     const clock = ownClock();
     expect((await answerApproval(core, mark, ALLOW, laptop, 60_000, { clock })).kind).toBe("lost");
     clock.at = CLAIM_TTL_MS;
+    core.showAfterKeys(CLAUDE_PROMPT_ON_SECOND);
     expect((await answerApproval(core, mark, ALLOW, laptop, 60_000 + CLAIM_TTL_MS, { clock })).kind).toBe("sent");
-    expect(core.pressed).toHaveLength(1);
+    expect(core.pressed.map(({ keys }) => keys)).toEqual([["down"], ["1"]]);
   });
 });
 

@@ -1,4 +1,4 @@
-import { Button, EmptyState, cn } from "@doriface/ui";
+import { Button, EmptyState, cn, RetryButton } from "@doriface/ui";
 import { Unplug, WifiOff } from "lucide-react";
 import { type ReactNode, use, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { runAction } from "../keys/dispatcher.ts";
@@ -6,7 +6,6 @@ import { NO_TERMINALS } from "../roster/terminals-state.ts";
 import { machineCause } from "../roster/machine-cause.ts";
 import { lastContact, stillRunning, stillRunningDetail } from "./machine-offline-copy.ts";
 import { unreachableTitle } from "../roster/machine-state.ts";
-import { RetryButton } from "./retry-button.tsx";
 import { LiveTerminalsContext } from "../roster/live-terminals.ts";
 import { useMachinesContext } from "../roster/use-machines.ts";
 

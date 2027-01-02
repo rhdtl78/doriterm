@@ -1,7 +1,7 @@
-import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { SkillTarget } from "./agent-skill.ts";
-import { skillTargets } from "./skill-targets.ts";
+import { real, skillTargets } from "./skill-targets.ts";
 
 /** The skill directories `skill install --dir` wrote into, kept in the state dir so the running host updates them too. */
 export const DIRS_FILE = "skill-dirs.json";
@@ -30,14 +30,6 @@ export function forgetSkillDirs(stateDir: string, targets: readonly SkillTarget[
   const kept = readSkillDirs(stateDir).filter((dir) => !gone.has(dir));
   if (kept.length !== readSkillDirs(stateDir).length) writeDirs(stateDir, kept);
 }
-
-const real = (path: string): string => {
-  try {
-    return realpathSync(path);
-  } catch {
-    return path;
-  }
-};
 
 /** Where a running host manages the skills: the defaults and every directory an install named, each once. */
 export function managedTargets(home: string, stateDir: string): readonly SkillTarget[] {

@@ -170,12 +170,16 @@ describe("answering every prompt shape", () => {
   test("Codex notes: ↓ to the typed row from where the cursor is, Tab, then the text", async () => {
     const terminal = terminalAt("t5", { ...CODEX_BLOCKED, kind: "question" });
     const core = new MemoryApprovalCore(terminal, screens.CODEX_QUESTION_SCREEN);
-    core.showAfterKeys(screens.CODEX_NOTES_SCREEN);
+    const onNotesRow = screens.CODEX_QUESTION_SCREEN.replace("› 1. Postgres", "  1. Postgres").replace(
+      "  3. None of",
+      "› 3. None of",
+    );
+    const pause = async () => core.show(terminal, core.pressed.length > 1 ? screens.CODEX_NOTES_SCREEN : onNotesRow);
     const mark = markApproval(terminal, screens.CODEX_QUESTION_SCREEN);
     if (mark === undefined) throw new Error("no prompt");
     const reply: PromptReply = { kind: "text", option: "3", text: "MySQL 8" };
-    expect(await answerApproval(core, mark, reply, phone, 1, { pause: noWait })).toEqual({ kind: "sent" });
-    expect(core.pressed).toEqual([{ address: "t5", keys: ["down", "down", "tab"] }]);
+    expect(await answerApproval(core, mark, reply, phone, 1, { pause })).toEqual({ kind: "sent" });
+    expect(core.pressed.map(({ keys }) => keys)).toEqual([["down", "down"], ["tab"]]);
     expect(core.sent).toEqual([{ address: "t5", text: "MySQL 8" }]);
   });
 

@@ -1,7 +1,7 @@
 import { moveTab as moveDocTab } from "@doriface/protocol/layout";
 import { useCommittedRef } from "@doriface/ui";
 import { useCallback, useState } from "react";
-import type { LayoutTab } from "./layout-model.ts";
+import type { LayoutTab } from "../layout/layout-model.ts";
 import { moveTabTo, type TabMove } from "./tab-order.ts";
 import type { DropTarget } from "./use-drop-pane.ts";
 

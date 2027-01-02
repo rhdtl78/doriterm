@@ -1,3 +1,4 @@
+import type { Session } from "../roster/session.ts";
 import { describe, expect, test } from "bun:test";
 import {
   agentStatus,
@@ -7,7 +8,6 @@ import {
   someoneElseNeedsYou,
   waitingBesides,
   panesInView,
-  type Session,
   withAttention,
 } from "./attention.ts";
 import { agentGroups } from "./sidebar-model.ts";

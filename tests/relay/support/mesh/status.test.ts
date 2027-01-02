@@ -28,3 +28,16 @@ test("standing notices are read with the stable id and fields the host recorded"
     notice,
   ]);
 });
+
+test("a member's wait for its next probe is read as the host prints it, and none where it has none", () => {
+  const gate = { kind: "offline", refusals: 2, nextProbeAt: "2026-11-04T12:30:00.000Z" };
+  const members = [
+    { hostId: "a", name: "far", gate },
+    { hostId: "b", name: "near", gate: null },
+  ];
+  const run = { exit: 0, stderr: "", stdout: JSON.stringify({ sync: "ok", members, budget: {}, notices: [] }) };
+  expect(statusFrom("x", run).members.map((member) => member.gate)).toEqual([
+    { refusals: 2, nextProbeAt: "2026-11-04T12:30:00.000Z" },
+    undefined,
+  ]);
+});

@@ -34,6 +34,8 @@ export interface MarkedInputEvents {
   readonly renew: () => void;
   /** Whether the person's last input here has no answer yet. */
   readonly unanswered: () => boolean;
+  /** Whether their last key has none. */
+  readonly unansweredKey: () => boolean;
 }
 
 /** A line taken for dead is asked this often while something waits for it. */
@@ -50,6 +52,9 @@ const encoder = new TextEncoder();
  * For a terminal on another machine it also says when that line broke or fell silent, which the page's own connection
  * does not show: the core dials a new line within milliseconds, so machine.list may say "connected" throughout. It drops
  * the keys that were on the old line, and those that come before it has reattached the viewer.
+ *
+ * On the computer the page is connected to a line falls silent as well (#5149). There it is kept: what was written comes
+ * late or is refused, and what is typed behind it waits here for the answer, so that none of it gets old on the line.
  */
 export class MarkedInput {
   readonly #clocks: HostClocks;
@@ -83,6 +88,11 @@ export class MarkedInput {
   /** The added machine the terminal is on. */
   get machine(): string | undefined {
     return this.#machine();
+  }
+
+  /** Whether the host the terminal runs behind keeps a signal key apart from the input around it. */
+  get keepsApart(): boolean {
+    return this.#clock().keepsApart;
   }
 
   /** Whether typed input can go now; if not, asks for what is missing. */
@@ -202,7 +212,8 @@ export class MarkedInput {
 
   #askDead(): void {
     const now = performance.now();
-    if (now - this.#askedDeadAt < DEAD_ASK_MS) return;
+    // The question that found the page's own line silent is still on it, and has its answer as soon as any other.
+    if (this.machine === undefined || now - this.#askedDeadAt < DEAD_ASK_MS) return;
     this.#askedDeadAt = now;
     void sessionInput.get(this.#connection())?.askNow(this.machine);
   }
@@ -210,12 +221,13 @@ export class MarkedInput {
   #heard(news: AnswerNews, events: MarkedInputEvents): void {
     const { go, doubt, renew } = events;
     const stream = this.#stream();
+    const own = this.machine === undefined;
     clearTimeout(this.#again);
     if (news === "answered") {
       const dead = this.#dead?.stream;
       if (dead === undefined) return;
       this.#dead = null;
-      if (dead === stream) renew();
+      if (dead === stream) (own ? go : renew)();
       return;
     }
     if (news === "silent") {
@@ -226,8 +238,11 @@ export class MarkedInput {
         return;
       }
       this.#dead = { stream, why: "silent" };
-      this.#clock().forget();
+      // The page's own is asked again as the line goes on (HostWatch.movesAgain).
+      if (!own) this.#clock().forget();
     }
+    // The end of the page's own connection tells by itself, and until then a paste still arrives whole.
+    if (own && (news === "failed" || !events.unansweredKey())) return;
     doubt();
     // What waits tries again, and with that asks again.
     if (news === "failed" && this.#dead?.stream === stream) setTimeout(go, DEAD_ASK_MS);

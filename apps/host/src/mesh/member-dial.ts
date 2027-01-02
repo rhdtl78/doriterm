@@ -9,7 +9,7 @@ import {
 import { connectRelayClient, systemWakeClock } from "@doriface/relay-client";
 import { withPassRetry } from "../relay/pass-retry.ts";
 import type { SuitePins } from "../state/suite-pins.ts";
-import type { MemberEntry } from "./authorize-index.ts";
+import type { MemberEntry } from "../state/authorize-index.ts";
 import type { Clock } from "./clock.ts";
 import type { HostSyncOptions } from "./host-sync.ts";
 import { NoUplinkError } from "./no-uplink.ts";

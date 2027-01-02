@@ -39,7 +39,10 @@ test("an update a program left open paints a second after it opened, however oft
     await input.press("Enter");
     await input.pressSequentially("printf 'later-%s\\n' 853");
     await input.press("Enter");
-    await expect(terminal.locator(".term-row").filter({ hasText: /^later-853\s*$/ })).toBeVisible({ timeout: 600 });
+    // Typed before the shell has drawn its prompt, the prompt stands in front of what the command writes.
+    await expect(terminal.locator(".term-row").filter({ hasText: /^(\$ )?later-853\s*$/ })).toBeVisible({
+      timeout: 600,
+    });
   } finally {
     drag.on = false;
     await dragging;

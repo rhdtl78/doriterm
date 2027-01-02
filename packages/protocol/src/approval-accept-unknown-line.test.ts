@@ -1,14 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { AcceptRefused, checkAccept, markAccept } from "./approval-accept.ts";
 import { markApproval } from "./approval-prompt.ts";
-import { agents, BASH, CHOICE, machine, QUESTION, recorded, TRUST } from "./testing/accepting.ts";
+import { agents, BASH, CHOICE, machine, QUESTION, recorded } from "./testing/accepting.ts";
 import { MemoryApprovalCore } from "./testing/approval-core.ts";
 
 const HINT = "ctrl+x r to report unwanted prompt";
 const NEW = "ctrl+x z to do something new";
 const PLAIN = "what this terminal asks cannot be read whole, so a person answers it; nothing was typed";
 const naming = (line: string): string =>
-  `what this terminal asks cannot be read whole: its last line "${line}" is not one Doriterm knows, so a person answers it; nothing was typed`;
+  `what this terminal asks cannot be read whole: its last line ${JSON.stringify(line)} is not one Doriterm knows, so a person answers it; nothing was typed`;
 
 const refusalOf = async (work: Promise<unknown>) => {
   const error = await work.then(
@@ -38,6 +38,33 @@ describe("a dialog whose last line alone is not known", () => {
     const read = machine(agents(), known);
     await read.accept(["Yes"]);
     expect(read.keys()).toEqual(["1"]);
+  });
+
+  test.each(["bash", "edit", "write"])(
+    "%s: with the report hint on another key it is answered (#5696)",
+    async (what) => {
+      const moved = recorded(`report-hint-${what}-no-phone-yet`).replace(HINT, "ctrl+x z to report unwanted prompt");
+      expect(moved).toContain("tab to amend · ctrl+x z to report unwanted prompt · esc to cancel");
+      const box = machine(agents(), moved);
+      await box.accept(["Yes"]);
+      expect(box.keys()).toEqual(["1"]);
+    },
+  );
+
+  test("a quote in it does not close the quotes around it", async () => {
+    const line = 'tab to amend · ctrl+x z to say "yes" · esc to cancel';
+    expect(await refusalOf(machine(agents(), withLast(BASH, line)).accept(["Yes"]))).toEqual([
+      "person_only",
+      naming(line),
+    ]);
+  });
+
+  test("it is cut between two characters, never inside one", async () => {
+    const line = `${"🙂".repeat(200)} · esc to cancel`;
+    expect(await refusalOf(machine(agents(), withLast(BASH, line)).accept(["Yes"]))).toEqual([
+      "person_only",
+      naming(`${"🙂".repeat(159)}…`),
+    ]);
   });
 
   test("it is told on one line, without control characters, and cut", async () => {
@@ -78,7 +105,7 @@ test("a question of another kind, and a program with no reader of its own, are t
 
 test("every other window is accepted as it was", async () => {
   for (const [terminal, screen, label, keys] of [
-    [agents(), TRUST, "Yes, I trust this folder", ["down", "enter"]],
+    [agents(), BASH, "Yes", ["1"]],
     [agents(QUESTION), CHOICE, "SQLite", ["2"]],
   ] as const) {
     const box = machine(terminal, screen);

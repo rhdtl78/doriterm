@@ -5,7 +5,8 @@ import type { SkillBundle, SkillTarget } from "./agent-skill.ts";
 const shownFrom = (home: string, path: string): string =>
   path === home ? "~" : path.startsWith(`${home}${sep}`) ? `~${path.slice(home.length).split(sep).join("/")}` : path;
 
-const real = (path: string): string => {
+/** The path with its links resolved, or as it is when it cannot be read. */
+export const real = (path: string): string => {
   try {
     return realpathSync(path);
   } catch {

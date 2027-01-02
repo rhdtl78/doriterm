@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { guardedLocalStorage } from "./guarded.ts";
 import { Listeners } from "./listeners.ts";
 
 /** One value, and who hears of its changes. */
@@ -21,6 +22,23 @@ export class ValueStore<T> {
     if (value === this.#value) return;
     this.#value = value;
     this.#listeners.notify();
+  }
+}
+
+/** A value this device remembers under `key`; storage that refuses the write keeps it for this session only. */
+export class StoredValue<T> extends ValueStore<T> {
+  readonly #key: string;
+  readonly #write: (value: T) => string;
+
+  constructor(key: string, read: (stored: string | null) => T, write: (value: T) => string = String) {
+    super(read(guardedLocalStorage().getItem(key)));
+    this.#key = key;
+    this.#write = write;
+  }
+
+  override set(value: T): void {
+    guardedLocalStorage().setItem(this.#key, this.#write(value));
+    super.set(value);
   }
 }
 

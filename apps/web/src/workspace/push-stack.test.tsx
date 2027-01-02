@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { type PhoneScreen, PushStack } from "./push-stack.tsx";
-import { type PeekBack, usePeekBack } from "./peek-back.ts";
+import { type PhoneScreen } from "./phone-layers.ts";
+import { PushStack } from "./push-stack.tsx";
+import { type PeekBack, usePeekBack } from "../transitions/peek-back.ts";
 import {
   FakeCSSTransition,
   type FakeDoc,

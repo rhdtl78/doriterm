@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { StorageLike } from "../storage/guarded.ts";
 import { keepsPlace, loadPhonePlace, PHONE_PLACE_KEY, placeStart, savePhonePlace } from "./phone-place.ts";
-import { PHONE_LIST } from "./phone-route.ts";
+import { PHONE_LIST } from "../layout/phone-route.ts";
 
 function memory(initial: Record<string, string> = {}): StorageLike & { readonly items: Map<string, string> } {
   const items = new Map(Object.entries(initial));

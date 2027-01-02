@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { LayoutTab } from "./layout-model.ts";
+import type { LayoutTab } from "../layout/layout-model.ts";
 import { stillClosing } from "./close-set.ts";
 
 const tab = (key: string, pinned = false): LayoutTab =>

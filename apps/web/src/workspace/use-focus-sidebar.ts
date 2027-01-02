@@ -1,5 +1,6 @@
+import { focusInPlace } from "@doriface/ui";
 import { useEffect, useRef } from "react";
-import { focusInPlace, sidebarElement, sidebarStop, terminalInput } from "./focus-targets.ts";
+import { sidebarElement, sidebarStop, terminalInput } from "./focus-targets.ts";
 import { isUsable } from "./use-overlay-focus.ts";
 
 /**

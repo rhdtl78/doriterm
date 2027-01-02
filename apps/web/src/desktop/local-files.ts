@@ -1,5 +1,10 @@
-import type { Holder } from "../terminal/file-plan.ts";
 import { shellWith } from "./bridge.ts";
+
+/** A file the desktop app found on this computer's disk, and the hc core that runs here. */
+export interface Holder {
+  readonly path: string;
+  readonly core: string;
+}
 
 /**
  * Where the desktop app finds a pasted or dropped file on this computer's disk, with the hc core that runs here (#3224);

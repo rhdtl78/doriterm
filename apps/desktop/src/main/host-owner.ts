@@ -3,11 +3,9 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import {
   isMcpClient,
-  isPairedDevice,
   type LocalHostEndpoint,
   type McpAnswer,
   type McpRequest,
-  type PairedDevice,
   type PairedDevicesAnswer,
   type PairOfferAnswer,
   type PairOfferRequest,
@@ -15,7 +13,7 @@ import {
 } from "../shared/bridge.ts";
 import type { MeshJoinAnswer } from "../shared/mesh-join.ts";
 import { isMeshRevokeAnswer, type MeshRevokeAnswer } from "../shared/mesh-revoke.ts";
-import { requestPairedDevices, revokePairedDevice } from "./devices.ts";
+import { requestPairedDevices, revokePairedDevice, devicesOf } from "./devices.ts";
 import type { HostCommand } from "./host-command.ts";
 import { LocalHostStartError } from "./local-host.ts";
 import { requestMcp } from "./mcp.ts";
@@ -65,12 +63,6 @@ const meshJoinFailed = (reason: string, leave?: string): MeshJoinAnswer => ({
   reason,
   ...(leave === undefined ? {} : { leave }),
 });
-
-function devicesOf(value: unknown, key: string): readonly PairedDevice[] | undefined {
-  if (typeof value !== "object" || value === null) return undefined;
-  const devices: unknown = Reflect.get(value, key);
-  return Array.isArray(devices) && devices.every(isPairedDevice) ? devices : undefined;
-}
 
 function parseDevicesList(result: unknown): PairedDevicesAnswer {
   const devices = devicesOf(result, "devices");

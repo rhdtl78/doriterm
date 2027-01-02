@@ -1,3 +1,4 @@
+import { windowResize } from "../device/window-resize.ts";
 import type { TerminalStream } from "@doriface/client";
 import { machineOf } from "@doriface/protocol";
 import { Renderer } from "@wterm/dom";
@@ -117,6 +118,13 @@ export interface HoldSignal {
   readonly active: () => boolean;
   readonly subscribe: (listener: () => void) => () => void;
 }
+
+/** A window width change as a terminal's grid hold: the grid and the host size wait for its settle. */
+export const WINDOW_RESIZE: HoldSignal = {
+  kind: "span",
+  active: () => windowResize().moving,
+  subscribe: (listener) => windowResize().subscribe(listener),
+};
 
 const sharedHoldSignals = new Set<HoldSignal>();
 const sharedSignalListeners = new Set<(signal: HoldSignal, added: boolean) => void>();

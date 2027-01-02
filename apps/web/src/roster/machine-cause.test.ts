@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { RelayCloseError } from "@doriface/relay-client";
 import { REFUSALS } from "../../../host/src/connect/dial.ts";
-import type { MemberEntry } from "../../../host/src/mesh/authorize-index.ts";
+import type { MemberEntry } from "../../../host/src/state/authorize-index.ts";
 import { DialPolicy } from "../../../host/src/mesh/dial-policy.ts";
 import { BUDGET_REFUSAL, LineGrants } from "../../../host/src/mesh/line-grants.ts";
 import { NoUplinkError } from "../../../host/src/mesh/no-uplink.ts";

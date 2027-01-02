@@ -36,6 +36,9 @@ interface Answer {
   /** How far `ahead` can be too small. */
   readonly wayMs: number;
   readonly at: Moment;
+  /** How old the oldest key was that the host took lately ({@link ClockValue.oldest}). */
+  readonly oldestMs: number | undefined;
+  readonly apart: boolean;
 }
 
 /** How long a host's clock has stood still since a moment, as it does while its computer is suspended. */
@@ -43,6 +46,10 @@ export interface Stood {
   readonly atMostMs: number;
   /** It surely did, and longer than its steps. */
   readonly surely: boolean;
+  /** How old the oldest key was, by that clock, that the host had taken when this was asked. Undefined: not known. */
+  readonly oldestMs?: number | undefined;
+  /** The connection has ended, so nobody will know. */
+  readonly over?: true;
 }
 
 /** What a mark needs from the clock of the host its terminal runs behind. */
@@ -51,11 +58,15 @@ export interface HostTime {
   readonly of: (moment: Moment) => number;
 }
 
-function clockIn(value: unknown): Pick<ClockValue, "core" | "now"> | null {
+type ClockRead = Pick<ClockValue, "core" | "now" | "oldest"> & Pick<Answer, "apart">;
+function clockIn(value: unknown): ClockRead | null {
   if (typeof value !== "object" || value === null) return null;
   const core: unknown = Reflect.get(value, "core");
   const now: unknown = Reflect.get(value, "now");
-  return typeof core === "string" && core !== "" && typeof now === "number" ? { core, now } : null;
+  const oldest: unknown = Reflect.get(value, "oldest");
+  if (typeof core !== "string" || core === "" || typeof now !== "number") return null;
+  const apart = Reflect.get(value, "apart") === true;
+  return { core, now, apart, ...(typeof oldest === "number" && { oldest }) };
 }
 
 /**
@@ -73,6 +84,7 @@ export class HostClock {
   #askedAt = Number.NEGATIVE_INFINITY;
   /** The answers that came, used or not. */
   readonly #readings: Answer[] = [];
+  #over = false;
   #waiting: (() => void)[] = [];
   /** The question asked last, while it is out. */
   #question: { readonly at: Moment; readonly again: ReturnType<typeof setTimeout> } | undefined;
@@ -98,6 +110,11 @@ export class HostClock {
         return this.#usedAt + ahead - ageMs(moment);
       },
     };
+  }
+
+  /** Whether the host keeps a signal key apart from the input around it, by its last answer: that outlasts a break. */
+  get keepsApart(): boolean {
+    return this.#readings.at(-1)?.apart === true;
   }
 
   /** Asks unless a question is out. A question from before the computer slept is given up: its answer has no known way. */
@@ -159,14 +176,16 @@ export class HostClock {
     const unknown = (): Stood => ({
       atMostMs: Number.POSITIVE_INFINITY,
       surely: this.#answer === null && ageMs(since) >= WARNED_FROM_MS,
+      ...(this.#over && { over: true }),
     });
     if (this.#answer === null) return unknown();
     const before = this.#readings.findLast(({ at }) => at.ticks <= since.ticks);
     const last = this.#readings.at(-1);
-    const out = this.#question !== undefined;
+    const asked = momentNow();
     await this.#nextReading();
-    // One that stood on the line says too little.
-    if (out && (this.#readings.at(-1)?.wayMs ?? 0) > 2 * SLOW_WAY_MS) await this.#nextReading();
+    // One asked before this can have stood on the line, and does not know the keys that went out behind it.
+    const known = (): boolean => this.#askedSince(asked);
+    if (!known() && this.#readings.at(-1) !== last && this.#saysTooLittle()) await this.#nextReading();
     const now = this.#readings.at(-1);
     if (before === undefined || now === undefined || now === last || now.core !== before.core) return unknown();
     const ranMs = now.at.ticks - before.at.ticks;
@@ -179,7 +198,19 @@ export class HostClock {
       // A clock that went on for longer than the page's running one was awake while the page slept, and has judged input
       // rightly, whatever the wall clock was set to.
       surely: passedMs - wentOnMs > slackMs && wentOnMs <= ranMs + slackMs,
+      ...(now.oldestMs !== undefined && known() && { oldestMs: now.oldestMs }),
     };
+  }
+
+  /** The last answer is to a question from after that moment. */
+  #askedSince(moment: Moment): boolean {
+    const last = this.#readings.at(-1);
+    return last !== undefined && last.at.ticks - last.wayMs >= moment.ticks;
+  }
+
+  #saysTooLittle(): boolean {
+    const last = this.#readings.at(-1);
+    return last !== undefined && (last.wayMs > 2 * SLOW_WAY_MS || last.oldestMs !== undefined);
   }
 
   async #nextReading(): Promise<void> {
@@ -211,6 +242,7 @@ export class HostClock {
 
   /** The connection has ended. */
   end(): void {
+    this.#over = true;
     this.stop();
     this.#heardOf();
   }
@@ -226,10 +258,12 @@ export class HostClock {
     this.ask();
   }
 
-  #take(clock: Pick<ClockValue, "core" | "now"> | null, asked: Moment): void {
+  #take(clock: ClockRead | null, asked: Moment): void {
     if (clock === null) return this.#set(null);
     const at = momentNow();
-    const answer = { core: clock.core, ahead: clock.now - at.ticks, wayMs: at.ticks - asked.ticks, at };
+    const wayMs = at.ticks - asked.ticks;
+    const { core, now, apart, oldest } = clock;
+    const answer = { core, ahead: now - at.ticks, wayMs, at, oldestMs: oldest, apart };
     this.#readings.push(answer);
     if (this.#readings.length > READINGS) this.#readings.shift();
     const old = this.#better ?? this.#answer;

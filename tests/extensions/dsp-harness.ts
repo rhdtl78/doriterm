@@ -227,6 +227,7 @@ export async function createHarness(options: {
       size: () => ({ cols: 80, cellWidth: 8, cellHeight: 17 }),
       dark: () => true,
       line: () => 0,
+      dropped: () => undefined,
     },
     SUPPORTED_KINDS,
   );

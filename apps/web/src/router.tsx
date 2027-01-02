@@ -1,4 +1,4 @@
-import { TransitionOrigin } from "@doriface/ui";
+import { LoadingStatus, preloadable, TransitionOrigin } from "@doriface/ui";
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Outlet } from "@tanstack/react-router";
 import { type RefObject, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -6,17 +6,15 @@ import { useBootSettled } from "./connection/boot-state.ts";
 import { connectionStore } from "./connection/store.ts";
 import { CrashScreen } from "./crash/crash-screen.tsx";
 import { TerminalsOnScreen } from "./device/keep-awake.ts";
-import { ActionsPaused } from "./keys/dispatcher.ts";
+import { ActionsPaused } from "./device/actions-paused.ts";
 import { keyboardIsIdle, mayTakeFocus } from "./terminal/may-take-focus.ts";
 import { capturePairingLink, restorePairingLink } from "./pair/link-capture.ts";
 import { SettingsDialog, SettingsSheet } from "./settings/settings-dialog.tsx";
 import { SettingsInDialog, useSettingsSheet } from "./settings/settings-presentation.ts";
 import { useSettingsKeys } from "./settings/use-close-settings.ts";
-import { preloadable } from "./routes/preloadable.tsx";
 import { WorkspaceRoute } from "./routes/workspace-route.tsx";
 import { guardedSessionStorage } from "./storage/guarded.ts";
 import { firstQuestion } from "./telemetry/first-question.ts";
-import { LoadingStatus } from "./terminal/loading-status.tsx";
 import { RouteStack } from "./workspace/push-stack.tsx";
 import { Background, usePresentation } from "./transitions/presentation.ts";
 import { SourceView, useTransitionSources } from "./transitions/source.ts";
@@ -196,7 +194,7 @@ function Root() {
 const SCREENS = {
   pair: lazyRouteComponent(() => import("./routes/pair-route.tsx"), "PairRoute"),
   perf: lazyRouteComponent(() => import("./routes/perf-route.tsx"), "PerfRoute"),
-  join: lazyRouteComponent(() => import("./pair/join-landing.tsx"), "JoinLanding"),
+  join: lazyRouteComponent(() => import("./routes/join-landing.tsx"), "JoinLanding"),
   settings: lazyRouteComponent(() => import("./routes/settings-route.tsx"), "SettingsRoute"),
 };
 

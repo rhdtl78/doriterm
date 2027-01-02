@@ -16,7 +16,7 @@ import type { ServerWebSocket } from "bun";
 import { IDLE_COALESCE_WINDOW_MS, INTERACTIVE_WINDOW_MS, OutputCoalescer } from "../output-coalescer.ts";
 import { VirtualClock } from "../testing/virtual-clock.ts";
 import { loadHostIdentity } from "../state/host-keys.ts";
-import { HostUplink } from "./host-uplink.ts";
+import { HostUplink, reconnectingWait } from "./host-uplink.ts";
 
 const stateDir = mkdtempSync(join(tmpdir(), "dh-uplink-log-"));
 const identity = loadHostIdentity(stateDir);
@@ -74,11 +74,24 @@ test.each([
     try {
       (await answered.promise).close(code, reason);
       expect(await closed.promise).toMatch(new RegExp(`^relay: uplink closed \\(${shown.replaceAll("?", "\\?")}\\); `));
+      expect(await closed.promise).toMatch(/; (reconnecting now|reconnecting in \d+ ms|reconnecting in \d+ s)$/);
     } finally {
       await uplink.stop();
     }
   },
 );
+
+test.each([
+  [0, "reconnecting now"],
+  [1, "reconnecting in 1 ms"],
+  [250, "reconnecting in 250 ms"],
+  [999, "reconnecting in 999 ms"],
+  [1000, "reconnecting in 1 s"],
+  [1001, "reconnecting in 2 s"],
+  [30_000, "reconnecting in 30 s"],
+])("the redial wait of %p ms is logged as %s", (retryInMs, shown) => {
+  expect(reconnectingWait(retryInMs)).toBe(shown);
+});
 
 test("the uplink's status follows it: up once answered, reconnecting with the close's reason, stopped on a final close (#2378)", async () => {
   answered = Promise.withResolvers();

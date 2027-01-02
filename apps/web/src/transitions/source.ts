@@ -10,7 +10,6 @@ import {
   useMemo,
   useRef,
 } from "react";
-import type { PhoneNavigation } from "../workspace/use-phone-route.ts";
 
 const ENTRY_KEY = "__TSR_key";
 
@@ -29,7 +28,18 @@ export function useSourceView(place: Place) {
   }, [active, place]);
 }
 
-export function phoneView(phone: PhoneNavigation): string {
+/** What a phone shows, as far as its transitions tell places apart. */
+interface PhonePlace {
+  readonly open: string | null;
+  readonly panel: object | null;
+  readonly file: string | null;
+  readonly folder: string | null;
+  readonly changes: boolean;
+  readonly space: string | null;
+  readonly section: string;
+}
+
+export function phoneView(phone: PhonePlace): string {
   if (phone.open !== null) return "terminal";
   if (phone.panel !== null) return "panel";
   if (phone.file !== null) return "file";

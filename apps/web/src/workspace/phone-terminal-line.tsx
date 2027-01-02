@@ -1,5 +1,5 @@
 import type { HcConnection } from "@doriface/client";
-import { Button, Sheet, Spinner } from "@doriface/ui";
+import { Button, Sheet, Spinner, useNow } from "@doriface/ui";
 import { History, Keyboard, SquareTerminal, TriangleAlert, WifiOff } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
@@ -17,7 +17,6 @@ import {
   useConnectionNotice,
   useMachineAway,
 } from "./reconnect-status.tsx";
-import { useNow } from "./use-now.ts";
 
 /** Which of the link's states the line says; also the attribute a spec finds it by. */
 type Kind = "reconnecting" | "offline" | "host-down" | "machine-away" | "history-gap" | "unsent" | "ended";

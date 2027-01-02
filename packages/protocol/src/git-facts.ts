@@ -1,3 +1,4 @@
+import { isJsonObject } from "./json.ts";
 import type { JsonValue } from "./json.ts";
 
 /** The herdr document a doriface-host keeps on its own core: the git state of each directory its terminals sit in. */
@@ -22,14 +23,11 @@ export interface GitFactsDoc {
   readonly dirs: Readonly<Record<string, GitFacts>>;
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
 const count = (value: unknown): number | undefined =>
   typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : undefined;
 
 function parseFacts(value: unknown): GitFacts | undefined {
-  if (!isRecord(value)) return undefined;
+  if (!isJsonObject(value)) return undefined;
   const { branch, detached, onDefault, ahead, behind, dirty } = value;
   const aheadCount = count(ahead);
   const behindCount = count(behind);
@@ -42,7 +40,7 @@ function parseFacts(value: unknown): GitFacts | undefined {
 
 /** The document's facts, leaving out any entry this version cannot read; undefined for another version or no document. */
 export function parseGitFacts(value: JsonValue): GitFactsDoc | undefined {
-  if (!isRecord(value) || value["v"] !== 1 || !isRecord(value["dirs"])) return undefined;
+  if (!isJsonObject(value) || value["v"] !== 1 || !isJsonObject(value["dirs"])) return undefined;
   const dirs: Record<string, GitFacts> = {};
   for (const [dir, entry] of Object.entries(value["dirs"])) {
     const facts = parseFacts(entry);

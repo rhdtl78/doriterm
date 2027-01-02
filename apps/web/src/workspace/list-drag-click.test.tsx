@@ -34,7 +34,7 @@ function Rows({ onOpen }: { readonly onOpen: (id: string) => void }) {
 }
 
 const at = (type: string, clientY: number) =>
-  new PointerEvent(type, { bubbles: true, button: 0, pointerId: 1, clientX: 5, clientY });
+  new PointerEvent(type, { bubbles: true, button: 0, isPrimary: true, pointerId: 1, clientX: 5, clientY });
 
 test("a row dropped where no click follows still opens with the next Enter", async () => {
   const host = document.body.appendChild(document.createElement("div"));

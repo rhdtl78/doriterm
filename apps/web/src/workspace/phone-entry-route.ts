@@ -1,7 +1,7 @@
 import { useRouterState } from "@tanstack/react-router";
 import { useMemo, useLayoutEffect, useRef } from "react";
 import { useWorkspaceRoute } from "../transitions/presentation.ts";
-import { type PhoneRoute, phoneHref, phoneRoute, reroutedRoute } from "./phone-route.ts";
+import { type PhoneRoute, phoneHref, phoneRoute, reroutedRoute } from "../layout/phone-route.ts";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {

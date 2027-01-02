@@ -1,10 +1,11 @@
+import { messageOf } from "@doriface/protocol";
 import { base64urlEncode } from "@doriface/crypto";
 import { checkName } from "@doriface/mesh";
 import { Button, buttonVariants, Field, Input, Notice } from "@doriface/ui";
 import { useState } from "react";
 import { desktopMeshJoin } from "../desktop/mesh-join.ts";
 import { isIos, runsInstalled } from "../device/install.ts";
-import { deviceName } from "./device-name.ts";
+import { deviceName } from "../device/device-name.ts";
 import type { PairingOffer } from "./fragment.ts";
 import { carryInvite } from "./invite-handoff.ts";
 import { JoinThisComputer } from "./join-this-computer.tsx";
@@ -36,7 +37,7 @@ export function MeshInvite({ offer }: { readonly offer?: PairingOffer }) {
       await carryInvite(`${location.origin}/pair#${params}`);
       setCopied(true);
     } catch (error) {
-      setCopyError(error instanceof Error ? error.message : String(error));
+      setCopyError(messageOf(error));
     }
   };
   return (

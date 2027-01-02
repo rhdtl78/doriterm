@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DL_KEYS } from "../../apps/get/src/names.ts";
-import { INSTALL_SCRIPT_URL, joinCommand } from "../../apps/web/src/workspace/join-command.ts";
+import { INSTALL_SCRIPT_URL, joinCommand } from "../../apps/web/src/mesh/join-command.ts";
 
 const ROOT = join(import.meta.dir, "..", "..");
 const read = (path: string): string => readFileSync(join(ROOT, path), "utf8");

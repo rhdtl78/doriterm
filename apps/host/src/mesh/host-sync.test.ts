@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { type SecureLink, SessionKind } from "@doriface/crypto";
 import { memoryLinkPair } from "@doriface/crypto/testing";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -10,6 +10,7 @@ import { MeshStore } from "../state/mesh.ts";
 import { CLIENT_ADMISSION_FORMAT, READY } from "./format-readiness.ts";
 import { HostSync } from "./host-sync.ts";
 import { ROUND_MACHINES } from "./round.ts";
+import { syncHooks } from "./sync-hooks.ts";
 import { FakeClock, seededRandom } from "./testing/fake-clock.ts";
 import { meshOf, type Peer, peer, storeOf } from "./testing/mesh-peers.ts";
 
@@ -154,6 +155,101 @@ describe("a host that leaves its mesh and joins another without a restart (#5263
     expect(started()).toHaveLength(2);
     expect(started()[1]).toBe(`mesh: sync started for mesh ${store.read()?.meshId}`);
     await sync.stop();
+  });
+});
+
+/** b leaves its mesh with a through the real hook, while its core's removal of that mesh's machines is still running. */
+function leavingHost() {
+  const [a, b, c] = [peer("a"), peer("b"), peer("c")];
+  const old = storeOf(b, meshOf([a, b]).records);
+  const next = storeOf(b, meshOf([b, c]).records);
+  let current: MeshStore | undefined = old;
+  const store = new MeshStore(stateDirectory(), { log: () => undefined, durable: false });
+  store.read = () => current?.read();
+  store.transact = (run) => (current ?? next).transact(run);
+  store.authorizeIndex = () => current?.authorizeIndex();
+  const { clock, sync, logs } = hostSyncOver(b, store);
+  sync.changed();
+  const removal = Promise.withResolvers<void>();
+  const running = sync.runtime;
+  if (running === undefined) throw new Error("sync did not start");
+  Object.assign(running.reconciler, { reconcile: () => removal.promise, remaining: () => Promise.resolve([]) });
+  const hooks = syncHooks(sync, clock, () => []);
+  return {
+    sync,
+    leave: () => {
+      current = undefined;
+      return hooks.left();
+    },
+    join: (mesh: "old" | "next") => {
+      current = mesh === "old" ? old : next;
+      const kept = keptSession((mesh === "old" ? a : c).machine.identity.noise.publicKey, false);
+      sync.adopt(kept);
+      return kept;
+    },
+    found: () => {
+      current = next;
+      sync.changed();
+    },
+    removed: () => removal.resolve(),
+    joined: {
+      old: { signPub: a.signPub, meshId: old.read()?.meshId },
+      next: { signPub: c.signPub, meshId: next.read()?.meshId },
+    },
+    starts: () => logs.filter((line) => line.startsWith("mesh: sync started")).length,
+  };
+}
+
+describe("a join while this host still removes the machines of the mesh it left (#4840)", () => {
+  test.each(["next", "old"] as const)(
+    "runs the %s mesh over the join's session once the removal is over",
+    async (mesh) => {
+      const { sync, leave, join: joinMesh, removed, joined } = leavingHost();
+      const left = sync.runtime;
+      const leaving = leave();
+      joinMesh(mesh);
+      expect(sync.runtime).toBe(left);
+      removed();
+      await leaving;
+      expect(sync.runtime).not.toBe(left);
+      expect(sync.gossip?.meshId).toBe(joined[mesh].meshId);
+      expect(sync.gossip?.session(joined[mesh].signPub)?.closed).toBe(false);
+      await sync.stop();
+    },
+  );
+
+  test("a second leave during the removal shares it, and the mesh joined last runs once, over its own join's session", async () => {
+    const { sync, leave, join: joinMesh, removed, joined, starts } = leavingHost();
+    const leaving = [leave()];
+    joinMesh("old");
+    leaving.push(leave());
+    joinMesh("next");
+    removed();
+    await Promise.all(leaving);
+    expect(starts()).toBe(2);
+    expect(sync.gossip?.session(joined.next.signPub)?.closed).toBe(false);
+    await sync.stop();
+  });
+
+  test("a mesh this host founds meanwhile, with no session yet, starts once the removal is over", async () => {
+    const { sync, leave, found, removed, joined } = leavingHost();
+    const leaving = leave();
+    found();
+    removed();
+    await leaving;
+    expect(sync.gossip?.meshId).toBe(joined.next.meshId);
+    await sync.stop();
+  });
+
+  test("starts nothing once the host stops, and closes the join's session", async () => {
+    const { sync, leave, join: joinMesh, removed, starts } = leavingHost();
+    const leaving = leave();
+    const closed = spyOn(joinMesh("next"), "close");
+    const stopping = sync.stop();
+    removed();
+    await Promise.all([leaving, stopping]);
+    expect(starts()).toBe(1);
+    expect(closed).toHaveBeenCalledWith(1000, "host stopping");
   });
 });
 

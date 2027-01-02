@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { PANEL_MODS } from "@doriface/protocol/panels";
 import { paneKindOf } from "./pane-kinds.tsx";
-import { samePanelTarget } from "./layout-model.ts";
+import { samePanelTarget } from "../layout/layout-model.ts";
 
 test("a doriterm.files block with a folder is drawn as Files, titled by its folder; without one it is unknown (#3394)", () => {
   const kind = paneKindOf(PANEL_MODS.files, { folder: "/w/api" });

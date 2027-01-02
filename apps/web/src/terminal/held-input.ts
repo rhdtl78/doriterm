@@ -2,9 +2,10 @@ import type { HcConnection, TerminalStream } from "@doriface/client";
 import { type InputKind, type InputNotices, type SessionInput, sessionInput } from "../connection/session-input.ts";
 import { KEY_LATE_MS } from "../connection/input-answers.ts";
 import { ageMs, type Moment, momentNow } from "../connection/moment.ts";
+import { waitingInput } from "../connection/waiting-input.ts";
 import type { UnprovenLinks } from "../connection/wake.ts";
 import type { Refused } from "./input-marks.ts";
-import { addsNothing, isInterrupt, isSignal, lineBegunAfter, textOf } from "./line-begun.ts";
+import { addsNothing, isInterrupt, isSignal, lineBegunAfter, runsLine, textOf } from "./line-begun.ts";
 import type { MachineLines } from "./machine-lines.ts";
 import type { MarkedInput, TypedInput } from "./marked-input.ts";
 import type { TerminalInput } from "./terminal-view-props.ts";
@@ -72,7 +73,7 @@ export interface MachineHold {
   /** Where the terminal's typing stands, kept beyond its view; absent, this input keeps its own. */
   readonly typing?: TypingStore;
   /** The marks typed input goes out with; absent, it goes without, and any host types it however late. */
-  readonly marks?: Pick<MarkedInput, "ready">;
+  readonly marks?: Pick<MarkedInput, "ready" | "keepsApart">;
   /** Typed input went out, but the line stalled and may have delivered it too late; nothing was dropped. */
   readonly cameLate?: () => void;
 }
@@ -141,6 +142,8 @@ export class HeldInput {
     readonly machine: string | undefined;
     readonly nth: number;
     readonly waited: number;
+    /** The number of the last key: a paste may arrive late. */
+    readonly key: number;
   } | null = null;
   /** When Ctrl+C was asked for that has not gone out. It is for the program that ran then, never for a new one. */
   #interruptAt: Moment | undefined;
@@ -148,9 +151,11 @@ export class HeldInput {
   #lapsing: ReturnType<typeof setTimeout> | undefined;
   /**
    * What is asked about, and must be there before the next input goes: a Ctrl+C before anything but another one, or typed
-   * input before a Ctrl+C. A shell that gets both in one instant keeps its half line, or loses what follows (#5328).
+   * input before a Ctrl+C. A shell that gets both in one instant keeps its half line, or loses what follows (#5328). With
+   * a host that sees to that itself nothing `waits`; it is asked only whether the Ctrl+C is there.
    */
-  #apart: { readonly session: SessionInput; readonly behind: "signal" | "typing" } | null = null;
+  #apart: { readonly session: SessionInput; readonly behind: "signal" | "typing"; readonly waits: boolean } | null =
+    null;
   /** What goes next was kept behind a Ctrl+C, and goes as it was typed. */
   #spread = false;
   #breaking: ReturnType<typeof setTimeout> | undefined;
@@ -302,7 +307,7 @@ export class HeldInput {
 
   /** Whether this has to wait for what is asked about (#apart). */
   #waitsBehind(text: string): boolean {
-    if (this.#apart === null || this.#apart.session !== sessionInput.get(this.#connection())) return false;
+    if (this.#apart?.waits !== true || this.#apart.session !== sessionInput.get(this.#connection())) return false;
     return this.#apart.behind === "typing" || !isSignal(text);
   }
 
@@ -310,9 +315,11 @@ export class HeldInput {
   #keepApart(behind: "signal" | "typing"): void {
     const session = sessionInput.get(this.#connection());
     const machine = this.#hold?.machine();
+    if (session !== undefined && this.#hostKeepsApart)
+      return behind === "signal" ? this.#askAfter(session, machine) : undefined;
     // Behind a large paste or a file the answer takes as long as that, and what is typed goes as it comes.
     if (session === undefined || session.behindLarge(machine)) return;
-    const apart = { session, behind };
+    const apart = { session, behind, waits: true };
     this.#apart = apart;
     const heard = (alone: boolean): void => {
       if (this.#apart !== apart) return;
@@ -326,11 +333,27 @@ export class HeldInput {
     void session.cameAlone(machine).then(heard);
   }
 
+  get #hostKeepsApart(): boolean {
+    return this.#hold?.marks?.keepsApart === true;
+  }
+
+  /** Asks whether the signal key just written is there: until then its connection can end with the old line still standing. */
+  #askAfter(session: SessionInput, machine: string | undefined): void {
+    const apart = { session, behind: "signal", waits: false } as const;
+    this.#apart = apart;
+    const heard = (there: boolean): void => {
+      if (this.#apart !== apart || !there) return;
+      this.#apart = null;
+      this.#typing.set({ clearInDoubt: false });
+    };
+    void session.askNow(machine).then(heard);
+  }
+
   /** Lets the next input go this much later. */
   #pause(ms: number): void {
     const session = sessionInput.get(this.#connection());
     if (session === undefined || ms <= 0) return;
-    const apart = { session, behind: this.#apart?.behind ?? "typing" };
+    const apart = { session, behind: this.#apart?.behind ?? "typing", waits: true };
     this.#apart = apart;
     setTimeout(() => {
       if (this.#apart !== apart) return;
@@ -395,6 +418,12 @@ export class HeldInput {
     return last !== null && !last.session.arrived(last.nth, last.machine);
   }
 
+  /** The same of the last key. */
+  get unansweredKey(): boolean {
+    const last = this.#last;
+    return last !== null && !last.session.arrived(last.key, last.machine);
+  }
+
   /**
    * The program is lost while its terminal may get another one. It can have ended before what waited here was written, or
    * before what the page had written went out once more behind a break. The core drops both, so unanswered they may not
@@ -432,11 +461,21 @@ export class HeldInput {
     this.#told(refused?.nth ?? 0);
     if (refused?.pasteOpen === true) this.#typing.set({ pasteOpen: true });
     if (told && !this.held) return;
+    if (told && refused !== null) this.#knownOf(why);
     if (refused === null) this.#stop(why);
     else this.#stop(why, refused.started, refused.what);
     this.#release();
     this.pending.length = 0;
     this.#hold?.dropped("expired", undefined);
+  }
+
+  /**
+   * What was in doubt when the terminal was held did not reach it from some input on, and what lies before that did: the
+   * notice says so.
+   */
+  #knownOf(why: Hold["why"]): void {
+    const { hold } = this.#typing.get();
+    if (hold?.why === "unknown") this.#typing.set({ hold: { ...hold, why, since: null } });
   }
 
   /** What input waited for may be there: the host's clock was read. */
@@ -519,14 +558,16 @@ export class HeldInput {
     if (session === undefined) return false;
     const machine = this.#hold?.machine();
     const blank = !lineBegun && addsNothing(textOf(data));
-    const input = { kind, at, lineBegun, blank, ...(machine === undefined ? {} : { machine }) };
+    const runs = typed && runsLine(textOf(data));
+    const input = { kind, at, lineBegun, blank, runs, ...(machine === undefined ? {} : { machine }) };
     const written = session.write(write, input, { notSent: this.#notSent, late: this.#late.tell });
     if (written && typed) {
       // One typed on the keyboard went out: the button's must not follow it, nor may the notice say that none was sent.
       if (this.held && isInterrupt(textOf(data))) this.#endInterrupt(null);
       const nth = session.inputs;
-      const before = this.#last?.session === session ? this.#last.waited : 0;
-      this.#last = { session, machine, nth, waited: waited === true ? nth : before };
+      const before = this.#last?.session === session ? this.#last : { waited: 0, key: 0 };
+      const last = { waited: waited === true ? nth : before.waited, key: kind === "key" ? nth : before.key };
+      this.#last = { session, machine, nth, ...last };
       this.#typing.set({ lineBegun: lineBegunAfter(textOf(data), lineBegun) });
       if (kind === "key" && isSignal(textOf(data))) this.#keepApart("signal");
     }
@@ -535,6 +576,7 @@ export class HeldInput {
 
   /** What became of input already written; when the host never got it, nothing typed behind it is sent either. */
   readonly #notSent: InputNotices["notSent"] = (lineBegun) => {
+    if (this.#last === null) this.#knownOf("not sent");
     this.#stop("not sent", lineBegun);
     // That is told now. Another terminal's input may still be on its way ahead of where the session ended.
     this.#last = null;
@@ -594,6 +636,7 @@ export class HeldInput {
 
   /** Whether this is typed or pasted behind a Ctrl+C that waits for the line: what is typed in a break behind one never goes. */
   #behindSignal(entry: HeldEntry): boolean {
+    if (this.#hostKeepsApart) return false;
     return isTyped(entry) && this.#away() && this.pending.some((waits) => isSignal(textOf(waits.data)));
   }
 
@@ -604,7 +647,8 @@ export class HeldInput {
     this.#heldBytes += sizeOf(entry);
     this.pending.push({ ...entry, waited: true });
     if (this.#tooMuch()) return this.#drop("overflow", machine);
-    if (machine !== undefined || this.#sink() === null || !this.#markable(entry.kind) || this.#apart !== null)
+    if (this.#sink() === null) waitingInput.typed(this.#connection());
+    if (machine !== undefined || this.#sink() === null || !this.#markable(entry.kind) || this.#apart?.waits === true)
       this.#expireIn(machine);
     this.#age();
   }

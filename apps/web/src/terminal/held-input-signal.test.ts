@@ -25,7 +25,7 @@ let terminals = 0;
 /** A terminal whose core answers `TRIP_MS` after it is asked, unless the line stalls. */
 type Answer = (settle: PromiseWithResolvers<unknown>) => void;
 const inTime: Answer = (settle) => setTimeout(settle.resolve, TRIP_MS);
-async function terminal(machine?: string, used = true) {
+async function terminal(machine?: string, used = true, keepsApart = false) {
   const address = `t-signal-${(terminals += 1)}`;
   const took: string[] = [];
   const asked: (string | undefined)[] = [];
@@ -49,7 +49,13 @@ async function terminal(machine?: string, used = true) {
     links,
     () => connection,
     () => sink,
-    { lines: new MachineLines(), machine: () => machine, dropped: () => undefined, typing: typingOf(() => address) },
+    {
+      lines: new MachineLines(),
+      machine: () => machine,
+      dropped: () => undefined,
+      typing: typingOf(() => address),
+      marks: { ready: () => true, keepsApart },
+    },
   );
   held.watch();
   const it = {
@@ -632,4 +638,42 @@ test("half a line and Ctrl+D in front of a Ctrl+C on a slow answer: the line may
   it.type("\u0004\u0003ls");
   await it.pass(3_000);
   expect([it.took.join(""), it.why()]).toEqual(["\u0004\u0003", "behind signal"]);
+});
+
+/** Of a terminal whose host keeps a signal key apart from the input around it (contract v1.17.2). */
+const kept = () => terminal(undefined, true, true);
+const stalls: Answer = () => undefined;
+
+test("a host that keeps Ctrl+C apart: what is typed right behind it goes at once, on a line of any pace, without a word", async () => {
+  const it = await kept();
+  it.answers((settle) => setTimeout(settle.resolve, 900));
+  it.type("ls\u0003pwd\r");
+  expect(it.took.join("")).toBe("ls\u0003pwd\r");
+  expect(it.held.ready()).toBe(true);
+  await it.pass(2_000);
+  expect([it.why(), it.inDoubt()]).toEqual([undefined, false]);
+});
+
+test("a half line, Ctrl+C and a new command typed into a break: with such a host all of it goes, in order, once the line is back", async () => {
+  const it = await kept();
+  it.close();
+  it.type("rm -r \u0003ls\r");
+  await it.pass(3_000);
+  expect(it.took).toEqual([]);
+  it.reopen();
+  expect([it.took.join(""), it.why()]).toEqual(["rm -r \u0003ls\r", undefined]);
+});
+
+test("the connection ends before such a host has said that the Ctrl+C is there: the old line may stand, and that is told", async () => {
+  const it = await kept();
+  it.answers(stalls);
+  it.type("rm -r \u0003");
+  it.held.ended();
+  expect([it.why(), it.inDoubt()]).toEqual(["unknown", true]);
+
+  const there = await kept();
+  there.type("rm -r \u0003");
+  await there.pass(1_000);
+  there.held.ended();
+  expect([there.why(), there.inDoubt()]).toEqual([undefined, false]);
 });

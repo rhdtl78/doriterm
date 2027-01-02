@@ -26,10 +26,14 @@ export const agents = (status: Status = CLAUDE_BLOCKED, facts: Partial<Terminal>
   ...facts,
 });
 
-/** A core whose keys and text go in only as {@link checkAccept} lets them, as the SDK and a host do it. */
 export function machine(terminal: Terminal, screen: string, after: string | null = "$ ") {
   const core = new MemoryApprovalCore(terminal, screen);
   if (after !== null) core.showAfterKeys(after);
+  return machineOver(core);
+}
+
+/** A core whose keys and text go in only as {@link checkAccept} lets them, as the SDK and a host do it. */
+export function machineOver(core: MemoryApprovalCore, wait: (ms: number) => Promise<void> = pause) {
   const accept = (labels: readonly string[], more: { text?: string; keys?: readonly string[] } = {}) =>
     acceptPrompt(
       {
@@ -48,7 +52,7 @@ export function machine(terminal: Terminal, screen: string, after: string | null
       },
       "t3",
       { labels, ...(more.text === undefined ? {} : { text: more.text }) },
-      { who: WHO, pause, ...(more.keys === undefined ? {} : { keys: more.keys }) },
+      { who: WHO, pause: wait, ...(more.keys === undefined ? {} : { keys: more.keys }) },
     );
   return { core, accept, keys: () => core.pressed.flatMap(({ keys }) => keys) };
 }

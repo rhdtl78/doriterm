@@ -114,31 +114,52 @@ function reach(prompt: ScreenPrompt, target: string): string[] | undefined {
   return Array.from({ length: Math.abs(to - from) }, () => (to > from ? "down" : "up"));
 }
 
+/** A reply's keys in the two steps they go in. */
+export interface ReplySteps {
+  /** Whether only the cursor reaches the row: its `keys` choose whatever row the cursor is on. */
+  readonly byCursor: boolean;
+  /** Whether what follows the row is looked for before the answer is told: where only the cursor reaches it, or it ends the program. */
+  readonly isFollowed: boolean;
+  /** The cursor's way to such a row, which chooses nothing. */
+  readonly moves: readonly string[];
+  readonly keys: readonly string[];
+}
+
+const AT_ONCE = { byCursor: false, isFollowed: false, moves: [] } as const;
+
 /**
  * The agent's keys for a reply, worked out on the prompt as the live screen shows it right before they are pressed
  * (where the cursor is, which boxes are checked). Typed text is not among them: it is pasted once its row is open.
  * Undefined when the reply cannot be pressed on this screen.
  */
-export function replyKeys(now: ScreenPrompt, reply: PromptReply): readonly string[] | undefined {
+export function replySteps(now: ScreenPrompt, reply: PromptReply): ReplySteps | undefined {
   if (!replyFits(now, reply)) return undefined;
   switch (reply.kind) {
     case "option":
     case "text": {
       const option = optionOf(now, reply.option);
       if (option === undefined) return undefined;
-      const keys = option.keys.length > 0 ? option.keys : reach(now, option.id);
-      return keys === undefined ? undefined : [...keys, ...option.open];
+      const byCursor = option.keys.length === 0;
+      const moves = byCursor ? reach(now, option.id) : [];
+      const isFollowed = byCursor || option.ends !== undefined;
+      return moves === undefined ? undefined : { byCursor, isFollowed, moves, keys: [...option.keys, ...option.open] };
     }
     case "checked": {
       const wanted = new Set(reply.options);
       const toggles = now.options
         .filter((option) => option.checked !== undefined && option.checked !== wanted.has(option.id))
         .flatMap((option) => option.keys);
-      return now.submit === undefined ? undefined : [...toggles, now.submit];
+      return now.submit === undefined ? undefined : { ...AT_ONCE, keys: [...toggles, now.submit] };
     }
     case "cancel":
-      return now.cancel === undefined ? undefined : [now.cancel.key];
+      return now.cancel === undefined ? undefined : { ...AT_ONCE, keys: [now.cancel.key] };
   }
+}
+
+/** All of a reply's keys in their order. */
+export function replyKeys(now: ScreenPrompt, reply: PromptReply): readonly string[] | undefined {
+  const steps = replySteps(now, reply);
+  return steps === undefined ? undefined : [...steps.moves, ...steps.keys];
 }
 
 /**

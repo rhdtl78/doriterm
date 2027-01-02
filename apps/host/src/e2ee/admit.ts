@@ -1,7 +1,7 @@
 import type { PairingRefusal } from "@doriface/client";
 import { agentPairingCode, base64urlEncode, CloseCode, fingerprintOf, hostIdOf } from "@doriface/crypto";
 import { OPEN_POLICY, type PlanPolicy, requireWithin } from "@doriface/policy";
-import type { AuthorizeIndex } from "../mesh/authorize-index.ts";
+import type { AuthorizeIndex } from "../state/authorize-index.ts";
 import type { JoinDecision, PendingJoin, PendingJoins } from "../mesh/pending-joins.ts";
 import type { DeviceStore } from "../state/devices.ts";
 import type { UnaskedPass } from "../state/first-device.ts";

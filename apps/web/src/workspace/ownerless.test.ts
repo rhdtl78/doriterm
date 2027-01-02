@@ -1,6 +1,6 @@
+import type { Session } from "../roster/session.ts";
 import { describe, expect, test } from "bun:test";
 import { agentTree } from "./agent-tree.ts";
-import type { Session } from "./attention.ts";
 import { agentGroups } from "./sidebar-model.ts";
 
 const terminal = (address: string, parent: string | null, state: "live" | "finished" = "live"): Session => ({

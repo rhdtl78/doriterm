@@ -1,7 +1,7 @@
-import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
+import { afterEach, describe, expect, setSystemTime } from "bun:test";
 import { EMPTY_VAULT, mergeVaults, type VaultDoc } from "./doc.ts";
 import { MESH, type TestDevice, testDevice } from "./testing.ts";
-import { type Act, often, read, save, settle, startedAnew, upkeep } from "./testing-acts.ts";
+import { type Act, testOften, read, save, settle, startedAnew, upkeep } from "./testing-acts.ts";
 
 afterEach(() => {
   setSystemTime();
@@ -89,8 +89,9 @@ async function saves(doc: VaultDoc, hours: readonly number[], act: (hour: number
 describe("which of two keys saved apart is shown", () => {
   for (const [where, rows] of Object.entries(TABLE))
     for (const { here, there, shown } of rows)
-      test(`${where}: saves at ${here.join(", ")} here and at ${there.join(", ")} there show ${shown}`, () =>
-        often(async () => {
+      testOften(
+        `${where}: saves at ${here.join(", ")} here and at ${there.join(", ")} there show ${shown}`,
+        async () => {
           const at = await starts(where);
           const one = await saves(at.here, here, (hour) => at.hereAs(at.laptop, hour), "here");
           const two = await saves(at.there, there, (hour) => at.thereAs(at.phone, hour), "there");
@@ -101,5 +102,6 @@ describe("which of two keys saved apart is shown", () => {
           expect(onPhone).toBe(onLaptop);
           if (shown === "either") expect(["here", "there"]).toContain(String(onLaptop));
           else expect(onLaptop).toBe(shown === "lower vault id" ? lower : shown);
-        }));
+        },
+      );
 });

@@ -124,7 +124,7 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ github.workspace }}-${{ steps.playwright.outputs.version }}-${{ hashFiles('bun.lock') }}
+          key: playwright-${{ runner.os }}-${{ github.workspace }}-${{ steps.playwright.outputs.version }}
       # The .deb files of the system packages Chromium is missing on the image (doriterm#1012), under ci.yml's key, so a
       # set its jobs saved serves this one too; the install step decides whether they are enough, so this only restores.
       - name: Restore the Playwright system packages
@@ -368,7 +368,7 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ github.workspace }}-${{ steps.playwright.outputs.version }}-${{ hashFiles('bun.lock') }}
+          key: playwright-${{ runner.os }}-${{ github.workspace }}-${{ steps.playwright.outputs.version }}
       - name: Install Chromium
         working-directory: apps/web
         timeout-minutes: 12

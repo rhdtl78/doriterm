@@ -55,6 +55,7 @@ export function Popover({
   onClose,
   className,
   style,
+  id,
   role,
   label,
   onContextMenu,
@@ -64,6 +65,7 @@ export function Popover({
   readonly onClose: (reason: PopoverCloseReason) => void;
   readonly className?: string | undefined;
   readonly style?: CSSProperties | undefined;
+  readonly id?: string | undefined;
   readonly role?: string | undefined;
   readonly label?: string | undefined;
   readonly onContextMenu?: ((event: MouseEvent<HTMLDivElement>) => void) | undefined;
@@ -131,6 +133,7 @@ export function Popover({
   return (
     <div
       ref={panelRef}
+      id={id}
       role={role}
       aria-label={label}
       onContextMenu={onContextMenu}

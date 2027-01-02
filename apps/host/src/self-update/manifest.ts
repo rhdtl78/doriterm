@@ -1,4 +1,5 @@
 /** The host's signed update manifest at get.doriterm.com/host/<channel>/manifest.json (#1969). */
+import { field } from "../rpc-lines.ts";
 
 export type HostTarget = "linux-x64" | "linux-arm64" | "mac-x64" | "mac-arm64";
 
@@ -36,9 +37,6 @@ export function hostTarget(platform: NodeJS.Platform, arch: string): HostTarget 
   const cpu = arch === "x64" || arch === "arm64" ? arch : undefined;
   return os === undefined || cpu === undefined ? undefined : `${os}-${cpu}`;
 }
-
-const field = (value: unknown, name: string): unknown =>
-  typeof value === "object" && value !== null ? Reflect.get(value, name) : undefined;
 
 /** A manifest whose signature already checked out; anything malformed is null, never a partial manifest. */
 export function parseHostManifest(text: string): HostManifest | null {

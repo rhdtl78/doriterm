@@ -1,6 +1,6 @@
 import { EmptyState, Notice, useShownAfter, type ShowTiming } from "@doriface/ui";
 import { TriangleAlert } from "lucide-react";
-import type { UnreadLayout } from "./use-layout-docs.ts";
+import type { UnreadLayout } from "../layout/use-layout-docs.ts";
 
 /** How long a failed read plays out before the inline notice appears above open tabs, so a read that lands soon resizes nothing. */
 const INLINE_UNREAD: ShowTiming = { delayMs: 3_000, minMs: 0 };

@@ -7,13 +7,13 @@ import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { EmptySpace } from "./empty-space.tsx";
 import { LayoutUnread } from "./layout-unread.tsx";
-import type { ListedSpace } from "./model.ts";
+import type { ListedSpace } from "../layout/listed-space.ts";
 import { SpaceCloseContext } from "./space-close-context.ts";
-import * as layoutModel from "./layout-model.ts";
-import type { LayoutTab } from "./layout-model.ts";
-import type { Layout } from "./use-layout.ts";
+import * as findTab from "../layout/find-tab.ts";
+import type { LayoutTab } from "../layout/layout-model.ts";
+import type { Layout } from "./tab-layout.ts";
 import { useLayout } from "./use-layout.ts";
-import type { MachineLayout } from "./use-layout-docs.ts";
+import type { MachineLayout } from "../layout/use-layout-docs.ts";
 
 // bun test has no DOM: React's client renderer reads `window` and a container, as in use-layout-replay.test.tsx.
 const view = { HTMLIFrameElement: function NoFrame() {}, document: { activeElement: null } };
@@ -61,7 +61,7 @@ const DOC: JsonObject = {
 };
 
 const quiet = (): void => undefined;
-const TAB_NOT_TOLD_APART: string = layoutModel.TAB_NOT_TOLD_APART;
+const TAB_NOT_TOLD_APART: string = findTab.TAB_NOT_TOLD_APART;
 const identityOf = (entry: Pick<LayoutTab, "key" | "spot">): string =>
   entry.spot !== undefined && entry.spot.of > 1 ? `${entry.key}#${entry.spot.of}.${entry.spot.at}` : entry.key;
 

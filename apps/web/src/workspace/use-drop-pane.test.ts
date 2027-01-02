@@ -2,7 +2,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { act, createElement, createRef, useImperativeHandle } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, test } from "bun:test";
-import type { LayoutTab } from "./layout-model.ts";
+import type { LayoutTab } from "../layout/layout-model.ts";
 import { useDropPane, writableDrops } from "./use-drop-pane.ts";
 
 const tab = (key: string, machine: string | null, addresses: readonly string[]): LayoutTab => ({

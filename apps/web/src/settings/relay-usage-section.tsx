@@ -4,6 +4,7 @@ import { formatBytes, type MeshRelayUsage, relayUsageKindWord } from "@doriface/
 import { Notice, SettingRow } from "@doriface/ui";
 import { useConnection } from "../connection/store.ts";
 import { type RelayUsageState as UsageState, useRelayUsage } from "../mesh/use-relay-usage.ts";
+import { addressOf } from "./host-route.ts";
 
 const both = (count: { readonly received: number; readonly sent: number }): string =>
   `${formatBytes(count.received)} received · ${formatBytes(count.sent)} sent`;
@@ -12,8 +13,6 @@ const sumOf = (counts: readonly { readonly received: number; readonly sent: numb
   received: counts.reduce((total, count) => total + count.received, 0),
   sent: counts.reduce((total, count) => total + count.sent, 0),
 });
-
-const relayHost = (origin: string): string => (URL.canParse(origin) ? new URL(origin).host : origin);
 
 const Detail = ({ children }: { readonly children: string }) => (
   <p className="py-3 text-(length:--settings-row-detail) leading-5 text-pretty text-muted-foreground">{children}</p>
@@ -38,7 +37,7 @@ export function RelayUsageRows({ usage }: { readonly usage: MeshRelayUsage }) {
             className="border-b-0"
             control={null}
             title={`${row.name ?? "Unknown device"} · ${relayUsageKindWord(row.kind)}`}
-            description={`${both(row)} · ${relayHost(row.relay)}`}
+            description={`${both(row)} · ${addressOf(row.relay)}`}
           />
         </li>
       ))}

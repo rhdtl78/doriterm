@@ -4,7 +4,7 @@ import { type CreateSocket, type RelayProofs, type TrafficClass, type WakeClock 
 import type { RelayUsage } from "../relay/relay-usage.ts";
 import type { MeshStore } from "../state/mesh.ts";
 import { SuitePins } from "../state/suite-pins.ts";
-import type { MemberEntry } from "./authorize-index.ts";
+import type { MemberEntry } from "../state/authorize-index.ts";
 import { type Clock, monotonicClock, type Random } from "./clock.ts";
 import { join } from "node:path";
 import { FORMATS_FILE, FormatAnswers } from "./format-answers.ts";
@@ -74,6 +74,8 @@ export class HostSync {
   #droppedAt: number | undefined;
   #running: HostRuntime | undefined;
   #stopped = false;
+  /** Joins' sessions handed over while this host was still leaving a mesh. */
+  readonly #held: SecureLink[] = [];
   readonly #stopPasses: () => void;
 
   constructor(options: HostSyncOptions) {
@@ -153,7 +155,12 @@ export class HostSync {
   }
 
   #sync(secure: SecureLink | undefined): void {
-    if (this.#stopped) return;
+    if (this.#stopped) return secure?.close(1000, "host stopping");
+    if (this.#running?.runtime.gossip.stopped === true) {
+      // This host is leaving that mesh, and its machines are still being removed: leave() goes on from here.
+      if (secure !== undefined) this.#held.push(secure);
+      return;
+    }
     const file = this.#options.mesh.read();
     if (file === undefined) {
       if (secure !== undefined) {
@@ -242,7 +249,8 @@ export class HostSync {
     await this.#running?.stop();
     this.#running = undefined;
     this.#seen.clear();
-    // A join that came in while the old runtime closed.
+    // A join that came in while the old mesh's machines were removed.
+    for (const secure of this.#held.splice(0)) this.#sync(secure);
     this.changed();
   }
 

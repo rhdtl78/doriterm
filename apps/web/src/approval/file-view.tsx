@@ -1,15 +1,10 @@
+import { machineOf, messageOf } from "@doriface/protocol";
 import type { HcConnection } from "@doriface/client";
 import { Button, Dialog } from "@doriface/ui";
 import { useEffect, useState } from "react";
 
 /** How much of a named file the card shows: enough to see what an edit or a plan touches, not a whole log. */
 const SHOWN_LINES = 400;
-
-/** The machine a terminal address lives on (`box/t3` is on `box`), for a file read there. */
-const machineOf = (address: string): string | undefined => {
-  const slash = address.indexOf("/");
-  return slash === -1 ? undefined : address.slice(0, slash);
-};
 
 type Read =
   | { readonly kind: "reading" }
@@ -37,10 +32,7 @@ export function FileView({
     connection
       .call("file.read", { path, cwd, limit: SHOWN_LINES, ...(on === undefined ? {} : { on }) })
       .then((result) => live && setRead({ kind: "read", text: result.text, more: result.lines > result.last }))
-      .catch(
-        (error: unknown) =>
-          live && setRead({ kind: "failed", reason: error instanceof Error ? error.message : String(error) }),
-      );
+      .catch((error: unknown) => live && setRead({ kind: "failed", reason: messageOf(error) }));
     return () => {
       live = false;
     };

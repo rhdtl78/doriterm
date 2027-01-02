@@ -1,3 +1,4 @@
+import { machineOf } from "@doriface/protocol";
 import { ExtraKeysBar, KeyboardButton, Menu, MenuItem } from "@doriface/ui";
 import { TextSelect } from "lucide-react";
 import { type CSSProperties, type ReactNode, type RefObject, useCallback, useRef, useState } from "react";
@@ -10,7 +11,7 @@ import { trackFeatureUsed } from "../telemetry/track.ts";
 import type { HostPlatform } from "../terminal/keys.ts";
 import type { TerminalPort } from "../terminal/terminal-port.ts";
 import { InputBox } from "./input-box.tsx";
-import { machineOf, type Session, terminalTitle } from "./model.ts";
+import { type Session, terminalTitle } from "./model.ts";
 import { sendDraft } from "./send-draft.ts";
 import { useRideMotion } from "./use-ride-motion.ts";
 import { useShown } from "./use-shown.ts";

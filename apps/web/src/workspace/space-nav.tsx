@@ -2,7 +2,7 @@ import type { SpaceTab } from "./space-segment-memory.ts";
 import { Button, SegmentedControl } from "@doriface/ui";
 import { ChevronLeft } from "lucide-react";
 import type { ReactNode } from "react";
-import type { PhoneSection } from "./phone-route.ts";
+import type { PhoneSection } from "../layout/phone-route.ts";
 
 /** Where Back from a space goes, as its label reads ("‹ Spaces"). */
 const SECTION_LABEL: Readonly<Record<PhoneSection, string>> = {

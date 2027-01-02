@@ -1,6 +1,6 @@
 import { type Clock, type Random, uniform } from "./clock.ts";
 import type { DialPolicy, DialPurpose } from "./dial-policy.ts";
-import type { MemberEntry } from "./authorize-index.ts";
+import type { MemberEntry } from "../state/authorize-index.ts";
 
 export interface SweepsOptions {
   readonly clock: Clock;

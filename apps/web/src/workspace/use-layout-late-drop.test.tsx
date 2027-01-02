@@ -2,10 +2,11 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import type { JsonObject, Terminal } from "@doriface/protocol";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { newTabWrite, terminalRow } from "./pane-writes.ts";
+import { newTabWrite, terminalRow } from "../layout/pane-writes.ts";
 import { tabDragItem } from "./tab-identifiers.ts";
-import { type Layout, useLayout } from "./use-layout.ts";
-import type { MachineLayout } from "./use-layout-docs.ts";
+import { type Layout } from "./tab-layout.ts";
+import { useLayout } from "./use-layout.ts";
+import type { MachineLayout } from "../layout/use-layout-docs.ts";
 
 // A drop focuses its pane once the layout is written. What the person picks while that write is on its way is newer, and
 // stays in view with the keyboard (#5568).

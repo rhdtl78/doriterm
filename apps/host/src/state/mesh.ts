@@ -13,7 +13,7 @@ import {
 } from "@doriface/mesh";
 import { JoinRefused, type OwnCard } from "@doriface/mesh/join";
 import { join } from "node:path";
-import type { AuthorizeIndex } from "../mesh/authorize-index.ts";
+import type { AuthorizeIndex } from "./authorize-index.ts";
 import { createPrivateJson, ensureStateDir, fileStamp, MESH_FILE, writePrivateJson } from "./files.ts";
 import { DEFAULT_LOCK_TIMEOUT_MS, withStateLock } from "./lock.ts";
 import { recordClientSession } from "./client-session-record.ts";

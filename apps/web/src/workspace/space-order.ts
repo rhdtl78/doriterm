@@ -1,8 +1,9 @@
+import { messageOf } from "@doriface/protocol";
 import { useCommittedRef } from "@doriface/ui";
 import { moveSpace as movedIn } from "@doriface/protocol/layout";
 import { useCallback } from "react";
 import { spacePlace } from "./space-place.ts";
-import type { MachineLayout } from "./use-layout-docs.ts";
+import type { MachineLayout } from "../layout/use-layout-docs.ts";
 
 /**
  * Moves listed space `id` to index `to` among its own machine's spaces, as herdr-app's `space.move`: the order is that
@@ -26,7 +27,7 @@ export function useSpaceMove(
   return useCallback(
     (id: string, to: number): void => {
       void moveSpace(latest.current.layouts, id, to).catch((cause: unknown) => {
-        latest.current.refused(cause instanceof Error ? cause.message : String(cause));
+        latest.current.refused(messageOf(cause));
       });
     },
     [latest],

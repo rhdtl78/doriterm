@@ -6,7 +6,8 @@ test.use({ serviceWorkers: "block", viewport: { width: 1400, height: 800 } });
 
 const SETTING = "doriface.terminal.native-surfaces";
 const FILE_NAME = "terminal-opening-matrix.tsx";
-const PATH = `/Users/someone/projects/personal/doriterm/apps/web/src/terminal/${FILE_NAME}`;
+// Too long for the narrow row also once the sidebar has folded to its rail, which gives the row its width back.
+const PATH = `/Users/someone/projects/personal/doriterm/apps/web/src/terminal/opening/cases/${FILE_NAME}`;
 const TOOL = `{"id":"t1","k":"tool","p":{"title":"read","status":"done","collapsed":true,"target":"${PATH}","targetShort":"${FILE_NAME}"},"c":[]}`;
 
 const SCRIPT = [

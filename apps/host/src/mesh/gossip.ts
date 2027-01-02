@@ -3,7 +3,7 @@ import type { Signed } from "@doriface/mesh";
 import type { Clock, Random } from "./clock.ts";
 import { type DialPolicy, type DialPurpose, type DueReason } from "./dial-policy.ts";
 import { ownN } from "../state/mesh-tx.ts";
-import type { MemberEntry } from "./authorize-index.ts";
+import type { MemberEntry } from "../state/authorize-index.ts";
 import type { MeshStore } from "../state/mesh.ts";
 import type { LineLink } from "./lines.ts";
 import type { MeshView } from "./mesh-view.ts";
@@ -15,6 +15,7 @@ import { ROUND_MACHINES } from "./round.ts";
 import { Claims } from "./claims.ts";
 import { Confirmed } from "./confirmed.ts";
 import { FormatAnswers } from "./format-answers.ts";
+import type { PeerFile } from "./peer-file.ts";
 import { retireIfGone, revokedBy } from "./revocation.ts";
 import { Sweeps } from "./sweeps.ts";
 import {
@@ -52,6 +53,8 @@ export interface GossipOptions extends MergeDeps {
   readonly timings?: GossipTimings;
   /** What each member said it reads; the host keeps it in its state dir (`HostSync`). */
   readonly formats?: FormatAnswers;
+  /** Where what each member holds is kept across restarts; without it everything is owed after one. */
+  readonly confirmedFile?: PeerFile;
 }
 
 /**
@@ -69,7 +72,7 @@ export class Gossip implements SyncHost {
   readonly #claims: Claims;
   readonly #dialer: MemberDialer;
   readonly #sessions = new Map<string, SyncSession>();
-  readonly #confirmed = new Confirmed(() => this.records());
+  readonly #confirmed: Confirmed;
   readonly #formats: FormatAnswers;
   readonly #lastSync = new Map<string, number>();
   /** Members a round waits for, until they have answered. */
@@ -80,11 +83,13 @@ export class Gossip implements SyncHost {
   /** Revoked members whose released revoke push did not get through yet: retried as a revoke push when they are due. */
   readonly #revokeOwed = new Set<string>();
   #view: MeshView;
+  #stopped = false;
 
   constructor(options: GossipOptions) {
     this.#options = options;
     this.#formats = options.formats ?? new FormatAnswers();
     this.#stored = new StoredMesh(options.store);
+    this.#confirmed = new Confirmed(() => this.records(), options.confirmedFile);
     this.#dialer = new MemberDialer({
       policy: options.policy,
       dial: options.dial,
@@ -155,10 +160,15 @@ export class Gossip implements SyncHost {
   }
 
   stop(): void {
+    this.#stopped = true;
     this.#sweeps.stop();
     this.#revokedLast.stop();
     this.#claims.stop();
     for (const session of this.#sessions.values()) session.close(1000, "host stopping");
+  }
+
+  get stopped(): boolean {
+    return this.#stopped;
   }
 
   records(): readonly Signed[] {

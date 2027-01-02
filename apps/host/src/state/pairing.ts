@@ -49,6 +49,8 @@ export interface PendingPairing extends PairingOffer {
   readonly unasked?: UnaskedWay | undefined;
   /** The name this host gave the file in `invites` that holds a script's link; the file is deleted with the offer. */
   readonly file?: string | undefined;
+  /** The app opened it to add itself: nobody was shown it, so its next request may replace it, after a restart too (#5398). */
+  readonly own?: true | undefined;
 }
 
 const unaskedIn = (value: Readonly<Record<string, unknown>>) => {
@@ -214,6 +216,14 @@ export class PairingStore {
     });
   }
 
+  /** Notes that the app opened this offer for itself; one that replaced it meanwhile stays as it is. */
+  markOwn(offer: PendingPairing): void {
+    this.#locked(() => {
+      const current = this.read();
+      if (current?.linkSecret.toHex() === offer.linkSecret.toHex()) this.#write({ ...current, own: true });
+    });
+  }
+
   /** Replaces the code of the pending offer after a relay slot collision; keeps its expiry, link secret and count. */
   redraw(code: string): PendingPairing | undefined {
     return this.#locked(() => {
@@ -312,6 +322,7 @@ export class PairingStore {
       ...mcpIn(value),
       ...unaskedIn(value),
       ...file,
+      ...(value["own"] === true ? { own: true } : {}),
     };
   }
 
@@ -366,6 +377,7 @@ export class PairingStore {
       ...(pending.mcp === undefined ? {} : { mcp: pending.mcp }),
       ...(pending.unasked === undefined ? {} : { unasked: pending.unasked }),
       ...(pending.file === undefined ? {} : { file: pending.file }),
+      ...(pending.own === undefined ? {} : { own: true }),
     });
     this.#changed();
   }

@@ -9,7 +9,7 @@ import { useBrowserMembership } from "../mesh/membership-state.ts";
 import { Group, SectionBody } from "../settings/settings-body.tsx";
 import { OpenSettingsSection, useSettingsInDialog } from "../settings/settings-presentation.ts";
 import { SettingHits, useLandOn } from "../settings/settings-hits.tsx";
-import { sectionStackClass } from "../settings/row-classes.ts";
+import { sectionStackClass } from "../appearance/row-classes.ts";
 import { SearchRow } from "../settings/settings-layout.tsx";
 import { SettingsNav } from "../settings/settings-nav.tsx";
 import { PhoneHeader, PhoneSections } from "../settings/settings-phone.tsx";

@@ -17,7 +17,10 @@
 // answers `JOINED <machine>` once a lists it connected (relay-two-devices.e2e.ts adds a machine while two devices are
 // open). `KEYS <terminal>` presses `1` there by a call over a's core, as an assistant on a does, and answers
 // `KEYED pressed` or `KEYED <the refusal's kind>` (mesh-approval.e2e.ts). `PAUSE` makes the line from a to b go silent and answers `PAUSED`; `GOON` ends that and answers `GOING`
-// (mesh-late-input.e2e.ts). It stops every process it started on SIGTERM or SIGINT.
+// (mesh-late-input.e2e.ts). `CUT` ends that line and refuses new ones, and answers `CUT` once a's core lists b as not
+// connected; `HEAL` answers `HEALED` once it is connected again; `STOP_INVITER` and `START_INVITER` stop and start a's
+// host; `SILENCE_INVITER` makes a's connections to the relay go silent without closing, until a dials new ones
+// (mesh-line-returns.e2e.ts, relay-closes.e2e.ts). It stops every process it started on SIGTERM or SIGINT.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -164,6 +167,23 @@ const joinB = async (): Promise<string> => {
   return `JOINED ${(await machineOfB()) ?? "b"}`;
 };
 
+const tapOfA = (): NonNullable<typeof a.tap> => {
+  if (a.tap === undefined) throw new Error("web-mesh-hosts: CUT, HEAL and SILENCE_INVITER need the private relay");
+  return a.tap;
+};
+/** Ends every connection from a to b and refuses new ones, as a relay blip does. */
+const cutLine = async (): Promise<string> => {
+  tapOfA().block([b.hostId]);
+  await mesh.until("b not connected on a's core", async () => (await stateOfB()) !== "connected", 60_000);
+  return "CUT";
+};
+/** Lets a reach b again; hc's own next dial makes the new line. */
+const healLine = async (): Promise<string> => {
+  tapOfA().heal();
+  await mesh.until("b connected again on a's core", async () => (await stateOfB()) === "connected", 90_000);
+  return "HEALED";
+};
+
 /** Ends the silence PAUSE began on the line between a and b; what was sent meanwhile then arrives. */
 let goOn: (() => void) | undefined;
 
@@ -197,6 +217,16 @@ const answers: Readonly<Record<string, (arg: string) => Promise<string>>> = {
     await a.stop();
     return "STOPPED inviter";
   },
+  START_INVITER: async () => {
+    await a.start();
+    return "STARTED inviter";
+  },
+  SILENCE_INVITER: () => {
+    tapOfA().stall();
+    return Promise.resolve("SILENCED inviter");
+  },
+  CUT: cutLine,
+  HEAL: healLine,
 };
 
 async function answer(ask: string): Promise<void> {

@@ -1,6 +1,6 @@
 import { type EntrySpot, findSpace } from "@doriface/protocol/layout";
 import { spaceIdOfKey, spaceKey } from "../layout/view.ts";
-import type { MachineLayout } from "./use-layout-docs.ts";
+import type { MachineLayout } from "../layout/use-layout-docs.ts";
 
 /** A listed space's place: its machine's layout, that space's id in that machine's document, and its spot (#5388). */
 export interface SpacePlace {

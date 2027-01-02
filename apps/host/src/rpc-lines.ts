@@ -2,6 +2,7 @@
  * The plain JSON-RPC lines a connection to a core starts with, read up to the framed hello (and its reply) after
  * which the connection is frames (`attachAfterRun`).
  */
+import { isJsonObject } from "@doriface/protocol";
 
 const LF = 0x0a;
 /** A plain line longer than this is not the hello this reads for: the connection is then passed through untouched. */
@@ -22,7 +23,7 @@ const decoder = new TextDecoder();
 export function rpcOf(bytes: Uint8Array): Rpc | undefined {
   try {
     const value: unknown = JSON.parse(decoder.decode(bytes));
-    return typeof value === "object" && value !== null && !Array.isArray(value) ? value : undefined;
+    return isJsonObject(value) ? value : undefined;
   } catch {
     return undefined;
   }

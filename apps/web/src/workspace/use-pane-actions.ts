@@ -1,14 +1,14 @@
+import { machineOf, localOf } from "@doriface/protocol";
 import { useCommittedRef } from "@doriface/ui";
 import { docSpaces, type Axis } from "@doriface/protocol/layout";
 import { useState, type RefObject } from "react";
 import { placeWords } from "../sessions/place-words.ts";
 import { trackFeatureUsed } from "../telemetry/track.ts";
 import type { TerminalEnd, TerminalEndFacts } from "../terminal/terminal-end.ts";
-import { findTerminal } from "./layout-model.ts";
-import { machineOf } from "./model.ts";
+import { findTerminal } from "../layout/find-tab.ts";
 import type { PanelActions } from "./pane-kinds.tsx";
 import type { PaneActions } from "./pane-slot.tsx";
-import type { Layout, PaneTarget } from "./use-layout.ts";
+import type { Layout, PaneTarget } from "./tab-layout.ts";
 
 /** What the pane actions act through: the layout, and the workspace's own terminal starts, closes and ends. */
 export interface PaneActionTargets {
@@ -43,9 +43,9 @@ function panelActions(latest: RefObject<{ readonly layout: Layout }>): PanelActi
         : docSpaces(doc).find((space) => space.id === tab.space)?.name;
     },
     placeOf: (address) => {
-      const machine = address.includes("/") ? address.slice(0, address.indexOf("/")) : null;
+      const machine = machineOf(address) ?? null;
       const doc = latest.current.layout.layoutOf(machine)?.doc ?? null;
-      return doc === null ? undefined : placeWords(doc, address.slice(address.indexOf("/") + 1));
+      return doc === null ? undefined : placeWords(doc, localOf(address));
     },
     editLayout: (machine, edit) => {
       const layout = latest.current.layout.layoutOf(machine ?? null);

@@ -58,7 +58,9 @@ test.describe("a touch phone", () => {
   test("a key tapped mid-ride, where it is drawn, is sent once and nothing else is hit", async ({ page }) => {
     const terminal = await openPhoneTerminal(page);
     // cat -t shows a tab as ^I; with echo off, each line the program prints is its one copy of what it was sent.
-    await page.keyboard.type("stty -echo; cat -vt\r");
+    await page.keyboard.type("stty -echo; echo ready; cat -vt\r");
+    // Before the shell has turned its echo off, it draws the tapped tab as well, in front of what cat prints.
+    await expect(terminal.locator(".term-row").filter({ hasText: /^ready\s*$/ })).toHaveCount(1, { timeout: 15_000 });
     await atRest(page);
     // The keyboard closes by its own key and the panel rides down to its dock. The watch is armed before the keyboard
     // moves, and catches the ride as the panel's move lands (its layout effect starts the ride in that same commit);

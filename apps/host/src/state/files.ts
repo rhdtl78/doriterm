@@ -60,7 +60,8 @@ export function ensureStateDir(dir: string): string {
   return dir;
 }
 
-const isMissing = (error: unknown): boolean => error instanceof Error && "code" in error && error.code === "ENOENT";
+export const isMissing = (error: unknown): boolean =>
+  error instanceof Error && "code" in error && error.code === "ENOENT";
 
 /** The parsed JSON at `path`, or undefined when the file does not exist. */
 export function readJson(path: string): unknown {

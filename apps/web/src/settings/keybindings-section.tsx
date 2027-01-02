@@ -1,4 +1,4 @@
-import { Badge, Button, ConfirmDialog, Notice } from "@doriface/ui";
+import { Button, Notice } from "@doriface/ui";
 import { asSentence } from "../storage/sentence.ts";
 import { useMemo, useState } from "react";
 import { ACTIONS, actionFor, SCOPE_LABEL, type ActionDef } from "../keys/actions.ts";
@@ -18,46 +18,28 @@ import {
 import { currentPlatform } from "../keys/trigger.ts";
 import { download } from "./download.ts";
 import { ImportFileButton } from "./import-file-button.tsx";
+import { ImportLinesDialog } from "./import-lines-dialog.tsx";
 import { KeybindingRow } from "./keybinding-row.tsx";
-import { sectionStackClass } from "./row-classes.ts";
+import { sectionStackClass } from "../appearance/row-classes.ts";
 import { SettingsToolbar, Subgroup } from "./settings-layout.tsx";
+
+const LINE_STATUS = {
+  applies: { tone: "done", label: "Applies" },
+  invalid: { tone: "blocked", label: "Invalid" },
+  unknown: { tone: "working", label: "Unknown" },
+} as const;
 
 function ImportPreview({ parsed, onClose }: { readonly parsed: ParsedKeybinds; readonly onClose: () => void }) {
   const applied = parsed.lines.filter((line) => line.status === "applies").length;
   return (
-    <ConfirmDialog
+    <ImportLinesDialog
       title="Import these keybindings?"
       description={`${applied} of ${parsed.lines.length} keybind lines apply; the rest are listed with the reason.`}
-      className="w-[min(36rem,calc(100%-2rem))]"
-      action="Import"
-      variant="primary"
-      disabled={applied === 0}
-      onConfirm={() => {
-        void keymapStore.update((current) => importKeybinds(currentPlatform(), current, parsed));
-        onClose();
-      }}
-      onCancel={onClose}
-    >
-      <ul className="flex max-h-72 flex-col overflow-auto rounded-md border border-border font-mono text-sm">
-        {parsed.lines.map((line) => (
-          <li
-            key={line.line}
-            className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-2.5 py-1.5 last:border-b-0"
-          >
-            <span className="w-6 shrink-0 text-right text-xs text-muted-foreground tabular-nums">{line.line}</span>
-            <span title={line.text} className="min-w-0 flex-1 truncate text-foreground">
-              {line.text}
-            </span>
-            <Badge tone={line.status === "applies" ? "done" : line.status === "invalid" ? "blocked" : "working"}>
-              {line.status === "applies" ? "Applies" : line.status === "invalid" ? "Invalid" : "Unknown"}
-            </Badge>
-            {line.reason === undefined ? null : (
-              <span className="basis-full pl-9 font-sans text-prose text-muted-foreground">{line.reason}</span>
-            )}
-          </li>
-        ))}
-      </ul>
-    </ConfirmDialog>
+      lines={parsed.lines.map(({ line, text, status, reason }) => ({ line, text, reason, ...LINE_STATUS[status] }))}
+      empty={applied === 0}
+      onImport={() => void keymapStore.update((current) => importKeybinds(currentPlatform(), current, parsed))}
+      onClose={onClose}
+    />
   );
 }
 

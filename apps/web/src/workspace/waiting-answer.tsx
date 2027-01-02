@@ -1,7 +1,7 @@
+import { useNow } from "@doriface/ui";
 import type { HcConnection } from "@doriface/client";
 import { useEffect, useRef } from "react";
 import { useMachineName } from "../connection/attached-name.ts";
-import { useNow } from "./use-now.ts";
 import { askInDialog } from "../mesh/asked-in-dialog.ts";
 import { asksForDigits, pendingAnswer, typedQuestion } from "../mesh/groups.ts";
 import { refusalText } from "../mesh/join-answer-text.ts";

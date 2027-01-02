@@ -1,8 +1,8 @@
 import { cn, MOTION, useSurfaceRef } from "@doriface/ui";
 import { useRouter } from "@tanstack/react-router";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
-import { useEdgeSwipeBack } from "../workspace/edge-swipe-back.ts";
-import { useLeaveMotion } from "../workspace/leave-motion.ts";
+import { useEdgeSwipeBack } from "../transitions/edge-swipe-back.ts";
+import { useLeaveMotion } from "../transitions/leave-motion.ts";
 import { useOverlayTransition } from "../transitions/overlay.ts";
 import { SettingsInDialog } from "./settings-presentation.ts";
 import { useSettingsClose } from "./use-close-settings.ts";

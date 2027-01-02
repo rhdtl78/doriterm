@@ -1,45 +1,20 @@
-import {
-  type PointerEvent as ReactPointerEvent,
-  type RefObject,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { type PointerEvent as ReactPointerEvent, type RefObject, useCallback } from "react";
 import { useCommittedRef } from "../lib/use-committed-ref.ts";
-import { type Settle, useSettle } from "./drag-settle.ts";
-import { cancelTap, useClickLatch } from "./tab-drag-helpers.ts";
+import { type DragShown, useDragPress } from "./drag-press.ts";
 import { type ListDragState, measureRows, type RowSlot, rowLandingIndex, rowLandingTop } from "./list-drop-geometry.ts";
-
-/** Pointer travel before a press becomes a drag; less is still a click. The tab strip uses the same distances. */
-export const ROW_DRAG_THRESHOLD_PX = 4;
-/** On touch a swipe scrolls the list; a press held this long lifts the row instead. */
-export const ROW_TOUCH_HOLD_MS = 300;
-const TOUCH_SLOP_PX = 8;
 
 interface Press {
   readonly id: string;
   readonly from: number;
-  readonly pointerId: number;
   readonly touch: boolean;
   readonly startY: number;
-  readonly startX: number;
-  armed: boolean;
   clientY: number;
   clientX: number;
   dragging: { readonly slots: readonly RowSlot[]; readonly gap: number; readonly listTop: number } | null;
 }
 
-export interface ListDrag {
-  readonly drag: ListDragState | null;
-  readonly settle: Settle | null;
-  /** The row a held touch has lifted, before it moves. */
-  readonly lifted: string | null;
+export interface ListDrag extends DragShown<ListDragState> {
   readonly onPointerDown: (event: ReactPointerEvent<HTMLElement>, id: string, index: number) => void;
-  /** Whether a touch press is under way, so the list can keep the browser's own long-press menu out of it. */
-  readonly touching: () => boolean;
-  /** Swallows the click that ends a drag, so dropping a row never opens it. */
-  readonly onClickCapture: (event: { stopPropagation(): void; preventDefault(): void }) => void;
 }
 
 export interface ListDragOptions {
@@ -65,15 +40,8 @@ export function useListDrag(
   ids: readonly string[],
   options: ListDragOptions,
 ): ListDrag {
-  const [drag, setDrag] = useState<ListDragState | null>(null);
-  const [settle, setSettle] = useSettle();
-  const [lifted, setLifted] = useState<string | null>(null);
-  const press = useRef<Press | null>(null);
-  const { arm: swallowNextClick, onClickCapture } = useClickLatch();
-  const stop = useRef<() => void>(() => undefined);
+  const { shown, press, setDrag, setSettle, swallowNextClick, begin } = useDragPress<Press, ListDragState>(ids);
   const latest = useCommittedRef(options);
-
-  const end = useCallback(() => stop.current(), []);
 
   const update = useCallback(() => {
     const current = press.current;
@@ -91,16 +59,14 @@ export function useListDrag(
     };
     setDrag(next);
     return next;
-  }, [list]);
+  }, [list, press, setDrag]);
 
   const finish = useCallback(
     (commit: boolean) => {
       const current = press.current;
-      const last = current === null || current.dragging === null ? null : update();
-      end();
-      if (last === null) return;
-      const point = current === null ? null : { clientX: current.clientX, clientY: current.clientY };
-      const taken = commit && (point === null || latest.current.canDrop?.(point) !== false);
+      const last = update();
+      if (current === null || last === null) return;
+      const taken = commit && latest.current.canDrop?.(current) !== false;
       swallowNextClick();
       const to = taken ? last.to : last.from;
       const landed = taken ? rowLandingTop(last) : (last.slots[last.from]?.top ?? 0);
@@ -108,106 +74,47 @@ export function useListDrag(
       setSettle({ id: last.id, offset, running: false });
       if (to !== last.from) latest.current.onMove?.(last.id, to);
     },
-    [end, latest, setSettle, swallowNextClick, update],
+    [latest, press, setSettle, swallowNextClick, update],
   );
 
   const onPointerDown = useCallback(
     (event: ReactPointerEvent<HTMLElement>, id: string, index: number) => {
-      if (event.button !== 0 || press.current !== null || latest.current.onMove === undefined) return;
+      if (event.button !== 0 || !event.isPrimary || press.current !== null || latest.current.onMove === undefined)
+        return;
       if (event.target instanceof Element && event.target.closest("[data-drag-ignore]") !== null) return;
+      const { clientX, clientY } = event;
       const touch = event.pointerType === "touch";
-      const current: Press = {
-        id,
-        from: index,
-        pointerId: event.pointerId,
-        touch,
-        startY: event.clientY,
-        startX: event.clientX,
-        armed: !touch,
-        clientY: event.clientY,
-        clientX: event.clientX,
-        dragging: null,
+      const current: Press = { id, from: index, touch, startY: clientY, clientY, clientX, dragging: null };
+      const at = (moved: PointerEvent): void => {
+        current.clientY = moved.clientY;
+        current.clientX = moved.clientX;
       };
-      press.current = current;
-      const hold = touch
-        ? window.setTimeout(() => {
-            current.armed = true;
-            setLifted(id);
-          }, ROW_TOUCH_HOLD_MS)
-        : 0;
-      const onMoveEvent = (move: PointerEvent): void => {
-        if (move.pointerId !== current.pointerId) return;
-        current.clientY = move.clientY;
-        current.clientX = move.clientX;
-        const travel = Math.hypot(move.clientX - current.startX, move.clientY - current.startY);
-        if (!current.armed) {
-          if (travel > TOUCH_SLOP_PX) end();
-          return;
-        }
-        if (current.dragging === null) {
-          const element = list.current;
-          if (element === null || travel < ROW_DRAG_THRESHOLD_PX) return;
-          current.dragging = { ...measureRows(element), listTop: element.getBoundingClientRect().top };
-          window.getSelection()?.removeAllRanges();
-          latest.current.onStart?.();
-        }
-        update();
-      };
-      const onUp = (up: PointerEvent): void => {
-        if (up.pointerId !== current.pointerId) return;
-        if (!current.touch || !current.armed || current.dragging !== null) return finish(true);
-        // A lifted row let go where it was: its menu opens instead of a tap opening it. Cancelling the touchend that
-        // follows keeps the browser from sending the tap's mouse events, whose mousedown would close the menu at once.
-        swallowNextClick();
-        window.addEventListener("touchend", cancelTap, { once: true, passive: false, capture: true });
-        end();
-        latest.current.onHoldRelease?.(current.id, up.clientX, up.clientY);
-      };
-      const onCancel = (cancel: PointerEvent): void => {
-        if (cancel.pointerId === current.pointerId) finish(false);
-      };
-      const onKey = (key: KeyboardEvent): void => {
-        if (key.key !== "Escape" || current.dragging === null) return;
-        key.preventDefault();
-        key.stopPropagation();
-        finish(false);
-      };
-      const onBlur = (): void => finish(false);
       const onScroll = (): void => void update();
-      // Once a held touch has lifted the row, moving the finger drags it instead of scrolling the list.
-      const onTouchMove = (touchMove: TouchEvent): void => {
-        if (current.armed && touchMove.cancelable) touchMove.preventDefault();
-      };
-      window.addEventListener("pointermove", onMoveEvent);
-      window.addEventListener("pointerup", onUp);
-      window.addEventListener("pointercancel", onCancel);
-      window.addEventListener("keydown", onKey, { capture: true });
-      window.addEventListener("blur", onBlur);
       window.addEventListener("scroll", onScroll, { capture: true, passive: true });
-      if (touch) window.addEventListener("touchmove", onTouchMove, { passive: false });
-      stop.current = () => {
-        window.clearTimeout(hold);
-        window.removeEventListener("pointermove", onMoveEvent);
-        window.removeEventListener("pointerup", onUp);
-        window.removeEventListener("pointercancel", onCancel);
-        window.removeEventListener("keydown", onKey, { capture: true });
-        window.removeEventListener("blur", onBlur);
-        window.removeEventListener("scroll", onScroll, { capture: true });
-        window.removeEventListener("touchmove", onTouchMove);
-        press.current = null;
-        stop.current = () => undefined;
-        setDrag(null);
-        setLifted(null);
-      };
+      begin(event, current, {
+        onMove: (moved) => {
+          at(moved);
+          const element = list.current;
+          if (current.dragging === null && element !== null) {
+            current.dragging = { ...measureRows(element), listTop: element.getBoundingClientRect().top };
+            window.getSelection()?.removeAllRanges();
+            latest.current.onStart?.();
+          }
+          update();
+        },
+        onDrop: (up) => {
+          at(up);
+          finish(true);
+        },
+        onHoldRelease: (held, x, y) => latest.current.onHoldRelease?.(held, x, y),
+        onCancel: () => finish(false),
+        onEnd: () => {
+          window.removeEventListener("scroll", onScroll, { capture: true });
+        },
+      });
     },
-    [end, finish, latest, list, swallowNextClick, update],
+    [begin, finish, latest, list, press, update],
   );
 
-  // A row that comes or goes mid-drag changes every index, so the drag gives up.
-  const order = ids.join("\n");
-  useEffect(() => end, [order, end]);
-
-  const touching = useCallback(() => press.current?.touch === true, []);
-
-  return { drag, settle, lifted, touching, onPointerDown, onClickCapture };
+  return { ...shown, onPointerDown };
 }

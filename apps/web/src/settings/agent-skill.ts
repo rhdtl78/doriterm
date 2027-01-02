@@ -1,6 +1,5 @@
 import type { HcConnection } from "@doriface/client";
 import {
-  HcRpcError,
   HOST_INFO_DOC,
   isJsonObject,
   parseHostInfo,
@@ -10,6 +9,7 @@ import {
   SKILL_REQUEST_DOC,
   type SkillStatus,
   skillsOf,
+  isConflict,
 } from "@doriface/protocol";
 import type { DocHeard } from "../roster/roster.ts";
 
@@ -103,8 +103,6 @@ export async function readSkill(
   }
 }
 
-const conflict = (error: unknown): boolean => error instanceof HcRpcError && error.kind === "conflict";
-
 async function writeRequest(link: SkillLink, machine: string | undefined, request: string): Promise<void> {
   const write = async (): Promise<void> => {
     const { version } = await link.call("doc.get", { name: SKILL_REQUEST_DOC, ...where(machine) });
@@ -114,7 +112,7 @@ async function writeRequest(link: SkillLink, machine: string | undefined, reques
     await write();
   } catch (error) {
     // Another write came first: read the version it left and write once more.
-    if (!conflict(error)) throw error;
+    if (!isConflict(error)) throw error;
     await write();
   }
 }

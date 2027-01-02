@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { CloseCode, SecureLinkError } from "@doriface/crypto";
 import { memoryLinkPair } from "@doriface/crypto/testing";
 import { RelayCloseError } from "@doriface/relay-client";
-import type { MemberEntry } from "./authorize-index.ts";
+import type { MemberEntry } from "../state/authorize-index.ts";
 import { DialPolicy } from "./dial-policy.ts";
 import { MemberDialer } from "./member-dialer.ts";
 import { FakeClock, seededRandom } from "./testing/fake-clock.ts";

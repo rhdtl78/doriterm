@@ -1,7 +1,6 @@
-import { Button, StatusBarItem } from "@doriface/ui";
+import { Button, StatusBarItem, useNow } from "@doriface/ui";
 import { SquareTerminal, X } from "lucide-react";
 import { endedLineDetail, endedLineLabel, endedNotices, useEndedNotices } from "./ended-notice.ts";
-import { useNow } from "./use-now.ts";
 
 /**
  * The workspace's line for a terminal ended from outside, in the status bar until the person dismisses it. It sits

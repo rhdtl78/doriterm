@@ -5,7 +5,7 @@ import {
   type MemberEntry,
   type NamingEntry,
   type RevokedEntry,
-} from "../mesh/authorize-index.ts";
+} from "./authorize-index.ts";
 import { isRecord, MESH_FILE } from "./files.ts";
 import { type ToldJoin, toldJoinOf } from "./join-log.ts";
 

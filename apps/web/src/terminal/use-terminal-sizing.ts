@@ -1,9 +1,9 @@
+import { useStableCallback } from "@doriface/ui";
 import type { TerminalStream } from "@doriface/client";
 import type { WTerm } from "@wterm/react";
 import { type RefObject, useEffect, useMemo, useState } from "react";
 import { single, type TerminalConfig } from "../ghostty/config.ts";
 import { useTerminalConfig } from "../ghostty/config-store.ts";
-import { useStableCallback } from "../workspace/use-stable-callback.ts";
 import { HostSize } from "./host-size.ts";
 import { keyboardHeight } from "./keyboard-inset.ts";
 import { pinchedConfig, usePinchFontSize } from "./pinch-font-store.ts";

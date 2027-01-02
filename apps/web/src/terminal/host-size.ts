@@ -54,6 +54,10 @@ export class HostSize {
   readonly #touch: boolean;
   #watching: boolean;
   #focused = false;
+  /** Whether a stream has attached: a focus lost before the first one is nothing its program needs to hear. */
+  #joined = false;
+  /** This view lost the focus with no stream to tell the core on, so the program still takes it for focused. */
+  #lossUntold = false;
   /** The grid's latest size while a hold is on; null when nothing was held. */
   #held: GridSize | null = null;
   #holding = false;
@@ -196,8 +200,9 @@ export class HostSize {
   /**
    * The core answered an attach with the pty's size. A reattach after a reconnect names whether the view is in use (the
    * focused pane, in a focused window): that one was the active viewer before the drop, and its FOCUS makes it so again,
-   * so the core applies its size now. One in the background sends no FOCUS, which would report focus-in to its program,
-   * and no size while another viewer leads (#2390). A page opened behind the window in use names it too (#4794). A fit
+   * so the core applies its size now. One in the background sends no gained FOCUS, which would report focus-in to its
+   * program, and no size while another viewer leads (#2390); a focus it lost while the link was down is told now, since
+   * nothing else tells the program (#5148). A page opened behind the window in use names it too (#4794). A fit
    * while the attach was in flight goes as any resize does.
    */
   attached(
@@ -216,8 +221,10 @@ export class HostSize {
     this.#given = [answer.asked];
     // Reset #sent to the live pty size so a later hold release never skips sending a size that matches a prior stream (#3594).
     this.#sent = answer.size;
-    this.ptySized(stream, view, answer.size);
+    this.ptySized(stream, view, answer.size, undefined, false);
     if (answer.reattach === "in use") this.focus(stream, true);
+    else if (this.#lossUntold) this.focus(stream, false);
+    this.#joined = true;
     if (own.cols !== answer.asked.cols || own.rows !== answer.asked.rows) this.resize(stream, own.cols, own.rows);
   }
 
@@ -263,7 +270,8 @@ export class HostSize {
     if (stream?.resize(grid.cols, grid.rows) !== true) return;
     this.#sent = grid;
     this.#given.push(grid);
-    if (this.#given.length > 8) this.#given = this.#given.slice(-8);
+    // Forgotten as the core names them (ptySized), however many are on their way; this is for a core that never does.
+    if (this.#given.length > 1_000) this.#given = this.#given.slice(-1_000);
     for (const listener of this.#sentListeners) listener(grid);
   }
 
@@ -297,7 +305,8 @@ export class HostSize {
         this.#sendUnsent(stream);
       }
     }
-    if (!this.#watching || !gained) stream?.focus(gained);
+    if (this.#watching && gained) this.#lossUntold = false;
+    else this.#lossUntold = stream?.focus(gained) !== true && !gained && this.#joined;
   }
 
   /**
@@ -326,9 +335,10 @@ export class HostSize {
    * background desktop pane that gave the core this size leads and follows its own box; any other size belongs to another
    * viewer, which this view draws at so full-width TUI footers never wrap into ghost rows (#2974, #3594). `leads` is the
    * core's own word on a stream with ordered size control (#4098); without it, leading is read from the sizes this view
-   * gave.
+   * gave. `news` is false for a size that is only read, not one the pty has just changed to: it can be from before this
+   * view was used, so a desk view in use does not draw at it (#5562).
    */
-  ptySized(stream: SizedStream | null, view: ViewGrid, size: GridSize, leads?: boolean): void {
+  ptySized(stream: SizedStream | null, view: ViewGrid, size: GridSize, leads?: boolean, news = true): void {
     this.#view = view;
     if (stream === null) return;
     this.#sent = size;
@@ -336,9 +346,11 @@ export class HostSize {
     if (this.#touch) {
       // A phone in use draws its own grid while it leads; once another viewer took the size it follows, as one that only
       // watches does, until it is used again (#2976).
-      if (!this.#watching && !this.#followingPty && (leads ?? matched >= 0)) return;
-    } else if (!this.#background && this.#focused && !this.#followingPty) {
-      return;
+      if (!this.#watching && !this.#followingPty && (leads ?? matched >= 0)) return this.#named(matched);
+    } else if (!this.#background && this.#focused && !this.#followingPty && (leads ?? (matched >= 0 || !news))) {
+      // The view in use keeps its box while the pty has its size. Once another viewer was used, the program draws for that
+      // one's grid, and in this one its redraw would write over lines that never reached the history (#5562).
+      return this.#named(matched);
     }
     this.#leads = leads ?? matched >= 0;
     // The core may say this view leads at a size it has not given yet (its preference applied on taking control).
@@ -366,6 +378,11 @@ export class HostSize {
       }
     }
     if (this.#background) this.#sendUnsent(stream);
+  }
+
+  /** The core named one of the sizes this view gave: those sent before it are behind the core now. */
+  #named(matched: number): void {
+    if (matched > 0) this.#given = this.#given.slice(matched);
   }
 
   /** Called before each person's input is sent: the first one makes this view the one in use. */

@@ -1,6 +1,6 @@
-import { isSameOrigin } from "../config/origin.ts";
 import { isUpdateChannel, type UpdateChannel, type UpdateNotice, type UpdateStatus } from "@doriface/protocol/desktop";
 import type { IpcSender } from "./ipc-handlers.ts";
+import { assertAppFrame } from "./app-frame.ts";
 
 /** The update channel and status (#1969); undefined members mean a build with no updater (a checkout). */
 export interface UpdateDeps {
@@ -26,11 +26,6 @@ export interface UpdateHandlers {
   autoInstall(event: IpcSender): boolean | null;
   setAutoInstall(event: IpcSender, candidate: unknown): boolean;
   takeNotice(event: IpcSender): UpdateNotice | null;
-}
-
-function assertAppFrame(event: IpcSender, origin: string): void {
-  const url = event.senderFrame?.url ?? "";
-  if (!isSameOrigin(url, origin)) throw new Error(`refused IPC from ${url === "" ? "a detached frame" : url}`);
 }
 
 /** Every handler refuses senders outside the app origin before doing anything, as ipc-handlers.ts does. */

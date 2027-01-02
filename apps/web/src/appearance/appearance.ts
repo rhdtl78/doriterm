@@ -32,7 +32,7 @@ function load(storage: Pick<Storage, "getItem">): Appearance {
 }
 
 const systemDark = (): boolean => matchMedia(DARK_QUERY).matches;
-const systemReducesMotion = (): boolean => matchMedia(REDUCED_MOTION_QUERY).matches;
+export const systemReducesMotion = (): boolean => matchMedia(REDUCED_MOTION_QUERY).matches;
 
 /**
  * Writes the theme on screen as variables onto <html>, so the UI and every terminal re-theme without a reload, and the

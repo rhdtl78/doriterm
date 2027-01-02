@@ -104,20 +104,14 @@ export function ownerSurfaces({
                 version: HOST_VERSION,
               }),
         // Each MCP session gets its own connection to this host's core, as an hc session gets its own pipe.
-        openHc: async () => {
+        openHc: () => {
           const target = {
             hc: options.hc,
             session: options.session,
             env: options.env,
             handshakeTimeoutMs: options.hcHandshakeTimeoutMs,
           };
-          const child = spawnHcLink(target);
-          try {
-            return await openOnCore(child, target);
-          } catch (error) {
-            child.close();
-            throw error;
-          }
+          return openOnCore(spawnHcLink(target), target);
         },
       });
     },

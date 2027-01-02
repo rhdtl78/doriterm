@@ -1,11 +1,14 @@
 import { useMachineName } from "../connection/attached-name.ts";
 import type { HcConnection } from "@doriface/client";
 import type { MeshStatus } from "@doriface/protocol";
-import { Notice, SettingRow, Skeleton } from "@doriface/ui";
+import { Notice, SettingRow, Skeleton, useNow } from "@doriface/ui";
 import { type ReactNode, use, useSyncExternalStore } from "react";
 import type { ConnectionSettings } from "../connection/settings.ts";
 import { connectionStore, useConnection } from "../connection/store.ts";
-import { ExpiredJoinRow, MeshBanners, PendingRow, RemovedRows } from "../mesh/attention.tsx";
+import { ExpiredJoinRow } from "../mesh/expired-join-row.tsx";
+import { MeshBanners } from "../mesh/mesh-banners.tsx";
+import { PendingRow } from "../mesh/pending-row.tsx";
+import { RemovedRows } from "../mesh/removed-rows.tsx";
 import { disagreement, joinGroups, meshGroups } from "../mesh/groups.ts";
 import { MemberRow } from "../mesh/mesh-rows.tsx";
 import { BrowserMemberList } from "./browser-members.tsx";
@@ -13,8 +16,7 @@ import { holderOf } from "../mesh/mesh-reader.ts";
 import { useMesh } from "../mesh/use-mesh.ts";
 import { useMeshRevoke } from "../mesh/use-mesh-revoke.ts";
 import { MeshPicker } from "./mesh-picker.tsx";
-import { useNow } from "../workspace/use-now.ts";
-import { sectionStackClass } from "./row-classes.ts";
+import { sectionStackClass } from "../appearance/row-classes.ts";
 import { OpenSettingsSection } from "./settings-presentation.ts";
 import { Subgroup } from "./settings-layout.tsx";
 

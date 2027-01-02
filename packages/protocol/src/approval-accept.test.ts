@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { Terminal } from "./__generated__/hc-api.ts";
 import { type AcceptMark, acceptMarkOf, checkAccept, markAccept } from "./approval-accept.ts";
 import { markApproval } from "./approval-prompt.ts";
+import { HcRpcError } from "./jsonrpc.ts";
 import {
   recorded,
   personOnly,
@@ -16,16 +17,16 @@ import {
   YES,
   agents,
   machine,
+  machineOver,
   codeOf,
 } from "./testing/accepting.ts";
 import { MemoryApprovalCore } from "./testing/approval-core.ts";
 import { CLAUDE_BLOCKED } from "./testing/approval-terminal.ts";
 import { CODEX_NOTES_SCREEN, CODEX_QUESTION_SCREEN } from "./testing/prompt-screens.ts";
+import { TrustProgram } from "./testing/trust-program.ts";
 
 describe("an option is chosen by its exact label", () => {
   test.each([
-    ["a trust question", CLAUDE_BLOCKED, TRUST, YES, ["down", "enter"]],
-    ["a trust question, declined", CLAUDE_BLOCKED, TRUST, "No, exit", ["enter"]],
     ["a permission", CLAUDE_BLOCKED, BASH, "Yes", ["1"]],
     ["a plan", CLAUDE_BLOCKED, PLAN, "Yes, manually approve edits", ["2"]],
     ["a choice", QUESTION, CHOICE, "SQLite", ["2"]],
@@ -58,7 +59,8 @@ describe("an option is chosen by its exact label", () => {
   });
 
   test("the caller's own keys go in only when they are the option's", async () => {
-    const box = machine(agents(), TRUST);
+    const program = new TrustProgram();
+    const box = machineOver(program, program.pause);
     expect(await codeOf(box.accept([YES], { keys: ["enter"] }))).toBe("usage");
     expect(box.keys()).toEqual([]);
     await box.accept([YES], { keys: ["down", "enter"] });
@@ -147,6 +149,24 @@ describe("the prompt it was chosen on", () => {
     expect(box.keys()).toEqual(["1"]);
   });
 
+  test("a program that ended, or was removed with its terminal: the caller hears so", async () => {
+    const box = machine(agents(), BASH);
+    const press = box.core.keys.bind(box.core);
+    box.core.keys = async (at, keys) => {
+      await press(at, keys);
+      box.core.show({ ...agents(), state: "finished", status: null }, "$ ");
+    };
+    await expect(box.accept(["Yes"])).rejects.toThrow("its program ended");
+
+    const gone = machine(agents(), BASH);
+    const get = gone.core.terminal.bind(gone.core);
+    gone.core.terminal = async (at) => {
+      if (gone.keys().length > 0) throw new HcRpcError({ code: -32_000, message: "no", data: { kind: "not_found" } });
+      return get(at);
+    };
+    expect(await codeOf(gone.accept(["Yes"]))).toBe("not_closed");
+  });
+
   test("two agents at once: one of them presses", async () => {
     const box = machine(agents(), BASH);
     const codes = await Promise.all([codeOf(box.accept(["Yes"])), codeOf(box.accept(["Yes"]))]);
@@ -166,20 +186,18 @@ const judged = (terminal: Terminal, screen: string, mark: AcceptMark, typed: { k
 describe("the machine that holds the terminal judges the keys itself", () => {
   test("the option's own keys, for the prompt that was marked", async () => {
     const mark = markOf(agents(), TRUST, [YES]);
-    expect(await judged(agents(), TRUST, mark, { keys: ["down", "enter"] })).toBe("accepted");
+    expect(await judged(agents(), TRUST, mark, { keys: ["down"] })).toBe("accepted");
     expect(await judged(agents(), TRUST, mark, { keys: ["enter"] })).toBe("not_open");
-    expect(await judged(agents(), TRUST, { ...mark, labels: ["Yes"] }, { keys: ["down", "enter"] })).toBe("not_open");
-    expect(await judged(agents(), TRUST, { ...mark, prompt: "1000.1.0" }, { keys: ["down", "enter"] })).toBe(
-      "not_open",
-    );
+    expect(await judged(agents(), TRUST, { ...mark, labels: ["Yes"] }, { keys: ["down"] })).toBe("not_open");
+    expect(await judged(agents(), TRUST, { ...mark, prompt: "1000.1.0" }, { keys: ["down"] })).toBe("not_open");
     const later = { ...agents(), status_ms: 2000 };
-    expect(await judged(later, TRUST, mark, { keys: ["down", "enter"] })).toBe("not_open");
+    expect(await judged(later, TRUST, mark, { keys: ["down"] })).toBe("not_open");
   });
 
   test("the opener and the screen are its own, whatever the mark says", async () => {
     const mark = markOf(agents(), TRUST, [YES]);
     const persons = agents(CLAUDE_BLOCKED, { name: "opened-0a1b" });
-    expect(await judged(persons, TRUST, mark, { keys: ["down", "enter"] })).toBe("person_only");
+    expect(await judged(persons, TRUST, mark, { keys: ["down"] })).toBe("person_only");
     expect(await judged(agents(), personOnly("sudo-password"), mark, "secret")).toBe("person_only");
   });
 

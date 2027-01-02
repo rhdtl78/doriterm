@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { guardedLocalStorage, type StorageLike } from "../storage/guarded.ts";
 import { trackOnboardingStep } from "../telemetry/track.ts";
-import { type MachineIds, storedTerminalKey, tabAddress, tabKey, terminalKeyOn } from "../layout/tab-keys.ts";
+import { type MachineIds, storedTerminalKey, tabAddress, tabKey, terminalKeyOn } from "../roster/tab-keys.ts";
 import { Listeners } from "../storage/listeners.ts";
 
 /**

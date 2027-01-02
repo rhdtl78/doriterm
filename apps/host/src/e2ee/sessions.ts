@@ -2,7 +2,7 @@ import { base64urlEncode, CloseCode, type SecureLink, SessionKind } from "@dorif
 import { type PlanPolicy, requireWithin } from "@doriface/policy";
 import type { Link } from "../link.ts";
 import type { PushLink } from "../push/push-stream.ts";
-import type { AuthorizeIndex } from "../mesh/authorize-index.ts";
+import type { AuthorizeIndex } from "../state/authorize-index.ts";
 import type { DeviceStore } from "../state/devices.ts";
 import type { McpSwitch } from "../state/mcp-switch.ts";
 import type { MeshStore } from "../state/mesh.ts";

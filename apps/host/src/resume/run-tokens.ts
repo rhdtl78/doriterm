@@ -3,6 +3,7 @@
  * terminal's first process gets it and nothing else does. A run on another machine (`on`) gets none: a remote host must
  * never register a command that runs here.
  */
+import { isJsonObject } from "@doriface/protocol";
 import { field, rpcOf } from "../rpc-lines.ts";
 
 export const TOKEN_VAR = "OSC7577_TOKEN";
@@ -28,9 +29,6 @@ export interface RunTokens {
 /** 24 random bytes as base64url: 32 characters of the spec's alphabet, 192 bits. */
 export const mintToken = (): string => Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString("base64url");
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
 export function runTokens(started: (run: RunStarted) => void, mint: () => string = mintToken): RunTokens {
   const pending = new Map<string, Omit<RunStarted, "address">>();
   return {
@@ -38,11 +36,11 @@ export function runTokens(started: (run: RunStarted) => void, mint: () => string
       const request = rpcOf(payload);
       if (request?.method !== "terminal.run" || request.id === undefined || request.id === null) return undefined;
       const params = request.params ?? {};
-      if (!isObject(params)) return undefined;
+      if (!isJsonObject(params)) return undefined;
       const on = field(params, "on");
       if (typeof on === "string" && on !== "") return undefined;
       const env = params["env"] ?? {};
-      if (!isObject(env)) return undefined;
+      if (!isJsonObject(env)) return undefined;
       const token = mint();
       const name = params["name"];
       const identity = Object.fromEntries(

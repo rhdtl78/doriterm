@@ -3,7 +3,7 @@ import { Check } from "lucide-react";
 import { useState } from "react";
 import { languageName, languageShortName, recognitionLanguages, VOICE_LANGUAGES } from "../voice/voice-settings.ts";
 import { useVoiceSettings, voiceStore } from "../voice/voice-store.ts";
-import { listRowClass, rowDetailClass, rowValueClass } from "./row-classes.ts";
+import { listRowClass, rowDetailClass, rowValueClass } from "../appearance/row-classes.ts";
 import { LinkRow, Subgroup } from "./settings-layout.tsx";
 
 function LanguageOption({

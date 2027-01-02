@@ -122,7 +122,7 @@ describe("SessionResumer", () => {
     resumer.stop();
     await settle();
     expect(resuming).toEqual([true, false]);
-    expect(calls.abandoned).toEqual([]);
+    expect(calls).toMatchObject({ redials: 1, abandoned: [] });
     expect(resumer.active).toBe(false);
   });
 });

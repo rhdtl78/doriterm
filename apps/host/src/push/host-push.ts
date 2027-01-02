@@ -6,7 +6,7 @@ import type { UsageRecorder } from "../telemetry/usage-counts.ts";
 import { type CoreFeed, startCoreFeed } from "./core-feed.ts";
 import { PushService } from "./push-service.ts";
 import { type PushLink, servePushRefusal, servePushStream } from "./push-stream.ts";
-import { LOOPBACK_OWNER, SubscriptionStore } from "./subscriptions.ts";
+import { LOOPBACK_OWNER, SubscriptionStore } from "../state/push-subscriptions.ts";
 import { loadVapidKey } from "./vapid-key.ts";
 
 export interface HostPush {

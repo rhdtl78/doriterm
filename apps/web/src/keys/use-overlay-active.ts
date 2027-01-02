@@ -1,5 +1,5 @@
 import { useContext, useEffect } from "react";
-import { ActionsPaused } from "./dispatcher.ts";
+import { ActionsPaused } from "../device/actions-paused.ts";
 
 /** Workspace overlays leave the DOM and close their state when Settings pauses their owner. */
 export function useOverlayActive(onClose: () => void): boolean {

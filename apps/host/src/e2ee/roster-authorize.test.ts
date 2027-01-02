@@ -4,7 +4,7 @@ import { afterEach, expect, test } from "bun:test";
 import { DeviceStore } from "../state/devices.ts";
 import { cardBody } from "../state/mesh.ts";
 import { ownOf, removeSides, side } from "../testing/join-harness.ts";
-import { indexOf, AuthorizeIndex } from "../mesh/authorize-index.ts";
+import { indexOf, AuthorizeIndex } from "../state/authorize-index.ts";
 import { noiseOf, signPubOf } from "../testing/mesh-history.ts";
 import { sessionPeer } from "./authorize.ts";
 import { viewOf } from "@doriface/mesh";

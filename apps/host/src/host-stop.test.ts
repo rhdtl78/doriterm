@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { generateToken } from "./auth.ts";
 import { startHost } from "./host.ts";
-import { LOOPBACK_OWNER, SubscriptionStore } from "./push/subscriptions.ts";
+import { LOOPBACK_OWNER, SubscriptionStore } from "./state/push-subscriptions.ts";
 import { SKILL_RECHECK_MS } from "./skill/skill-recheck.ts";
 import type { AgentSkill } from "./skill/skill-host.ts";
 import type { StartTimer } from "./telemetry/daily-active.ts";

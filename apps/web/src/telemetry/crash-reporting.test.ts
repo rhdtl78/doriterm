@@ -1,7 +1,7 @@
+import { DISABLED_TELEMETRY_STATUS } from "../device/telemetry-backend.ts";
 import { DEFAULT_TELEMETRY_PREFERENCES, type TelemetryStatus } from "@doriface/telemetry";
 import { describe, expect, test } from "bun:test";
 import { crashSurface, startCrashReporting, webSentryBuild } from "./crash-reporting.ts";
-import { DISABLED_TELEMETRY_STATUS } from "./consent.ts";
 
 const OFF: TelemetryStatus = { ...DISABLED_TELEMETRY_STATUS, featureEnabled: true };
 const ON: TelemetryStatus = {

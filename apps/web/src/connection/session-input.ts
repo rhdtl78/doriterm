@@ -83,12 +83,12 @@ export class SessionInput {
     if (known !== undefined) return known;
     const ask = (queued: boolean): Promise<unknown> => this.#ask(queued, machine);
     const host = this.#host?.(machine) ?? NO_CLOCK;
-    const answers =
-      machine === undefined
-        ? new InputAnswers(ask, this.#uploading, this.#everyKey, host, (news) => this.#hush(news === "silent"), true)
-        : new InputAnswers(ask, this.#uploading, false, host, (news) => {
-            for (const listener of listeners) listener(this, machine, news);
-          });
+    const own = machine === undefined;
+    const tell = (news: AnswerNews): void => {
+      if (own) this.#hush(news === "silent");
+      for (const listener of listeners) listener(this, machine, news);
+    };
+    const answers = new InputAnswers(ask, this.#uploading, own && this.#everyKey, host, tell, own);
     this.#answers.set(machine, answers);
     return answers;
   }
@@ -154,9 +154,11 @@ export class SessionInput {
       at,
       lineBegun,
       blank,
+      runs,
       machine,
     }: Pick<Written, "kind" | "at" | "lineBegun"> & {
       readonly blank?: boolean;
+      readonly runs?: boolean;
       readonly machine?: string;
     },
     { notSent, late }: InputNotices,
@@ -174,7 +176,7 @@ export class SessionInput {
     if (this.#written.length > KEPT) this.#written.shift();
     if (!written) return false;
     this.#inputs += 1;
-    answers.wrote(this.#inputs, { kind, large, blank, last: this.#sent() - 1, late });
+    answers.wrote(this.#inputs, { kind, large, blank, runs, last: this.#sent() - 1, late });
     return true;
   }
 
@@ -230,9 +232,9 @@ export function watchSilence(changed: () => void): () => void {
   return () => hushed.delete(changed);
 }
 
-type Listener = (input: SessionInput, machine: string, news: AnswerNews) => void;
+type Listener = (input: SessionInput, machine: string | undefined, news: AnswerNews) => void;
 const listeners = new Set<Listener>();
-/** Tells what other machines answer to the questions behind the input written for them, on every connection. */
+/** Tells what each machine answers to the questions behind the input written for it, on every connection. */
 export function watchAnswers(listener: Listener): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);

@@ -1,3 +1,4 @@
+import { machineOf } from "@doriface/protocol";
 import { machineName } from "../connection/attached-name.ts";
 import type { HcConnection } from "@doriface/client";
 import type { Terminal, TerminalRunParams } from "@doriface/protocol";
@@ -6,7 +7,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { countAsAsked } from "../telemetry/track.ts";
 import { readDisplay } from "../terminal/display.ts";
 import { type Opening, openingCallsOf, openingTerminal, runWithAttach } from "../terminal/opening-attach.ts";
-import { machineOf } from "./model.ts";
 import { type OpeningSeen, placeable, watchOpenings } from "./opening-watch.ts";
 import { endingNow } from "./session-actions.ts";
 import { failureNotice, startTerminal } from "./start-on.ts";

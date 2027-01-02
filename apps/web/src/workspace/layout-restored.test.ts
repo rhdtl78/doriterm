@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { layoutsRestored, LAYOUT_LOADING, unreadLayouts, unreadOf } from "./use-layout-docs.ts";
+import { layoutsRestored, LAYOUT_LOADING, unreadLayouts, unreadOf } from "../layout/use-layout-docs.ts";
 
 const FAILED = "doc.get did not answer in time";
 

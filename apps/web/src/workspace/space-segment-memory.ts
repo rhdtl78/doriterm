@@ -1,5 +1,5 @@
 import { guardedLocalStorage, type StorageLike } from "../storage/guarded.ts";
-import type { PhoneRoute } from "./phone-route.ts";
+import type { PhoneRoute } from "../layout/phone-route.ts";
 
 const KEY = "doriterm.phone.space-tabs";
 

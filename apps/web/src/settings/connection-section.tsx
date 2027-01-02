@@ -2,6 +2,7 @@ import { Input, SegmentedControl, SettingRow } from "@doriface/ui";
 import { useState } from "react";
 import { type ConnectionMode, type ConnectionSettings, DEV_BUILD } from "../connection/settings.ts";
 import { connectionStore } from "../connection/store.ts";
+import { addressOf } from "./host-route.ts";
 
 const MODES = [
   { value: "relay", label: "Relay" },
@@ -9,9 +10,6 @@ const MODES = [
 ] as const;
 
 type TextField = "loopbackUrl" | "token";
-
-/** A relay as people read it: its host name, without the scheme. */
-const relayHost = (url: string): string => (URL.canParse(url) ? new URL(url).host : url);
 
 /** The part of the connection store the Advanced form uses: the settings it reads and the edit that saves one field. */
 export interface ConnectionFormStore {
@@ -93,7 +91,7 @@ export function ConnectionSection() {
       description="Works from anywhere and only forwards encrypted traffic."
       control={
         <span data-selectable className="font-mono text-prose text-muted-foreground">
-          {relayHost(draft.relayUrl)}
+          {addressOf(draft.relayUrl)}
         </span>
       }
     />

@@ -5,8 +5,7 @@ import { DisconnectMachineDialog } from "./disconnect-machine.tsx";
 import { Command } from "./mesh-rows.tsx";
 import { shownName } from "./shown-name.ts";
 import { useMeshRevoke } from "./use-mesh-revoke.ts";
-
-const dayOf = (iso: string): string => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+import { dayOf } from "../storage/day-of.ts";
 
 export const joinedTitle = ({ name, unasked }: MeshNotice): string =>
   `"${shownName(name)}" joined ${unasked === true ? "your mesh, and nobody was asked" : "the mesh"}`;

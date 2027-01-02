@@ -1,5 +1,5 @@
 import { type Authorization, base64urlEncode, type ClientHello, CloseCode, type Stream } from "@doriface/crypto";
-import type { AuthorizeIndex, MemberEntry } from "../mesh/authorize-index.ts";
+import type { AuthorizeIndex, MemberEntry } from "../state/authorize-index.ts";
 import type { DeviceStore } from "../state/devices.ts";
 
 const refuse = (reason: string): Authorization => ({ accept: false, closeCode: CloseCode.UnknownDevice, reason });

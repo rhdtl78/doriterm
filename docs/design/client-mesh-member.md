@@ -41,7 +41,7 @@ learns, and membership is `viewOf(records)` over that set.
 
 One roster, one generation-consistent `AuthorizeIndex`, a signed role on the member card, shared collision and cap
 accounting across both kinds, and the machine-device refusal preserved and asserted by name
-(`apps/host/src/mesh/authorize-index.ts:188`). A role change is a new admission, never an inference. Two indexes are
+(`apps/host/src/state/authorize-index.ts:188`). A role change is a new admission, never an inference. Two indexes are
 rejected because they can disagree unobservably at the same generation.
 
 ## 4. What a client can actually do, said plainly

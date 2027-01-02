@@ -63,7 +63,8 @@ const DEFAULT_RELEASE_IO: ReleaseIo = {
 export type LockStep = "waiting" | "observed" | "published" | "stale" | "acquired" | "released";
 export type LockStepHook = (step: LockStep, generation: number) => void;
 
-const errorCode = (error: unknown): unknown => (error instanceof Error && "code" in error ? error.code : undefined);
+export const errorCode = (error: unknown): unknown =>
+  error instanceof Error && "code" in error ? error.code : undefined;
 
 /** How long a delete-pending file is waited for before its EPERM counts as a real one (#464). */
 export const DELETE_PENDING_WAIT_MS = 1000;

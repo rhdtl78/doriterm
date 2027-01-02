@@ -5,7 +5,7 @@ import { FolderX, GitBranch, GitFork, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { InspectorContext, InspectorTabSpec } from "../inspector/inspector-registry.ts";
 import { useMachinesContext } from "../roster/use-machines.ts";
-import { useSpaceSelection } from "../workspace/space-selection.ts";
+import { useSpaceSelection } from "../layout/space-selection.ts";
 import { trackFeatureUsed } from "../telemetry/track.ts";
 import { addWorktree, removeWorktree, useWorktrees } from "./use-worktrees.ts";
 import { stateWords, worktreeRows, type WorktreeRow } from "./worktree-rows.ts";

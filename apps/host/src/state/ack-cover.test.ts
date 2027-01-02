@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { hashOf, type Signed, viewOf } from "@doriface/mesh";
-import { AuthorizeIndex, indexOf } from "../mesh/authorize-index.ts";
+import { AuthorizeIndex, indexOf } from "./authorize-index.ts";
 import { meshOf, type Peer, peer, Signer, storeOf } from "../mesh/testing/mesh-peers.ts";
 import type { MeshStore } from "./mesh.ts";
 import { headsOf } from "./mesh-tx.ts";

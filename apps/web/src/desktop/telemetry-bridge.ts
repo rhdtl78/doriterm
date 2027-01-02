@@ -1,3 +1,4 @@
+import { DISABLED_TELEMETRY_STATUS, type HostSyncStatus, type TelemetryBackend } from "../device/telemetry-backend.ts";
 import {
   isRecord,
   parseClientForgetResult,
@@ -6,7 +7,6 @@ import {
   type TelemetryPreferences,
 } from "@doriface/telemetry";
 import { bridgeMethod } from "./bridge.ts";
-import { DISABLED_TELEMETRY_STATUS, type HostSyncStatus, type TelemetryBackend } from "../telemetry/consent.ts";
 
 function parseHostSync(value: unknown): HostSyncStatus {
   if (!isRecord(value)) return { state: "unavailable", reason: "the desktop app returned no sync status" };

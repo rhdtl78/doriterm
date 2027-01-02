@@ -1,11 +1,10 @@
 import { type MeshMemberStatus, meshRevokeCommand, replacedMachineText } from "@doriface/protocol";
-import { IconButton, SettingRow, TechnicalDetails, cn } from "@doriface/ui";
+import { IconButton, SettingRow, TechnicalDetails, cn, formatAge } from "@doriface/ui";
 import { Check, Copy, Monitor, Server } from "lucide-react";
 import { Fragment, useEffect, useState } from "react";
 import type { MeshRevoke } from "../desktop/mesh-revoke.ts";
-import { describeProblem, type Problem } from "../problems/problem.ts";
+import { describeProblem, type Problem } from "./problem.ts";
 import { DisconnectMachineButton } from "./disconnect-machine.tsx";
-import { formatAge } from "../workspace/model.ts";
 import { REACH_LABEL, reachOf } from "./reach.ts";
 
 export type NameOf = (hostId: string) => string;

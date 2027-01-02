@@ -1,5 +1,5 @@
 import type { DirEntry } from "@doriface/protocol";
-import { ago } from "../devices/devices-model.ts";
+import { ago } from "@doriface/ui";
 
 /** A Files folder (`/`, `/src`) under the space's folder, as the path hc reads. */
 export const folderPath = (root: string, folder: string): string =>

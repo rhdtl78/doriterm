@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { HcRpcError, type JsonObject, type Terminal, type TerminalLabelParams } from "@doriface/protocol";
 import type { DocEdit } from "@doriface/protocol/layout";
-import { layoutSpaces, type ListedSpace } from "./model.ts";
+import { layoutSpaces } from "./model.ts";
+import type { ListedSpace } from "../layout/listed-space.ts";
 import { renameRefusal, renameSpace, spaceNameProblem } from "./space-rename.ts";
-import type { MachineLayout } from "./use-layout-docs.ts";
+import type { MachineLayout } from "../layout/use-layout-docs.ts";
 
 const terminal = (fields: Partial<Terminal>): Terminal => ({
   address: "t1",

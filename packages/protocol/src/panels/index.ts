@@ -12,6 +12,7 @@ export type {
   FilesState,
   Target,
   ViewerScroll,
+  ViewerSelection,
   ViewerState,
   ViewerZoom,
 } from "./state.ts";

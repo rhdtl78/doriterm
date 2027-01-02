@@ -1,6 +1,13 @@
-import { cn, DURATION, motionTiming, useShownAfter, type MotionTiming } from "@doriface/ui";
+import {
+  cn,
+  DURATION,
+  motionTiming,
+  useShownAfter,
+  type MotionTiming,
+  LoadingStatus,
+  type LoadingStatusProps,
+} from "@doriface/ui";
 import { type RefObject, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
-import { LoadingStatus, type LoadingStatusProps } from "./loading-status.tsx";
 import { TerminalOpeningMatrix, useOpeningReducedMotion } from "./terminal-opening-matrix.tsx";
 
 /** Compositor-only fade-in timing for the terminal opening stage: smooth decelerate without a frame-1 pop. */

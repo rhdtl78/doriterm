@@ -1,3 +1,4 @@
+import { messageOf } from "@doriface/protocol";
 import { base64urlEncode, CloseCode, type HostIdentity } from "@doriface/crypto";
 import { type CardBody, hashOf, type Signed, type View, verifyCard } from "@doriface/mesh";
 import { byDeadline, JoinRefused, type MeshLines, recordLines } from "@doriface/mesh/join";
@@ -136,7 +137,7 @@ export async function serveRoster(lines: MeshLines, remoteStatic: Uint8Array, de
     lines.detach();
     lines.close(1000, "the roster is current");
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
+    const reason = messageOf(error);
     deps.log(`mesh: close code=4401 source=roster: ${reason}`);
     lines.refuse(CloseCode.UnknownDevice, reason);
     throw error;

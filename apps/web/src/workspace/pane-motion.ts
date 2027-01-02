@@ -4,8 +4,8 @@ import { isPaneResizing } from "../layout/pane-resizing.ts";
 import type { Direction } from "../layout/neighbor.ts";
 import type { Rect } from "../layout/rects.ts";
 import { lastPointerKind } from "../layout/pointer-kind.ts";
-import { layoutMotion, layoutMoveStarted } from "./layout-motion.ts";
-import { motionsOf } from "./motion-target.ts";
+import { layoutMotion, layoutMoveStarted } from "../layout/layout-motion.ts";
+import { motionsOf } from "../transitions/motion-target.ts";
 import type { Bump } from "./use-pane-moves.ts";
 
 /**

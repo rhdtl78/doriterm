@@ -63,13 +63,15 @@ export async function echoAll(mesh: Mesh, names: readonly string[]): Promise<rea
 }
 
 /** Waits until every host's core lists every other host as a connected machine, which is the mesh converged. */
-export async function untilFullMesh(mesh: Mesh, names: readonly string[]): Promise<void> {
-  await mesh.until(`every one of ${names.length} hosts lists the other ${names.length - 1} as connected`, async () => {
+export async function untilFullMesh(mesh: Mesh, names: readonly string[], ms?: number, said = ""): Promise<void> {
+  const full = async (): Promise<boolean> => {
     const lists = await Promise.all(
       names.map(async (name) => (await (await mesh.core(name)).call("machine.list")).machines),
     );
     return lists.every(
       (machines) => machines.filter((machine) => machine.state === "connected").length === names.length - 1,
     );
-  });
+  };
+  const what = `every one of ${names.length} hosts lists the other ${names.length - 1} as connected${said}`;
+  await mesh.until(what, full, ms);
 }

@@ -43,7 +43,7 @@ it("refuses an import that points against the architecture", () => {
     ["apps/web/src/storage/a.ts", "../connection/store.ts"],
     ["apps/web/src/roster/a.ts", "../terminal/output-pacer.ts"],
     ["apps/web/src/terminal/a.ts", "../workspace/model.ts"],
-    ["apps/web/src/brand-new/a.ts", "../settings/row-classes.ts"],
+    ["apps/web/src/brand-new/a.ts", "../settings/settings-layout.tsx"],
   ] as const;
   expect(refused(against)).toEqual(against.map(([file]) => file));
 });

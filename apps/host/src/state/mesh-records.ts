@@ -1,7 +1,7 @@
 import { base64urlEncode, type HostIdentity } from "@doriface/crypto";
 import { type CardBody, type MemberKind, type RecordBody, type Signed } from "@doriface/mesh";
 import { cardBodyFor, type OwnCard } from "@doriface/mesh/join";
-import { AuthorizeIndex } from "../mesh/authorize-index.ts";
+import { AuthorizeIndex } from "./authorize-index.ts";
 import { MESH_FILE } from "./files.ts";
 import type { MeshFile } from "./mesh-file.ts";
 

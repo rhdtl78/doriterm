@@ -13,6 +13,8 @@ const CLI = join(import.meta.dir, "..", "..", "..", "..", "apps", "host", "src",
 const UPLINK_MS = 60_000;
 const STOP_MS = 15_000;
 const HOST_LINE = /host (\w+), fingerprint/;
+/** A command that reached no host cannot say why: whether its process ended, and how, goes into the failure (#5729). */
+const NOBODY_ANSWERS = /doriface-host is (?:not )?running/;
 
 export interface CliResult {
   readonly exit: number;
@@ -184,7 +186,15 @@ export async function startMeshHost(options: MeshHostOptions): Promise<MeshHost>
           new Response(run.stderr).text(),
           run.exited,
         ]);
-        return { exit, stdout, stderr };
+        if (exit === 0 || !NOBODY_ANSWERS.test(stderr)) return { exit, stdout, stderr };
+        const ended = proc?.signalCode ?? proc?.exitCode;
+        const fate =
+          proc === undefined ? "was stopped by the test" : ended == null ? "still runs" : `ended with ${ended}`;
+        return {
+          exit,
+          stdout,
+          stderr: `${stderr}\n${name}'s host process ${fate}; its last lines:\n${logs.slice(-20).join("\n")}`,
+        };
       },
       core: () =>
         HcConnection.open(

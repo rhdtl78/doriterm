@@ -3,7 +3,7 @@ import { type BrowserIdentity, loadBrowserIdentity } from "../mesh/identity.ts";
 import { connectionStore } from "../connection/store.ts";
 import type { MemberTarget } from "../connection/settings.ts";
 import { deviceStore } from "../storage/idb.ts";
-import { deviceName } from "../pair/device-name.ts";
+import { deviceName } from "../device/device-name.ts";
 import { AdmissionEnded, ASKING, admissionOf, setAdmission } from "./admission.ts";
 import { DEFAULT_SLOT, slotKeys } from "./identity-slots.ts";
 import { openRosterSession } from "./join.ts";

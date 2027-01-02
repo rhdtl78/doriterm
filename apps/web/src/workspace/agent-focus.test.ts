@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { FocusRequest } from "@doriface/protocol/panels";
 import { focusStep, RECENT_INPUT_MS, type FocusInput } from "./agent-focus.ts";
-import type { LayoutPane, LayoutTab } from "./layout-model.ts";
+import type { LayoutPane, LayoutTab } from "../layout/layout-model.ts";
 
 const pane = (id: string, fields: Partial<LayoutPane>): LayoutPane => ({
   id,

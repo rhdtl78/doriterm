@@ -5,8 +5,8 @@ import { ToastProvider } from "@doriface/ui";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { HcConnection } from "@doriface/client";
-import type { LayoutTab } from "./layout-model.ts";
-import type { Layout } from "./use-layout.ts";
+import type { LayoutTab } from "../layout/layout-model.ts";
+import type { Layout } from "./tab-layout.ts";
 
 const { DesktopShell } = await import("./desktop-shell.tsx");
 const { LayoutUnread } = await import("./layout-unread.tsx");

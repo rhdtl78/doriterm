@@ -1,6 +1,7 @@
+import type { Holder } from "../desktop/local-files.ts";
 import { describe, expect, test } from "bun:test";
 import { HcRpcError } from "@doriface/protocol";
-import { decide, fileRefToken, type Holder, MAX_PUT_BYTES, type Reach } from "./file-plan.ts";
+import { decide, fileRefToken, MAX_PUT_BYTES, type Reach } from "./file-plan.ts";
 import { sendFiles } from "./file-send.ts";
 import { base64Of, type ToPng } from "./paste-files.ts";
 

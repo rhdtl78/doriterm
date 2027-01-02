@@ -6,7 +6,7 @@ import { routeWindowOpen } from "../config/window-open.ts";
 import { openInAppLink, openPairingLink } from "./deep-link.ts";
 
 /** Opens a URL that already passed the allowlist in the system browser. */
-const openExternal = (url: string): void => {
+export const openExternal = (url: string): void => {
   shell.openExternal(url).catch((error: unknown) => console.error(`openExternal failed: ${String(error)}`));
 };
 

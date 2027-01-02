@@ -3,7 +3,7 @@ import { agentStatus } from "./attention.ts";
 import { type Session, terminalTitle } from "./model.ts";
 import { tabLabel } from "./phone-space-rows.ts";
 import { paneKindOf } from "./pane-kinds.tsx";
-import { shapePanels, shapePanes, type PanelLeaf, type TabShape } from "./tab-shape.ts";
+import { shapePanels, shapePanes, type PanelLeaf, type TabShape } from "../layout/tab-shape.ts";
 
 export interface TabMapProps {
   /** The tab's own name, empty when unnamed. */

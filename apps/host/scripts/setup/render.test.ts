@@ -150,6 +150,13 @@ describe("the host's own output", () => {
     expect(lastRelayState("listening on 127.0.0.1:7766")).toBeUndefined();
   });
 
+  test("every redial wait the host logs reads as reconnecting", () => {
+    for (const wait of ["reconnecting now", "reconnecting in 250 ms", "reconnecting in 2 s"]) {
+      const log = `relay: uplink closed (1006); ${wait}`;
+      expect(lastRelayState(log)).toBe("reconnecting");
+    }
+  });
+
   test("mesh pair --auto says where the link is, the host's fingerprint and when the link expires", () => {
     const output = [
       "link        in /home/me/state dir/invites/0b9f, for one use",

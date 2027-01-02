@@ -17,6 +17,8 @@ export interface Member {
   readonly name: string;
   /** `witnessPool` (section 6.1): who could witness a revoke of this member written here. */
   readonly pool: readonly string[] | undefined;
+  /** What this host waits for with a member it did not reach: the tries that failed, and when it tries again. */
+  readonly gate: { readonly refusals: number; readonly nextProbeAt: string } | undefined;
 }
 
 /** `mesh status --json` (the `doriface-mesh` document, PR 7): the fields the scenarios assert. */
@@ -50,7 +52,12 @@ const memberOf = (value: unknown): readonly Member[] => {
   if (!isRecord(value) || typeof value["hostId"] !== "string" || typeof value["name"] !== "string") return [];
   const witnessPool = value["witnessPool"];
   const pool = Array.isArray(witnessPool) ? witnessPool.map(String) : undefined;
-  return [{ hostId: value["hostId"], name: value["name"], pool }];
+  const gate = value["gate"];
+  const waits =
+    isRecord(gate) && typeof gate["refusals"] === "number" && typeof gate["nextProbeAt"] === "string"
+      ? { refusals: gate["refusals"], nextProbeAt: gate["nextProbeAt"] }
+      : undefined;
+  return [{ hostId: value["hostId"], name: value["name"], pool, gate: waits }];
 };
 
 const hostIdsOf = (value: unknown): readonly string[] =>

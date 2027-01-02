@@ -16,7 +16,7 @@ import {
   startCoreWith,
 } from "./testing/hc-mesh.ts";
 import { fallbacks } from "@doriface/mesh";
-import type { MemberEntry } from "./authorize-index.ts";
+import type { MemberEntry } from "../state/authorize-index.ts";
 import type { MeshView } from "./mesh-view.ts";
 import type { MachineView } from "@doriface/protocol";
 import { meshHostOf, meshVia } from "./via.ts";

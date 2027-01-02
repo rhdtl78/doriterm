@@ -1,4 +1,4 @@
-import type { ListedSpace } from "../workspace/model.ts";
+import type { ListedSpace } from "../layout/listed-space.ts";
 
 /** What a connected machine's row says while none of its counts is known yet: never a number (#3226). */
 export const COUNTING = "Counting…";

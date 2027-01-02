@@ -1,13 +1,14 @@
+import { messageOf } from "@doriface/protocol";
 import { useCommittedRef } from "@doriface/ui";
 import type { HcConnection } from "@doriface/client";
 import type { Terminal } from "@doriface/protocol";
 import { useMemo, useState, type ReactNode } from "react";
-import type { ListedSpace } from "./model.ts";
+import type { ListedSpace } from "../layout/listed-space.ts";
 import { RenameDialog } from "./rename-dialog.tsx";
 import { sessionCalls } from "./session-actions.ts";
 import { SpaceRenameContext, type SpaceRenaming } from "./space-rename-context.ts";
 import { renameRefusal, renameSpace, spaceNameProblem } from "./space-rename.ts";
-import type { MachineLayout } from "./use-layout-docs.ts";
+import type { MachineLayout } from "../layout/use-layout-docs.ts";
 
 export interface SpaceRenameProps {
   readonly connection: HcConnection;
@@ -21,8 +22,6 @@ export interface SpaceRenameProps {
   readonly onAsk: (id: string | null) => void;
   readonly children: ReactNode;
 }
-
-const messageOf = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause));
 
 /** Renaming spaces for everything inside it (SpaceRenameContext), and the Rename question for the space asked about. */
 export function SpaceRename({ connection, terminals, layouts, spaces, ask, onAsk, children }: SpaceRenameProps) {

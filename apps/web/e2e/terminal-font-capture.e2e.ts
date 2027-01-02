@@ -54,7 +54,7 @@ for (const colorScheme of ["light", "dark"] as const) {
           "[data-slot='agents-list'] button:has(:is([data-floor='name'], [data-card-name])):has(time)",
         );
         // Wait for the compact tier's own switch: the phone tree commits once the window's width has settled
-        // (apps/web/src/layout/window-resize.ts), after setViewportSize resolves (and after Close settings' history.back()
+        // (apps/web/src/device/window-resize.ts), after setViewportSize resolves (and after Close settings' history.back()
         // lands); until then the desktop sidebar, whose rows match the same list, is still the one drawn (#527, #3459 P1).
         await expect(page.getByRole("navigation", { name: "Sections" })).toBeVisible({ timeout: 30_000 });
         await expect(agents, "the phone lists the one terminal this test opened").toHaveCount(1, { timeout: 30_000 });

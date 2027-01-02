@@ -13,7 +13,9 @@ test("a setting is saved after the browser closed the page's storage, without a 
 
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Storage.clearDataForOrigin", { origin: new URL(page.url()).origin, storageTypes: "indexeddb" });
-  await expect.poll(() => storedKeyBar(page)).toEqual([]);
+  // The clear can answer before the page hears that its line to the storage was cut: an open until then fails with an
+  // AbortError, and expect.poll does not try again after an error (#5571).
+  await expect(async () => expect(await storedKeyBar(page)).toEqual([])).toPass({ timeout: 5_000 });
 
   await page.getByRole("button", { name: "Add Control R", exact: true }).click();
   await expect.poll(() => storedKeyBar(page)).toContain("ctrl-r");

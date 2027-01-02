@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { LayoutPane } from "./layout-model.ts";
+import type { LayoutPane } from "../layout/layout-model.ts";
 import { layout, noop, pane, spaces, tab } from "./shell-actions.fixture.ts";
 import { desktopActions, neighbour, shouldSelect } from "./use-app-actions.ts";
 

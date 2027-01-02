@@ -1,7 +1,7 @@
 import { MOTION, useSurfaceRef } from "@doriface/ui";
 import { useRef } from "react";
-import { currentWidthTier } from "../layout/width-tier.ts";
-import { useLeaveMotion } from "../workspace/leave-motion.ts";
+import { currentWidthTier } from "../device/width-tier.ts";
+import { useLeaveMotion } from "./leave-motion.ts";
 
 const DRAWER =
   "motion-arrive [--arrive-duration:var(--duration-spring-screen)] [--arrive-ease:var(--ease-spring-screen)]";

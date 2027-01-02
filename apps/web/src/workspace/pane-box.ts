@@ -1,7 +1,7 @@
 import { useCommittedRef } from "@doriface/ui";
 import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import type { Arrangement, Rect } from "../layout/rects.ts";
-import { motionsOf } from "./motion-target.ts";
+import { motionsOf } from "../transitions/motion-target.ts";
 import { hitArea } from "./line-position.ts";
 
 /** Lays out the tab in view in a box of this size at this place on the page; null with no tab in view. */

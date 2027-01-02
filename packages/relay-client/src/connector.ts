@@ -1,9 +1,9 @@
 import { type DialMemory, pageDialMemory } from "./dial-memory.ts";
-import { raceFirstOpen } from "./first-open.ts";
+import { cancelledBy, raceFirstOpen } from "./first-open.ts";
 import { FIRST_QUERY, type FirstMessages } from "./first-message.ts";
 import { RelayCloseError } from "./link.ts";
 import type { RelayProofs } from "./pass-book.ts";
-import { type CreateSocket, defaultCreateSocket, relaySocketUrl, roomAdmits } from "./socket.ts";
+import { type CreateSocket, defaultCreateSocket, isConnecting, relaySocketUrl, roomAdmits } from "./socket.ts";
 import type { WakeClock } from "./wake-watch.ts";
 import { WebSocketLink } from "./websocket-link.ts";
 import {
@@ -72,11 +72,6 @@ export const RELAY_HEDGE_MS = 1_500;
 
 /** How long a client session's socket has to open, in step with the 10 s the handshakes after it allow. */
 export const RELAY_CONNECT_TIMEOUT_MS = 10_000;
-
-function cancelledBy(signal: AbortSignal): Error {
-  const reason: unknown = signal.reason;
-  return reason instanceof Error ? reason : new Error("the relay session was cancelled");
-}
 
 /** A relay reached by loopback or an address literal is one route: there is no other ingress for a second socket to find. */
 function isSingleRoute(relayUrl: string): boolean {
@@ -245,7 +240,7 @@ export function openSocket(
     }
     function fail(error: Error): void {
       if (!settle()) return;
-      if (ws.readyState === WebSocket.CONNECTING) ws.close();
+      if (isConnecting(ws)) ws.close();
       link.close();
       reject(error);
     }

@@ -1,5 +1,7 @@
 import {
   base64urlEncode,
+  CloseCode,
+  closeCodeOf,
   type HostIdentity,
   type ClientSuite,
   type PairingSecret,
@@ -8,7 +10,7 @@ import {
   secureLink,
 } from "@doriface/crypto";
 import { checkName } from "@doriface/mesh";
-import { meshLeaveWords } from "@doriface/protocol";
+import { meshLeaveWords, messageOf } from "@doriface/protocol";
 import {
   connectRelayClient,
   type CreateSocket,
@@ -22,7 +24,7 @@ import type { RelayUsage } from "../relay/relay-usage.ts";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { defaultStateDir } from "../state/files.ts";
-import type { AuthorizeIndex } from "./authorize-index.ts";
+import type { AuthorizeIndex } from "../state/authorize-index.ts";
 import { runsFromSource } from "./program.ts";
 import { powerShellQuote, shellQuote } from "./via.ts";
 import { confirmFingerprint, fingerprintGiven } from "../connect/dial.ts";
@@ -85,6 +87,21 @@ interface Inviter {
 /** Added to a join's failure once the join withdrew this host's own mesh offer, so its caller knows the offer is gone. */
 export const OFFER_WITHDRAWN =
   "This host's own mesh invite was withdrawn for this join: run mesh pair to open a new one";
+
+/** A link whose offer ended, in words and with what to do: the handshake itself only says that it failed (#5398). */
+export const LINK_ENDED =
+  "This invite no longer works: it was used, has expired, or a newer one replaced it. Open a new invite on the computer you are joining, and use that one";
+
+/**
+ * The inviter keeps one offer. With none open it refuses a link as unknown; with a newer one open, the link's secret is
+ * not that offer's, so the handshake fails.
+ */
+function linkRefusal(error: unknown): unknown {
+  const code = error instanceof Error ? closeCodeOf(error) : undefined;
+  return code === CloseCode.CryptoFailure || code === CloseCode.UnknownDevice
+    ? new JoinRefused(LINK_ENDED, { cause: error })
+    : error;
+}
 
 const joinTargetOf = (target: ConnectTarget): JoinTarget =>
   target.kind === "link" ? { kind: "link", mesh: target.link.mesh === true } : { kind: target.kind };
@@ -236,7 +253,7 @@ export async function joinMesh(options: JoinOptions): Promise<Joined> {
     return { ...(await dialAndJoin(options, invite, inviter)), withdrewOffer };
   } catch (error) {
     // The offer stays withdrawn: reopening it would hand out an invite the person may no longer want (#2136).
-    const reason = (error instanceof Error ? error.message : String(error)).replace(/\.$/, "");
+    const reason = messageOf(error).replace(/\.$/, "");
     throw new JoinRefused(`${reason}. ${OFFER_WITHDRAWN}`, { cause: error });
   }
 }
@@ -270,11 +287,15 @@ async function dialAndJoin(
     });
   };
   // A 4412 comes from the relay before the inviter sees anything, so the redial spends no pairing attempt.
-  const secure = await new SuitePins(options.stateDir).dial(
-    inviter.hostId,
-    (suite) => withPassRetry(() => dialInviter(suite), options.proofs, inviter.relayUrl),
-    (dialed) => dialed,
-  );
+  const secure = await new SuitePins(options.stateDir)
+    .dial(
+      inviter.hostId,
+      (suite) => withPassRetry(() => dialInviter(suite), options.proofs, inviter.relayUrl),
+      (dialed) => dialed,
+    )
+    .catch((error: unknown) => {
+      throw inviter.pairing.mode === "link" ? linkRefusal(error) : error;
+    });
   const deadline = Date.now() + JOIN_DEADLINE_MS;
   const lines = new MeshLines(secure, JOINER_EXPECTS);
   const hasDevice = existsSync(join(options.stateDir, "device-key.json"));

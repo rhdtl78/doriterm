@@ -1,3 +1,4 @@
+import { messageOf } from "@doriface/protocol";
 import type { HcConnection } from "@doriface/client";
 import type { Terminal } from "@doriface/protocol";
 import { type EntrySpot, sameJson } from "@doriface/protocol/layout";
@@ -5,12 +6,13 @@ import { ConfirmDialog, Notice, useCommittedRef } from "@doriface/ui";
 import { useMemo, useState, type ReactNode } from "react";
 import { useCutOff } from "../roster/line-wait.ts";
 import { useMachinesContext } from "../roster/use-machines.ts";
-import type { ListedSpace } from "./model.ts";
+import type { ListedSpace } from "../layout/listed-space.ts";
 import { NotNowLine } from "./not-now-line.tsx";
 import { closeCounts, closeRefusal, closeSpace, type SpaceCloseDrops, spaceWaiting } from "./space-close.ts";
 import { SpaceCloseContext, type SpaceClosing } from "./space-close-context.ts";
 import { sessionCalls } from "./session-actions.ts";
-import type { MachineLayout } from "./use-layout-docs.ts";
+import type { MachineLayout } from "../layout/use-layout-docs.ts";
+import { counted } from "../storage/counted.ts";
 
 /** The space whose Close question is open: its id (`spaceKey`) and the picked entry's spot (#5388). */
 export interface SpaceAsk {
@@ -34,9 +36,6 @@ export interface SpaceCloseProps {
   readonly phone: boolean;
   readonly children: ReactNode;
 }
-
-const counted = (count: number, word: string): string => `${count} ${word}${count === 1 ? "" : "s"}`;
-const messageOf = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause));
 
 /** Closing spaces for everything inside it (SpaceCloseContext), and the question for the space asked about. */
 export function SpaceClose({

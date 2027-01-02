@@ -14,17 +14,17 @@ import { PhoneEmpty } from "./phone-empty.tsx";
 import { PhoneJumpField } from "./phone-jump-field.tsx";
 import { PhoneListLoading } from "./phone-loading.tsx";
 import { PhoneRootHeader } from "./phone-root-header.tsx";
-import type { PhoneSection } from "./phone-route.ts";
+import type { PhoneSection } from "../layout/phone-route.ts";
 import { PhoneSettingsButton, PhoneTabBar } from "./phone-tab-bar.tsx";
 import { EndedLine } from "./ended-line.tsx";
 import { ConnectionLine } from "./reconnect-status.tsx";
 import { RovingLists } from "./roving-lists.tsx";
-import type { MachineIds } from "../layout/tab-keys.ts";
+import type { MachineIds } from "../roster/tab-keys.ts";
 import { TerminalsLoadError } from "./terminals-load-error.tsx";
 import { restorable } from "../sessions/restorable.ts";
 import { UpdateBannerSlot } from "../update/update-banner-slot.tsx";
 import { useMachinesContext } from "../roster/use-machines.ts";
-import type { UnreadLayout } from "./use-layout-docs.ts";
+import type { UnreadLayout } from "../layout/use-layout-docs.ts";
 
 /** The lists this screen draws; Devices and Sessions are panes, drawn in the phone's pane frame (phone-pane-screen.tsx). */
 const PHONE_TITLE: Readonly<Partial<Record<PhoneSection, string>>> = { agents: "Agents", spaces: "Spaces" };

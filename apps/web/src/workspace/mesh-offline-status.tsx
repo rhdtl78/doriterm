@@ -1,9 +1,7 @@
 import type { MeshUplink } from "@doriface/protocol";
-import { Spinner, StatusBarItem } from "@doriface/ui";
+import { Spinner, StatusBarItem, formatAge, RetryButton } from "@doriface/ui";
 import { CloudOff } from "lucide-react";
 import type { MeshRecovery } from "./mesh-recovery.ts";
-import { formatAge } from "./model.ts";
-import { RetryButton } from "./retry-button.tsx";
 
 /**
  * The uplink to say in the bar, or null: only one that will not come back by itself (stopped, or a state this page

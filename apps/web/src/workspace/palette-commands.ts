@@ -1,3 +1,4 @@
+import { machineOf } from "@doriface/protocol";
 import type { Terminal } from "@doriface/protocol";
 import type { Command } from "@doriface/ui";
 import { ACTION_BY_ID } from "../keys/actions.ts";
@@ -7,7 +8,8 @@ import { triggerKeys, type Platform } from "../keys/trigger.ts";
 import type { SectionId } from "../settings/settings-sections.tsx";
 import { statusRank } from "@doriface/ui";
 import { agentStatus } from "./attention.ts";
-import { type ListedSpace, machineOf, spaceOfAddress, terminalTitle } from "./model.ts";
+import { spaceOfAddress, terminalTitle } from "./model.ts";
+import type { ListedSpace } from "../layout/listed-space.ts";
 import { jumpOf } from "./palette-jumps.ts";
 import { agentWhere } from "./palette-where.ts";
 import type { ShellAction } from "./shell-actions.ts";
@@ -81,7 +83,7 @@ export function paletteCommands(source: PaletteSource): Command[] {
   ];
 }
 
-/** The palette's `spaceOf`: the first listed space showing an address, as the sidebar resolves it (#1486). */
+/** The palette's `spaceOf`: the first listed space showing an address, as the phone header and tab switcher resolve it (#1486). */
 export function spaceNameOf(spaces: readonly ListedSpace[]): (address: string) => string | undefined {
   return (address) => spaceOfAddress(spaces, address)?.name;
 }

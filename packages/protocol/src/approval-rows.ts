@@ -20,6 +20,8 @@ export interface PromptOption {
   readonly open: readonly string[];
   /** The agent's No row: choosing it is recorded as a decline. */
   readonly declines: boolean;
+  /** The program ends on this row, which has a key of its own, and says this as it does. On every other row it goes on. */
+  readonly ends?: string;
   /** The row takes a typed answer: once reached, the text is pasted and submitted with Enter. */
   readonly typed: boolean;
   /** A multi-select row's box, as checked on screen now. */

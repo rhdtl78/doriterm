@@ -1,9 +1,10 @@
+import type { Session } from "../roster/session.ts";
 import { useEffect, useMemo } from "react";
 import { layoutsRead } from "../browser/handed-turns.ts";
-import { marksInView, panesInView, type Session, withAttention } from "./attention.ts";
+import { marksInView, panesInView, withAttention } from "./attention.ts";
 import { withHandovers } from "./handed-pages.ts";
-import type { MachineLayout } from "./use-layout-docs.ts";
-import type { Layout } from "./use-layout.ts";
+import type { MachineLayout } from "../layout/use-layout-docs.ts";
+import type { Layout } from "./tab-layout.ts";
 
 /**
  * The sessions as this screen reads them for attention (#611): an agent that finished while its pane was not on screen

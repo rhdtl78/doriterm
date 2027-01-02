@@ -3,7 +3,7 @@ import { Button, Notice, SegmentedControl, Spinner } from "@doriface/ui";
 import { useEffect, useRef, useState } from "react";
 import { WaitingAnswer } from "./waiting-answer.tsx";
 import { AddThisComputer } from "./add-this-computer.tsx";
-import { joinShown, type JoinOffer, type JoinSystem, useJoinOffer } from "./join-command.ts";
+import { joinShown, type JoinOffer, type JoinSystem, useJoinOffer } from "../mesh/join-command.ts";
 import type { MachineEntry } from "../roster/machine-entries.ts";
 
 const STEPS = [

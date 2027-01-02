@@ -1,3 +1,4 @@
+import { field } from "../rpc-lines.ts";
 import { readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { compareVersions, type HostManifest } from "./manifest.ts";
@@ -15,9 +16,6 @@ export type SeenRecord = Readonly<Partial<Record<"stable" | "beta", SeenManifest
 export const STALE_AFTER_SECONDS = 45 * 24 * 60 * 60;
 
 const FILE = "update-seen.json";
-
-const field = (value: unknown, name: string): unknown =>
-  typeof value === "object" && value !== null ? Reflect.get(value, name) : undefined;
 
 function parseSeen(value: unknown): SeenManifest | undefined {
   const version = field(value, "version");

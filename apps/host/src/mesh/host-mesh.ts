@@ -1,3 +1,4 @@
+import { messageOf } from "@doriface/protocol";
 import type { Signed, View } from "@doriface/mesh";
 import {
   base64urlEncode,
@@ -137,7 +138,7 @@ export class HostMesh {
           return this.#resume(lines, key, line.nonce);
         })
         .catch((error: unknown) => {
-          const reason = error instanceof Error ? error.message : String(error);
+          const reason = messageOf(error);
           this.#options.log(`mesh: close code=4401 source=join-resume: ${reason}`);
           lines.refuse(CloseCode.UnknownDevice, reason);
         });
@@ -152,8 +153,7 @@ export class HostMesh {
       secure.onClose(() => this.#removedReads.delete(key));
     } else if (!this.#options.sessions.add(secure)) return;
     void serveRoster(new MeshLines(secure, ROSTER_EXPECTS), secure.remoteStatic, this.#rosterDeps()).catch(
-      (error: unknown) =>
-        this.#options.log(`mesh: roster refused: ${error instanceof Error ? error.message : String(error)}`),
+      (error: unknown) => this.#options.log(`mesh: roster refused: ${messageOf(error)}`),
     );
   }
 

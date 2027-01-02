@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FAST_CHECK, pushedBranchCommits, pushRefusal } from "../../.github/scripts/pre-push.ts";
+import { FAST_CHECK, pushedBranchCommits, pushRefusal, treeIsDirty } from "../../.github/scripts/pre-push.ts";
 
 const ROOT = join(import.meta.dir, "..", "..");
 const HEAD = "a".repeat(40);
@@ -47,4 +48,28 @@ test("HEAD from a clean tree is judged; another commit or a dirty tree is refuse
   expect(pushRefusal([HEAD], HEAD, false)).toBeUndefined();
   expect(pushRefusal([OTHER], HEAD, false)).toContain("not HEAD");
   expect(pushRefusal([HEAD], HEAD, true)).toContain("uncommitted");
+});
+
+test("an untracked file makes the tree dirty; an ignored one does not", async () => {
+  const repo = mkdtempSync(join(tmpdir(), "pre-push-"));
+  // A git hook exports GIT_DIR and friends, which would point these commands at the real repository; the caller's git
+  // config could hide untracked files or ignore the probe. Neither reaches the scratch repository.
+  const env = {
+    ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_"))),
+    GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_CONFIG_NOSYSTEM: "1",
+    XDG_CONFIG_HOME: repo,
+  };
+  try {
+    expect(Bun.spawnSync(["git", "init", "--quiet"], { cwd: repo, env }).exitCode).toBe(0);
+    writeFileSync(join(repo, ".git", "info", "exclude"), "ignored.ts\n");
+
+    writeFileSync(join(repo, "ignored.ts"), "");
+    expect(await treeIsDirty(repo, env)).toBe(false);
+
+    writeFileSync(join(repo, "untracked.ts"), "");
+    expect(await treeIsDirty(repo, env)).toBe(true);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
 });

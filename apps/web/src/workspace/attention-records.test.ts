@@ -1,5 +1,6 @@
+import type { Session } from "../roster/session.ts";
 import { describe, expect, test } from "bun:test";
-import { agentStatus, type Session } from "./attention.ts";
+import { agentStatus } from "./attention.ts";
 import { agentGroups } from "./sidebar-model.ts";
 
 const section = (terminals: readonly Session[], key: string): string[] =>

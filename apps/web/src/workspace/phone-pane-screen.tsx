@@ -1,18 +1,18 @@
-import { useStableCallback } from "./use-stable-callback.ts";
 import type { HcConnection } from "@doriface/client";
 import type { JsonObject } from "@doriface/protocol";
 import { PANEL_MODS } from "@doriface/protocol/panels";
-import { IconButton } from "@doriface/ui";
+import { IconButton, useStableCallback } from "@doriface/ui";
 import { X } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
 import { type PanelActions, paneKindOf } from "./pane-kinds.tsx";
 import type { PaneSends } from "./pane-sends.ts";
-import type { ListedSpace, Session } from "./model.ts";
-import type { PanelPlace, PhoneSection } from "./phone-route.ts";
+import type { Session } from "./model.ts";
+import type { ListedSpace } from "../layout/listed-space.ts";
+import type { PanelPlace, PhoneSection } from "../layout/phone-route.ts";
 import { holdTyping } from "./pending-typing.ts";
-import type { Layout } from "./use-layout.ts";
-import { PushedScreen } from "./pushed-screen.tsx";
-import { PhoneNavBar } from "./phone-nav-bar.tsx";
+import type { Layout } from "./tab-layout.ts";
+import { PushedScreen } from "../transitions/pushed-screen.tsx";
+import { PhoneNavBar } from "../transitions/phone-nav-bar.tsx";
 import { PhoneDevicesScreen } from "../devices/phone-devices-screen.tsx";
 
 /**

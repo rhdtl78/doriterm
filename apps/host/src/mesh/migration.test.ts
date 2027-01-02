@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { fallbacks } from "@doriface/mesh";
-import type { MemberEntry } from "./authorize-index.ts";
+import type { MemberEntry } from "../state/authorize-index.ts";
 import { DIAL_LIMITS } from "./dial-policy.ts";
 import { DialPolicy } from "./dial-policy.ts";
 import { type AddReservation, BUDGET_REFUSAL, LineGrants } from "./line-grants.ts";

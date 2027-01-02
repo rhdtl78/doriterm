@@ -178,7 +178,7 @@ test("this computer leaves a key without any sign for 10 s: that is told, nothin
   await it.runs(20 * S);
   expect([changes, requests(it)]).toEqual([[true], asked]);
   await it.answer();
-  expect([changes, it.said]).toEqual([[true, false], ["late"]]);
+  expect([changes, it.said[0], it.said.slice(-2)]).toEqual([[true, false], "silent", ["answered", "late"]]);
   stop();
   it.end();
 });

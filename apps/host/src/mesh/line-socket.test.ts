@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
+import { LinkClosedError } from "@doriface/client";
 import type { ByteLink } from "@doriface/crypto";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -143,5 +144,57 @@ describe("line.sock belongs to one running host", () => {
     await client.closed;
     expect(client.received.join("")).toContain('"code":4400');
     server.stop();
+  });
+});
+
+const ended = (): ReturnType<typeof feedLink> => ({
+  ...feedLink(),
+  send: () => {
+    throw new LinkClosedError("relay socket is closed");
+  },
+});
+
+describe("a send on a line that has closed (#5729)", () => {
+  test("during the handover: closes its bridge, and the next one is served", async () => {
+    const path = socketPath();
+    const link = ended();
+    const server = await listenLineSocket({
+      path,
+      grant: () => Promise.resolve({ ok: true, link }),
+      log: () => undefined,
+    });
+    const client = await connect(path);
+    client.send(`{"v":1,"hostId":"b"}\nhello`);
+    await client.closed;
+    expect(link.closes.length).toBeGreaterThan(0);
+    const next = await connect(path);
+    next.send("no request\n");
+    await next.closed;
+    expect(next.received.join("")).toContain('"code":4400');
+    server.stop();
+  });
+
+  test("after the handover: closes its bridge", async () => {
+    const path = socketPath();
+    const link = ended();
+    const server = await listenLineSocket({
+      path,
+      grant: () => Promise.resolve({ ok: true, link }),
+      log: () => undefined,
+    });
+    const client = await connect(path);
+    client.send(`{"v":1,"hostId":"b"}\n`);
+    await client.answered;
+    client.send("typed");
+    await client.closed;
+    expect(link.closes.length).toBeGreaterThan(0);
+    server.stop();
+  });
+
+  test("during the handover, in a process of its own: the next bridge is answered", async () => {
+    const program = join(import.meta.dir, "..", "testing", "closed-line.ts");
+    const served = Bun.spawn([process.execPath, program, socketPath()], { stdout: "pipe", stderr: "pipe" });
+    const [said, exit] = await Promise.all([new Response(served.stdout).text(), served.exited]);
+    expect({ said, exit }).toEqual({ said: "bridge closed\nanother is answered\n", exit: 0 });
   });
 });

@@ -1,10 +1,10 @@
 import { type ByteLink, closeCodeOf } from "@doriface/crypto";
-import { HcRpcError } from "@doriface/protocol";
+import { HcRpcError, messageOf } from "@doriface/protocol";
 import type { HcMachines } from "./hc-machines.ts";
 import { type Clock, monotonicClock } from "./clock.ts";
 import { dialFailure } from "./dial-outcome.ts";
 import { ADD_UPGRADES, DIAL_LIMITS, type DialPolicy, type Grant } from "./dial-policy.ts";
-import type { MemberEntry } from "./authorize-index.ts";
+import type { MemberEntry } from "../state/authorize-index.ts";
 import type { MeshView } from "./mesh-view.ts";
 import { NoUplinkError } from "./no-uplink.ts";
 import { tapHelloCore } from "./line-hello.ts";
@@ -166,7 +166,7 @@ export class LineGrants {
       return {
         ok: false,
         code: code ?? 4404,
-        reason: `${member.name}: ${error instanceof Error ? error.message : String(error)}`,
+        reason: `${member.name}: ${messageOf(error)}`,
       };
     }
   }

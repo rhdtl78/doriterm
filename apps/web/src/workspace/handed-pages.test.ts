@@ -1,7 +1,8 @@
+import type { Session } from "../roster/session.ts";
 import type { JsonObject } from "@doriface/protocol";
 import { expect, test } from "bun:test";
 import { readUiDoc } from "@doriface/protocol/panels";
-import { agentStatus, needsYouCount, type Session } from "./attention.ts";
+import { agentStatus, needsYouCount } from "./attention.ts";
 import { withHandovers } from "./handed-pages.ts";
 
 const session = (address: string, fields: Partial<Session> = {}): Session => ({

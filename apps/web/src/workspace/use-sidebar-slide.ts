@@ -1,7 +1,7 @@
 import { MOTION, reducedMotion } from "@doriface/ui";
 import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
-import { cancelLeave } from "./leave-motion.ts";
-import { motionsOf } from "./motion-target.ts";
+import { cancelLeave } from "../transitions/leave-motion.ts";
+import { motionsOf } from "../transitions/motion-target.ts";
 import { setSidebarMoving } from "./sidebar-moving.ts";
 
 const SIDEBAR = 'aside[aria-label="Workspace"]';

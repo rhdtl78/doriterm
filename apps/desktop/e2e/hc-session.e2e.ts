@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,6 +9,7 @@ import { scratchHcSession } from "./hc-session.ts";
 test("dispose keeps scratch state until the core, not just its control client, exits", async () => {
   const dir = mkdtempSync(join(tmpdir(), "dd-stop-test-"));
   const client = join(dir, "control");
+  writeFileSync(client, "", { mode: 0o755 });
   const session = scratchHcSession(client);
   // A separate process owns the state. It flushes one last file after its client has answered stop and exited.
   const core = spawn(process.execPath, [
@@ -37,4 +38,20 @@ test("dispose keeps scratch state until the core, not just its control client, e
     await exited;
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("a connect that a closing host had on its way does not bring the core back once it is stopped (#5702)", async () => {
+  const session = scratchHcSession();
+  const env = { ...process.env, ...session.env };
+  const connect = (): ReturnType<typeof spawnSync> =>
+    spawnSync(session.env["HC_BIN"] ?? "", ["connect"], {
+      env,
+      input: '{"jsonrpc":"2.0","id":1,"method":"server.status"}\n',
+      encoding: "utf8",
+      timeout: 20_000,
+    });
+  expect(connect().stdout).toContain('"pid"');
+  await session.dispose();
+  expect(connect().stdout ?? "").not.toContain('"pid"');
+  expect(existsSync(session.env["XDG_STATE_HOME"] ?? "")).toBe(false);
 });

@@ -13,9 +13,10 @@ export interface Answerer {
 
 /**
  * `claimed`: the claimer is checking the screen and pressing. `sent`: the agent's key was delivered. `stale`: the prompt
- * had gone; nothing was pressed. `failed`: the answer stopped before any key press (a dropped connection, a claim that
- * lapsed); anyone may answer again, through the same re-check. `unknown`: the key press itself failed, so it may have
- * reached the agent; the prompt is held until the screen moves, and no client answers it again.
+ * had gone; nothing was pressed. `failed`: the answer stopped before a key that answers went in (a dropped connection, a
+ * claim that lapsed, a cursor that did not stay on the row); anyone may answer again, through the same re-check.
+ * `unknown`: the press itself failed, or the key went in and the choice was not seen, so it may have reached the agent; the
+ * prompt is held until the screen moves, and no client answers it again.
  */
 export type ApprovalOutcome = "claimed" | "sent" | "stale" | "failed" | "unknown";
 
@@ -30,6 +31,13 @@ export interface ApprovalRecord extends Answerer {
   /** One answer's own id: only that answer settles its record or presses under it. */
   readonly attempt?: string;
   readonly outcome: ApprovalOutcome;
+  /**
+   * An answer's key went in, and the prompt was still seen at the end of the wait. It may be answered again, by whoever
+   * first sees that the program has read on (approval-probe.ts). A client that does not know this keeps it held.
+   */
+  readonly stood?: true;
+  /** The row the cursor was on when the one arrow that shows it went in, or was about to: no second one goes in beside it. */
+  readonly probed?: string;
 }
 
 /** Hard limit per terminal, newest last. History may make room for a claim; a live claim may not. */
@@ -55,6 +63,8 @@ function isRecord(value: unknown): value is ApprovalRecord {
     typeof field("atMs") === "number" &&
     (attempt === undefined || typeof attempt === "string") &&
     (choice === undefined || typeof choice === "string") &&
+    (field("stood") === undefined || field("stood") === true) &&
+    (field("probed") === undefined || typeof field("probed") === "string") &&
     OUTCOMES.has(field("outcome"))
   );
 }
@@ -73,6 +83,8 @@ const recordJson = (record: ApprovalRecord): JsonValue => ({
   atMs: record.atMs,
   ...(record.attempt === undefined ? {} : { attempt: record.attempt }),
   outcome: record.outcome,
+  ...(record.stood === undefined ? {} : { stood: true }),
+  ...(record.probed === undefined ? {} : { probed: record.probed }),
 });
 
 /** The terminal's records with `change` applied, or undefined to leave the document as it is. */
@@ -130,6 +142,16 @@ export async function readRecords(core: ApprovalCore, address: string): Promise<
   const { name, on } = docOf(address);
   const doc = await core.doc(name, on);
   return { records: recordsIn(doc.value), version: doc.version };
+}
+
+/** Starts the read beside that of the screen. Its failure is thrown only where the records are asked for. */
+export function prefetchRecords(core: ApprovalCore, address: string): () => Promise<RecordsRead> {
+  const settled = Promise.allSettled([readRecords(core, address)]);
+  return async () => {
+    const [read] = await settled;
+    if (read.status === "rejected") throw read.reason;
+    return read.value;
+  };
 }
 
 /** What was recorded for the marked prompt, by whichever client answered it. */

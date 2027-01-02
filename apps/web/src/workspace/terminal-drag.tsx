@@ -1,4 +1,4 @@
-import { cancelTap, ROW_DRAG_THRESHOLD_PX, ROW_TOUCH_HOLD_MS, type TabDropSlot, useCommittedRef } from "@doriface/ui";
+import { cancelNextTap, followPress, type TabDropSlot, useCommittedRef } from "@doriface/ui";
 import {
   createContext,
   type PointerEvent as ReactPointerEvent,
@@ -12,9 +12,6 @@ import {
   useState,
 } from "react";
 import type { TerminalDropTarget } from "./use-terminal-drops.ts";
-
-/** A held touch that moves this far before it lifts the row was a swipe: the list scrolls and nothing drags. */
-const TOUCH_SLOP_PX = 8;
 
 /** A terminal being dragged from the sidebar or tab strip: pointer position and the pane it would land on (none: no drop). */
 export interface TerminalDrag {
@@ -82,9 +79,7 @@ export function TerminalDragProvider({ children }: { readonly children: ReactNod
     if (event.button !== 0 || !event.isPrimary) return;
     stop.current?.();
     const touch = event.pointerType === "touch";
-    const { pointerId, clientX: startX, clientY: startY } = event;
-    let armed = !touch;
-    let moving = false;
+    const { clientX: startX, clientY: startY } = event;
     const at = (x: number, y: number): TerminalDrag => ({
       address,
       name,
@@ -92,64 +87,26 @@ export function TerminalDragProvider({ children }: { readonly children: ReactNod
       y,
       target: surface.current?.targetAt(address, x, y) ?? null,
     });
-    const hold = touch
-      ? window.setTimeout(() => {
-          armed = true;
-          setDrag(at(startX, startY));
-        }, ROW_TOUCH_HOLD_MS)
-      : 0;
-    const move = (moved: PointerEvent): void => {
-      if (moved.pointerId !== pointerId) return;
-      const travel = Math.hypot(moved.clientX - startX, moved.clientY - startY);
-      if (!armed) {
-        if (travel > TOUCH_SLOP_PX) end();
-        return;
-      }
-      if (!moving && travel < ROW_DRAG_THRESHOLD_PX) return;
-      if (!moving) window.getSelection()?.removeAllRanges();
-      moving = true;
-      setDrag(at(moved.clientX, moved.clientY));
-    };
-    const release = (up: PointerEvent): void => {
-      if (up.pointerId !== pointerId) return;
-      const target = moving ? at(up.clientX, up.clientY).target : null;
-      const lifted = armed && (moving || touch);
-      end();
-      if (!lifted) return;
+    const drop = (target: TerminalDrag["target"]): void => {
       swallowClick.current = true;
-      // The tap a held touch ends in would open the row: cancelling its touchend keeps the browser from sending it.
-      if (touch) window.addEventListener("touchend", cancelTap, { once: true, passive: false, capture: true });
+      // The tap a held touch ends in would open the row.
+      if (touch) cancelNextTap();
       if (target !== null) surface.current?.drop(address, target);
     };
-    const key = (down: KeyboardEvent): void => {
-      if (down.key !== "Escape" || !moving) return;
-      down.preventDefault();
-      down.stopImmediatePropagation();
-      end();
-    };
-    const cancel = (): void => end();
-    // Once a held touch has lifted the row, moving the finger drags it instead of scrolling the list.
-    const touchMove = (each: TouchEvent): void => {
-      if (armed && each.cancelable) each.preventDefault();
-    };
-    function end(): void {
-      window.clearTimeout(hold);
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", release);
-      window.removeEventListener("pointercancel", cancel);
-      window.removeEventListener("keydown", key, true);
-      window.removeEventListener("blur", cancel);
-      window.removeEventListener("touchmove", touchMove);
-      stop.current = null;
-      setDrag(null);
-    }
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", release);
-    window.addEventListener("pointercancel", cancel);
-    window.addEventListener("keydown", key, true);
-    window.addEventListener("blur", cancel);
-    if (touch) window.addEventListener("touchmove", touchMove, { passive: false });
-    stop.current = end;
+    stop.current = followPress(event, {
+      hold: true,
+      onLift: () => setDrag(at(startX, startY)),
+      onMove: (moved) => {
+        window.getSelection()?.removeAllRanges();
+        setDrag(at(moved.clientX, moved.clientY));
+      },
+      onDrop: (up) => drop(at(up.clientX, up.clientY).target),
+      onHoldRelease: () => drop(null),
+      onEnd: () => {
+        stop.current = null;
+        setDrag(null);
+      },
+    });
   }, []);
 
   const onClickCapture = useCallback((event: { stopPropagation(): void; preventDefault(): void }): void => {

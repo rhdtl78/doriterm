@@ -10,7 +10,7 @@ import { door, MAX_STORED_RECORDS, meshIdOf, parseRecord, signCard, type Signed,
 import { byDeadline, cardBodyFor, JOINER_EXPECTS, MeshLines } from "@doriface/mesh/join";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import { AuthorizeIndex, indexOf } from "../mesh/authorize-index.ts";
+import { AuthorizeIndex, indexOf } from "../state/authorize-index.ts";
 import { resolveRelayTraffic } from "../relay/traffic.ts";
 import { createPrivateJson, fileStamp, isRecord, readJson, stringField, writePrivateJson } from "../state/files.ts";
 import { type KnownHost, KnownHosts, loadDeviceKey } from "../state/known-hosts.ts";

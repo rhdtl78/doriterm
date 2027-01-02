@@ -49,7 +49,8 @@ const REASONS: Readonly<Record<OfferSecret["mode"], Readonly<Record<number, stri
     [CloseCode.RateLimited]: `Too many attempts for this code. ${AGAIN}`,
   },
   link: {
-    [CloseCode.CryptoFailure]: `This invite doesn't match the host it names. ${AGAIN}`,
+    // The host keeps one offer: with a newer one open, an older link's secret is not that offer's (#5398).
+    [CloseCode.CryptoFailure]: USED,
     [CloseCode.UnknownDevice]: USED,
     [CloseCode.HostOffline]: OFFLINE,
     [CloseCode.RateLimited]: "Too many attempts from this network. Wait a few minutes and try again.",

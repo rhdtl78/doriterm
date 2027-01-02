@@ -4,6 +4,7 @@ import type * as JourneyModule from "./journey-track.ts";
 import type { AnsweredPrompt, AttentionAnswer, NotificationStep, OnboardingStep, ScanEnd } from "./journey.ts";
 import type * as RuntimeModule from "./runtime.ts";
 import type { TelemetryFeature } from "./usage-events.ts";
+import { reportError } from "./report-error.ts";
 
 export type {
   AnsweredPrompt,
@@ -20,8 +21,6 @@ type Journey = typeof JourneyModule;
 
 let loading: Promise<Runtime> | undefined;
 let journeyLoading: Promise<Journey> | undefined;
-
-const reportError = (error: unknown): void => console.error(`telemetry: ${String(error)}`);
 
 /**
  * Telemetry's entry for code in the initial graph: the runtime, SDK, and closed schema load through import(), so they

@@ -1,6 +1,6 @@
+import { machineOf } from "@doriface/protocol";
 import type { Terminal } from "@doriface/protocol";
 import type { TerminalsState } from "../roster/terminals-state.ts";
-import { machineOf } from "./model.ts";
 
 const SHOWS_AGAIN = "This window shows them again as soon as the relay reaches it.";
 

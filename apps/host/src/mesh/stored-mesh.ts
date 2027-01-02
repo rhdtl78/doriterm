@@ -1,6 +1,6 @@
 import { type Signed, viewOf } from "@doriface/mesh";
 import type { MeshStore } from "../state/mesh.ts";
-import type { AuthorizeIndex, MemberEntry } from "./authorize-index.ts";
+import type { AuthorizeIndex, MemberEntry } from "../state/authorize-index.ts";
 import { type MeshView, meshViewOf, meshViewOfIndex } from "./mesh-view.ts";
 
 export type StoredMeshStore = Pick<MeshStore, "read" | "authorizeIndex">;

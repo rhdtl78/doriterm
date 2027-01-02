@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { MemberEntry } from "./authorize-index.ts";
+import type { MemberEntry } from "../state/authorize-index.ts";
 import { DIAL_LIMITS } from "./dial-policy.ts";
 import { FakeClock, seededRandom, settle } from "./testing/fake-clock.ts";
 import { meshOf, peer } from "./testing/mesh-peers.ts";

@@ -1,6 +1,6 @@
 import { MOTION, reducedMotion } from "@doriface/ui";
 import { type RefObject, useLayoutEffect, useRef } from "react";
-import { motionsOf } from "./motion-target.ts";
+import { motionsOf } from "../transitions/motion-target.ts";
 
 /** How far a running motion has the element translated down, in CSS px (0 at rest). */
 const shiftOf = (element: HTMLElement): number => new DOMMatrixReadOnly(getComputedStyle(element).transform).m42;

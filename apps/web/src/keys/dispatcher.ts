@@ -1,5 +1,6 @@
 import { useCommittedRef } from "@doriface/ui";
-import { createContext, useContext, useEffect, useMemo } from "react";
+import { useContext, useEffect, useMemo } from "react";
+import { ActionsPaused } from "../device/actions-paused.ts";
 import { browserKeyAt } from "../browser/browser-keys.ts";
 import { type FeatureEntry, withFeatureEntry } from "../telemetry/feature-entry.ts";
 import { actionFor, type Scope } from "./actions.ts";
@@ -52,9 +53,6 @@ export function runAction(id: string, entry?: FeatureEntry): boolean {
     chosen = false;
   }
 }
-
-/** True under a view that is kept but not shown (the workspace under Settings): its handlers take no action. */
-export const ActionsPaused = createContext(false);
 
 export function useActionHandler(scope: Scope, handler: ActionHandler): void {
   const latest = useCommittedRef({ handler, paused: useContext(ActionsPaused) });

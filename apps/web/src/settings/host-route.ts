@@ -15,7 +15,7 @@ export interface HostRouteText {
 type RouteSettings = Pick<ConnectionSettings, "mode" | "relayUrl" | "directUrl" | "loopbackUrl" | "hostId">;
 
 /** A relay or an origin as people read it: its host, without the scheme. */
-const addressOf = (url: string): string => (URL.canParse(url) ? new URL(url).host : url);
+export const addressOf = (url: string): string => (URL.canParse(url) ? new URL(url).host : url);
 
 /**
  * The relay and the direct `/v1/e2ee` race both carry a Noise session, so both are end-to-end encrypted, and a paired

@@ -26,6 +26,36 @@ test.afterEach(() => {
   endAgent("host", local);
 });
 
+test("a session on this computer whose attach is refused shows the didn't-open screen, names no machine, and opens on Try again", async ({
+  page,
+}) => {
+  const socket = await routeHcSocket(page);
+  await page.goto("/");
+  await expect(page.locator(`[data-terminal="${local}"]`)).toHaveAttribute("data-ready", "true", { timeout: 20_000 });
+  const refused = startIdleShell("host", "refused");
+  try {
+    const release = socket.hold("terminal.attach");
+    await agentRow(page, "refused", false).click();
+    const asked = (): boolean =>
+      socket.sent().some((frame) => frame.includes('"method":"terminal.attach"') && frame.includes(refused));
+    await expect.poll(asked, { timeout: 15_000 }).toBe(true);
+    release(true);
+    const pane = page.locator('[data-focused="true"]');
+    await expect(pane.getByRole("heading", { name: "This terminal didn't open" })).toBeVisible({ timeout: 20_000 });
+    await expect(pane).toContainText("The connection to this terminal failed before it opened.");
+    await expect(pane).not.toContainText(MACHINE_NAME);
+    expect(await pane.innerText()).not.toMatch(/HcRpcError|Could not open|sh -c|\[object/);
+    await pane.getByRole("button", { name: "Try again" }).click();
+    const terminal = pane.locator(`[data-terminal="${refused}"]`);
+    await expect(terminal).toContainText("$", { timeout: 20_000 });
+    await terminal.click();
+    await page.keyboard.type("echo again-$((40+2))\r");
+    await expect(terminal).toContainText("again-42", { timeout: 15_000 });
+  } finally {
+    endAgent("host", refused);
+  }
+});
+
 test("a session on a machine that just dropped shows the didn't-open screen, and opens once the machine is back", async ({
   page,
 }) => {

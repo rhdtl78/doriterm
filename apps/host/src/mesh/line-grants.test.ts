@@ -6,7 +6,7 @@ import { LineGrants } from "./line-grants.ts";
 import { FakeClock, seededRandom } from "./testing/fake-clock.ts";
 import { heldLink, helloReply } from "./testing/held-link.ts";
 import { hostIdFor } from "./testing/hc-mesh.ts";
-import type { MemberEntry } from "./authorize-index.ts";
+import type { MemberEntry } from "../state/authorize-index.ts";
 import type { MeshView } from "./mesh-view.ts";
 import { NoUplinkError } from "./no-uplink.ts";
 
